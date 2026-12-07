@@ -1,4 +1,4 @@
-import type { SoundEffectType } from './types';
+import type { GameType, SoundEffectType } from './types';
 
 let sharedAudioContext: AudioContext | null = null;
 
@@ -172,4 +172,284 @@ export function playSoundEffect(type: SoundEffectType, muted: boolean): void {
   } catch {
     // 오디오 재생 오류는 게임 진행을 막지 않도록 무시
   }
+}
+
+/**
+ * 천막이 열리며 게임 무대가 나타날 때 재생하는 상승 아르페지오("띠리리링~ 짜잔!") 효과음
+ */
+export function playCurtainSound(muted: boolean): void {
+  if (muted) {
+    return;
+  }
+
+  const ctx = getAudioContext();
+  if (!ctx) {
+    return;
+  }
+
+  try {
+    playSequence(ctx, [
+      // 경쾌한 상승 아르페지오 (띠-리-리-링~)
+      { freq: 392.0, startOffset: 0.0, duration: 0.09, type: 'triangle', gain: 0.11 },
+      { freq: 523.25, startOffset: 0.06, duration: 0.09, type: 'triangle', gain: 0.12 },
+      { freq: 659.25, startOffset: 0.12, duration: 0.09, type: 'triangle', gain: 0.12 },
+      { freq: 783.99, startOffset: 0.18, duration: 0.11, type: 'triangle', gain: 0.13 },
+      { freq: 1046.5, startOffset: 0.24, duration: 0.16, type: 'sine', gain: 0.14 },
+      // 무대 등장 화음 (짜잔!)
+      { freq: 523.25, startOffset: 0.4, duration: 0.38, type: 'triangle', gain: 0.11 },
+      { freq: 659.25, startOffset: 0.4, duration: 0.38, type: 'sine', gain: 0.11 },
+      { freq: 783.99, startOffset: 0.4, duration: 0.38, type: 'sine', gain: 0.11 },
+      { freq: 1046.5, startOffset: 0.42, duration: 0.42, type: 'sine', gain: 0.13 },
+    ]);
+  } catch {
+    // 오디오 재생 오류는 게임 진행을 막지 않도록 무시
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 통통 튀는 교실용 배경음악(BGM) 합성 엔진
+// ---------------------------------------------------------------------------
+
+/** 음계 주파수표 (Hz) */
+const NOTE = {
+  C3: 130.81,
+  D3: 146.83,
+  E3: 164.81,
+  F3: 174.61,
+  G3: 196.0,
+  A3: 220.0,
+  B3: 246.94,
+  C4: 261.63,
+  D4: 293.66,
+  E4: 329.63,
+  F4: 349.23,
+  G4: 392.0,
+  A4: 440.0,
+  Bb4: 466.16,
+  B4: 493.88,
+  C5: 523.25,
+  D5: 587.33,
+  E5: 659.25,
+  F5: 698.46,
+  G5: 783.99,
+  A5: 880.0,
+} as const;
+
+interface BgmPattern {
+  /** 템포 (BPM, 4분음표 기준) */
+  bpm: number;
+  /** 마림바/실로폰 멜로디 (8분음표 16스텝 = 8박 루프, null은 쉼표) */
+  melody: Array<number | null>;
+  /** 통통 튀는 스타카토 베이스 (8분음표 16스텝, null은 쉼표) */
+  bass: Array<number | null>;
+}
+
+/** 게임 4종별 밝고 통통 튀는 16스텝(8박) 루프 멜로디 */
+const BGM_PATTERNS: Record<GameType, BgmPattern> = {
+  // 경쾌한 우주 탐험 (132 BPM, C장조)
+  rocket: {
+    bpm: 132,
+    melody: [
+      NOTE.C5, null, NOTE.E5, NOTE.G5,
+      NOTE.A5, null, NOTE.G5, null,
+      NOTE.F5, NOTE.E5, NOTE.D5, NOTE.C5,
+      NOTE.D5, null, NOTE.G5, null,
+    ],
+    bass: [
+      NOTE.C3, null, NOTE.G3, null,
+      NOTE.F3, null, NOTE.C4, null,
+      NOTE.D3, null, NOTE.G3, null,
+      NOTE.G3, null, NOTE.C3, null,
+    ],
+  },
+  // 통통 튀는 보물섬 행진 (126 BPM, F장조)
+  board: {
+    bpm: 126,
+    melody: [
+      NOTE.F4, NOTE.A4, NOTE.C5, null,
+      NOTE.D5, NOTE.C5, NOTE.A4, null,
+      NOTE.Bb4, NOTE.A4, NOTE.G4, NOTE.A4,
+      NOTE.C5, null, NOTE.F5, null,
+    ],
+    bass: [
+      NOTE.F3, null, NOTE.C3, null,
+      NOTE.F3, null, NOTE.C4, null,
+      NOTE.G3, null, NOTE.C3, null,
+      NOTE.C3, null, NOTE.F3, null,
+    ],
+  },
+  // 귀여운 요리사 바운스 (124 BPM, G장조)
+  cake: {
+    bpm: 124,
+    melody: [
+      NOTE.G4, null, NOTE.B4, NOTE.D5,
+      NOTE.E5, null, NOTE.D5, NOTE.B4,
+      NOTE.C5, NOTE.B4, NOTE.A4, NOTE.B4,
+      NOTE.D5, null, NOTE.G5, null,
+    ],
+    bass: [
+      NOTE.G3, null, NOTE.D3, null,
+      NOTE.C3, null, NOTE.G3, null,
+      NOTE.A3, null, NOTE.D3, null,
+      NOTE.D3, null, NOTE.G3, null,
+    ],
+  },
+  // 신나는 점프 리듬 (138 BPM, 밝은 펜타토닉 바운스)
+  jump: {
+    bpm: 138,
+    melody: [
+      NOTE.C5, NOTE.D5, NOTE.E5, null,
+      NOTE.G5, null, NOTE.E5, NOTE.D5,
+      NOTE.C5, NOTE.E5, NOTE.G5, NOTE.A5,
+      NOTE.G5, null, NOTE.E5, null,
+    ],
+    bass: [
+      NOTE.C3, null, NOTE.G3, null,
+      NOTE.A3, null, NOTE.E3, null,
+      NOTE.F3, null, NOTE.G3, null,
+      NOTE.C3, null, NOTE.G3, null,
+    ],
+  },
+};
+
+let bgmActive = false;
+let bgmGameType: GameType | null = null;
+let bgmMuted = false;
+let bgmStepIndex = 0;
+let bgmTimerId: ReturnType<typeof setInterval> | null = null;
+
+function clearBgmTimer(): void {
+  if (bgmTimerId !== null) {
+    clearInterval(bgmTimerId);
+    bgmTimerId = null;
+  }
+}
+
+/** 마림바/실로폰 느낌의 부드럽고 통통 튀는 멜로디 음 */
+function playMarimbaNote(ctx: AudioContext, freq: number, stepSeconds: number): void {
+  const now = ctx.currentTime;
+  const duration = Math.min(0.2, stepSeconds * 0.82);
+
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(freq, now);
+
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(0.072, now + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + duration + 0.02);
+}
+
+/** 둥글고 탄력 있는 스타카토 베이스 음 */
+function playBounceBassNote(ctx: AudioContext, freq: number, stepSeconds: number): void {
+  const now = ctx.currentTime;
+  const duration = Math.min(0.15, stepSeconds * 0.65);
+
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq, now);
+
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(0.055, now + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + duration + 0.02);
+}
+
+function playCurrentBgmStep(): void {
+  if (!bgmActive || bgmMuted || !bgmGameType) {
+    return;
+  }
+
+  const ctx = getAudioContext();
+  if (!ctx) {
+    return;
+  }
+
+  const pattern = BGM_PATTERNS[bgmGameType];
+  const stepSeconds = 60 / pattern.bpm / 2;
+  const idx = bgmStepIndex % pattern.melody.length;
+  bgmStepIndex = (bgmStepIndex + 1) % pattern.melody.length;
+
+  try {
+    const melodyFreq = pattern.melody[idx];
+    if (melodyFreq !== null) {
+      playMarimbaNote(ctx, melodyFreq, stepSeconds);
+    }
+
+    const bassFreq = pattern.bass[idx];
+    if (bassFreq !== null) {
+      playBounceBassNote(ctx, bassFreq, stepSeconds);
+    }
+  } catch {
+    // 오디오 스케줄링 오류는 게임 진행을 막지 않도록 무시
+  }
+}
+
+function startBgmScheduler(): void {
+  clearBgmTimer();
+
+  if (!bgmActive || bgmMuted || !bgmGameType) {
+    return;
+  }
+
+  // AudioContext 미지원(SSR/jsdom 등) 환경에서는 타이머를 띄우지 않고 안전하게 무시
+  const ctx = getAudioContext();
+  if (!ctx) {
+    return;
+  }
+
+  const pattern = BGM_PATTERNS[bgmGameType];
+  const stepMs = Math.round((60 / pattern.bpm / 2) * 1000);
+
+  playCurrentBgmStep();
+  bgmTimerId = setInterval(playCurrentBgmStep, stepMs);
+}
+
+/**
+ * 게임 유형에 맞는 통통 튀는 교실용 배경음악 루프를 시작한다.
+ * 기존 재생 중인 BGM이 있으면 안전하게 정리하고 새로 시작한다.
+ */
+export function startBgm(gameType: GameType, muted: boolean): void {
+  clearBgmTimer();
+  bgmActive = true;
+  bgmGameType = gameType;
+  bgmMuted = muted;
+  bgmStepIndex = 0;
+
+  if (!muted) {
+    startBgmScheduler();
+  }
+}
+
+/** 배경음악 루프를 완전히 정지하고 타이머를 정리한다. */
+export function stopBgm(): void {
+  clearBgmTimer();
+  bgmActive = false;
+  bgmGameType = null;
+  bgmStepIndex = 0;
+}
+
+/** 배경음악 음소거 상태를 전환한다. 음소거 해제 시 활성 BGM을 다시 재생한다. */
+export function setBgmMuted(muted: boolean): void {
+  bgmMuted = muted;
+  if (muted) {
+    clearBgmTimer();
+  } else if (bgmActive && bgmGameType && bgmTimerId === null) {
+    startBgmScheduler();
+  }
+}
+
+/** 현재 배경음악이 실제로 재생 중인지 반환한다. */
+export function isBgmPlaying(): boolean {
+  return bgmActive && !bgmMuted && bgmTimerId !== null;
 }

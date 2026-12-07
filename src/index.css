@@ -679,6 +679,98 @@
   animation: planet-float 4.6s ease-in-out infinite;
 }
 
+/* =========================================================
+   페이퍼 인형극장/서커스 천막 전환 애니메이션
+   ========================================================= */
+
+@keyframes curtain-open-left {
+  0%,
+  28% {
+    transform: translateX(0%) scaleX(1);
+  }
+  100% {
+    transform: translateX(-106%) scaleX(0.84);
+  }
+}
+
+@keyframes curtain-open-right {
+  0%,
+  28% {
+    transform: translateX(0%) scaleX(1);
+  }
+  100% {
+    transform: translateX(106%) scaleX(0.84);
+  }
+}
+
+@keyframes curtain-valance-up {
+  0%,
+  52% {
+    transform: translateY(0%);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-115%);
+    opacity: 0;
+  }
+}
+
+@keyframes curtain-badge-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.76) translateY(10px);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1.06) translateY(-4px);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1) translateY(0px);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(1.02) translateY(0px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.92) translateY(-16px);
+  }
+}
+
+@keyframes stage-zoom-enter {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-curtain-open-left {
+  transform-origin: left center;
+  animation: curtain-open-left 1.48s cubic-bezier(0.65, 0, 0.25, 1) forwards;
+}
+
+.animate-curtain-open-right {
+  transform-origin: right center;
+  animation: curtain-open-right 1.48s cubic-bezier(0.65, 0, 0.25, 1) forwards;
+}
+
+.animate-curtain-valance-up {
+  animation: curtain-valance-up 1.5s cubic-bezier(0.65, 0, 0.25, 1) forwards;
+}
+
+.animate-curtain-badge-pop {
+  animation: curtain-badge-pop 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-stage-zoom-enter {
+  animation: stage-zoom-enter 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-idle-bob,
   .animate-celebrate-jump,

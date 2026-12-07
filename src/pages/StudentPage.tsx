@@ -20,6 +20,7 @@ import {
 } from '../transport/roomTransport';
 import { ConfettiBurst } from '../components/ConfettiBurst';
 import { ShapeMarker } from '../components/ShapeMarker';
+import { StageCurtainTransition } from '../components/StageCurtainTransition';
 import { StudentAvatar } from '../components/StudentAvatar';
 
 interface StudentPageProps {
@@ -30,6 +31,13 @@ interface StudentPageProps {
 }
 
 const VALID_STUDENT_IDS: StudentId[] = ['s1', 's2', 's3'];
+
+const GAME_TITLES: Record<RoomState['gameType'], string> = {
+  rocket: '01 · 우주 로켓 협동 탐험',
+  board: '02 · 보물섬 얼굴 보드게임',
+  cake: '03 · 얼굴 요리사 케이크 쌓기',
+  jump: '04 · 통통 점프 정답 잡기',
+};
 
 function getConnectionText(status: TransportStatus): string {
   switch (status) {
@@ -72,6 +80,9 @@ export function StudentPage({
   const [numberDraft, setNumberDraft] = useState<string>('');
   const [codeError, setCodeError] = useState<string | null>(null);
   const [feedbackBurstKey, setFeedbackBurstKey] = useState<number>(0);
+  const [curtainKey, setCurtainKey] = useState<number>(0);
+  const [curtainTitle, setCurtainTitle] = useState<string>('');
+  const prevPhaseRef = useRef<RoomState['phase'] | null>(null);
 
   const transportRef = useRef<ClientTransport | null>(null);
   const studentIdRef = useRef<StudentId | null>(selectedStudentId);
@@ -138,6 +149,20 @@ export function StudentPage({
   useEffect(() => {
     setNumberDraft('');
   }, [roomState?.currentQuestionIndex, roomState?.phase]);
+
+  // 로비 -> 문제 시작 시 짧은 천막 열림 연출 발동
+  useEffect(() => {
+    const nextPhase = roomState?.phase ?? null;
+    if (
+      prevPhaseRef.current === 'lobby' &&
+      nextPhase === 'question' &&
+      roomState
+    ) {
+      setCurtainTitle(GAME_TITLES[roomState.gameType]);
+      setCurtainKey((k) => k + 1);
+    }
+    prevPhaseRef.current = nextPhase;
+  }, [roomState?.phase, roomState?.gameType, roomState]);
 
   const availableStudents = useMemo(
     () => (roomState?.students && roomState.students.length > 0 ? roomState.students : localStudents),
@@ -819,6 +844,14 @@ export function StudentPage({
           </>
         )}
       </main>
+
+      {/* 태블릿 게임 시작 시 짧은 천막 열림 연출 */}
+      <StageCurtainTransition
+        openKey={curtainKey}
+        gameTitle={curtainTitle}
+        subtitle="게임이 시작돼요!"
+        compact
+      />
     </div>
   );
 }

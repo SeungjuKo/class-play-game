@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ExternalLink,
   Eye,
+  Music,
   Play,
   RotateCcw,
   Volume2,
@@ -21,7 +22,13 @@ import {
   submitStudentAnswer,
   triggerStudentAction,
 } from '../domain/gameEngine';
-import { playSoundEffect } from '../domain/sound';
+import {
+  playCurtainSound,
+  playSoundEffect,
+  setBgmMuted,
+  startBgm,
+  stopBgm,
+} from '../domain/sound';
 import type {
   ClientMessage,
   GameType,
@@ -37,6 +44,7 @@ import {
 } from '../transport/roomTransport';
 import { ConfettiBurst } from '../components/ConfettiBurst';
 import { ShapeMarker } from '../components/ShapeMarker';
+import { StageCurtainTransition } from '../components/StageCurtainTransition';
 import { StudentAvatar } from '../components/StudentAvatar';
 import { BoardStage } from '../components/games/BoardStage';
 import { CakeStage } from '../components/games/CakeStage';
@@ -118,6 +126,9 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
   );
   const [transportStatus, setTransportStatus] = useState<TransportStatus>('idle');
   const [muted, setMuted] = useState<boolean>(false);
+  const [bgmMuted, setBgmMutedState] = useState<boolean>(false);
+  const [curtainKey, setCurtainKey] = useState<number>(0);
+  const [curtainTitle, setCurtainTitle] = useState<string>('');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [revealBurstKey, setRevealBurstKey] = useState<number>(0);
   const [finishBurstKey, setFinishBurstKey] = useState<number>(0);
@@ -249,17 +260,35 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
     playSoundEffect(evt.type, muted);
   }, [roomState.soundEvent, muted]);
 
-  // 정답 공개 / 종료 시상대 진입 시 컨페티 폭발 트리거
+  // 정답 공개 / 종료 시상대 진입 시 컨페티 폭발 및 종료/로비 시 BGM 정지
   useEffect(() => {
     if (roomState.phase !== prevPhaseRef.current) {
       if (roomState.phase === 'reveal') {
         setRevealBurstKey((k) => k + 1);
       } else if (roomState.phase === 'finished') {
         setFinishBurstKey((k) => k + 1);
+        stopBgm();
+      } else if (roomState.phase === 'lobby') {
+        stopBgm();
       }
       prevPhaseRef.current = roomState.phase;
     }
   }, [roomState.phase]);
+
+  // 페이지 언마운트 시 BGM 깔끔히 정리
+  useEffect(() => {
+    return () => {
+      stopBgm();
+    };
+  }, []);
+
+  const handleToggleBgm = () => {
+    setBgmMutedState((prev) => {
+      const next = !prev;
+      setBgmMuted(next);
+      return next;
+    });
+  };
 
   const handleSelectGame = (gameType: GameType) => {
     setSelectedGame(gameType);
@@ -274,7 +303,16 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
     }
   };
 
+  const triggerCurtainAndBgm = (gameType: GameType) => {
+    const info = GAME_OPTIONS.find((g) => g.type === gameType);
+    setCurtainTitle(info ? `${info.num} · ${info.title}` : getGameTitle(gameType));
+    setCurtainKey((k) => k + 1);
+    playCurtainSound(muted);
+    startBgm(gameType, bgmMuted);
+  };
+
   const handleStartGame = () => {
+    triggerCurtainAndBgm(selectedGame);
     setRoomState((prev) => startGame(prev));
   };
 
@@ -287,11 +325,13 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
   };
 
   const handleReturnLobby = () => {
+    stopBgm();
     setRoomState((prev) => resetGame(prev, selectedGame, activeQuizSet));
   };
 
   const handleQuickSwitchGame = (gameType: GameType) => {
     setSelectedGame(gameType);
+    triggerCurtainAndBgm(gameType);
     setRoomState((prev) => startGame(resetGame(prev, gameType, activeQuizSet)));
   };
 
@@ -374,6 +414,22 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
 
             <button
               type="button"
+              onClick={handleToggleBgm}
+              aria-label={bgmMuted ? '배경음악 켜기' : '배경음악 끄기'}
+              className={`inline-flex h-10 items-center gap-1.5 rounded border px-3 text-xs font-bold transition-colors hover:bg-[var(--surface-subtle)] ${
+                bgmMuted
+                  ? 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)]'
+                  : 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+              }`}
+            >
+              <Music className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">
+                {bgmMuted ? 'BGM 꺼짐' : 'BGM 켜짐'}
+              </span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setMuted((prev) => !prev)}
               aria-label={muted ? '효과음 켜기' : '효과음 끄기'}
               className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
@@ -383,7 +439,7 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
               ) : (
                 <Volume2 className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
               )}
-              <span className="hidden sm:inline">{muted ? '음소거' : '소리 켜짐'}</span>
+              <span className="hidden sm:inline">{muted ? '효과음 끔' : '효과음 켬'}</span>
             </button>
           </div>
         </div>
@@ -609,7 +665,12 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
           roomState.phase === 'action' ||
           roomState.phase === 'reveal') &&
           currentQuestion && (
-            <div className="flex flex-col gap-5">
+            <div
+              key={curtainKey > 0 ? `stage-${curtainKey}` : 'stage'}
+              className={`flex flex-col gap-5 ${
+                curtainKey > 0 ? 'animate-stage-zoom-enter' : ''
+              }`}
+            >
               {/* 상단 문제 표시 영역 (문항 전환 시 부드러운 슬라이드 등장) */}
               <section
                 key={currentQuestion.id}
@@ -916,6 +977,13 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
           </div>
         )}
       </main>
+
+      {/* 페이퍼 인형극장 천막 열림 전환 오버레이 */}
+      <StageCurtainTransition
+        openKey={curtainKey}
+        gameTitle={curtainTitle}
+        subtitle="천막이 열려요!"
+      />
     </div>
   );
 }
