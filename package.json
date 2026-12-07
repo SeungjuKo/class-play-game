@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@vercel/functions": "^3.12.1",
     "lucide-react": "^0.511.0",
     "peerjs": "^1.5.4",
     "qrcode": "^1.5.4",

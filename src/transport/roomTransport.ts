@@ -1,33 +1,23 @@
-import Peer, { type DataConnection } from 'peerjs';
 import type {
   ClientMessage,
   HostMessage,
+  RoomState,
   StudentId,
   TransportStatus,
 } from '../domain/types';
 
 /**
- * 하이브리드 실시간 방 동기화 계층 (BroadcastChannel + PeerJS WebRTC)
+ * 하이브리드 실시간 방 동기화 계층 (HTTPS /api/room 중계 + BroadcastChannel)
  * - 같은 기기·브라우저 탭 간에는 BroadcastChannel('classplay-' + roomCode)로 지연 없이 동기화한다.
- * - 다른 기기(실제 태블릿 등) 간에는 PeerJS('classplay-host-' + roomCode) WebRTC DataChannel로 연결한다.
- * - PeerJS 서버가 오프라인이거나 방화벽에 막혀도 BroadcastChannel 기반 'local-only'로 자동 폴백하여
- *   수업 진행이 절대 중단되지 않도록 설계했다.
+ * - 다른 기기(태블릿 등) 간에는 방화벽을 100% 통과하는 HTTPS /api/room Serverless Function으로 동기화한다.
+ * - 로컬 Vite dev 환경(/api/room 미제공)이나 오프라인에서도 BroadcastChannel 기반으로 안전하게 폴백한다.
  */
 
 const CHANNEL_PREFIX = 'classplay-';
-const PEER_HOST_PREFIX = 'classplay-host-';
-const PEER_CONNECT_TIMEOUT_MS = 15000;
-const MAX_PENDING_MESSAGES = 10;
-
-const PEER_OPTIONS = {
-  config: {
-    iceServers: [
-      { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun1.l.google.com:19302' },
-      { urls: 'stun:stun.cloudflare.com:3478' },
-    ],
-  },
-};
+const API_ENDPOINT = '/api/room';
+const HOST_POLL_INTERVAL_MS = 500;
+const CLIENT_POLL_INTERVAL_MS = 600;
+const CLIENT_MAX_CONSECUTIVE_MISSES = 6;
 
 const VALID_STUDENT_IDS: readonly StudentId[] = ['s1', 's2', 's3'];
 
@@ -45,6 +35,28 @@ export interface ClientTransport {
 type BroadcastEnvelope =
   | { __sender: 'host'; payload: HostMessage }
   | { __sender: 'client'; payload: ClientMessage };
+
+interface ApiQueueItem {
+  seq: number;
+  message: unknown;
+}
+
+interface ApiStudentQueue {
+  items: ApiQueueItem[];
+}
+
+interface ApiHostResponse {
+  ok: boolean;
+  updatedAt?: number;
+  studentQueues?: Partial<Record<StudentId, ApiStudentQueue>>;
+}
+
+interface ApiClientGetResponse {
+  ok: boolean;
+  found?: boolean;
+  state?: unknown;
+  updatedAt?: number;
+}
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -111,11 +123,12 @@ function openBroadcastChannel(roomCode: string): BroadcastChannel | null {
   }
 }
 
-function canUseWebRTC(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    typeof RTCPeerConnection !== 'undefined'
-  );
+function canUseFetch(): boolean {
+  return typeof fetch === 'function';
+}
+
+function buildApiUrl(roomCode: string, role: 'host' | 'client'): string {
+  return `${API_ENDPOINT}?code=${encodeURIComponent(roomCode)}&role=${role}`;
 }
 
 /**
@@ -136,9 +149,16 @@ export function createHostTransport(
 ): HostTransport {
   let destroyed = false;
   let currentStatus: TransportStatus = 'idle';
-  let peer: Peer | null = null;
-  let connectTimer: ReturnType<typeof setTimeout> | null = null;
-  const connections = new Set<DataConnection>();
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let isPolling = false;
+  let isUploading = false;
+  let pendingState: RoomState | null = null;
+
+  const lastProcessedSeq: Record<StudentId, number> = {
+    s1: 0,
+    s2: 0,
+    s3: 0,
+  };
 
   const emitStatus = (next: TransportStatus) => {
     if (destroyed || currentStatus === next) return;
@@ -159,6 +179,104 @@ export function createHostTransport(
     }
   };
 
+  const processStudentQueues = (
+    queues?: Partial<Record<StudentId, ApiStudentQueue>>,
+  ) => {
+    if (destroyed || !queues) return;
+
+    for (const studentId of VALID_STUDENT_IDS) {
+      const queue = queues[studentId];
+      if (!queue || !Array.isArray(queue.items) || queue.items.length === 0) {
+        continue;
+      }
+
+      const sorted = [...queue.items].sort((a, b) => a.seq - b.seq);
+      for (const item of sorted) {
+        if (
+          typeof item.seq !== 'number' ||
+          !Number.isFinite(item.seq) ||
+          item.seq <= lastProcessedSeq[studentId]
+        ) {
+          continue;
+        }
+        lastProcessedSeq[studentId] = item.seq;
+        if (isClientMessage(item.message)) {
+          emitClientMessage(item.message);
+        }
+      }
+    }
+  };
+
+  const flushUpload = async () => {
+    if (destroyed || isUploading || !pendingState || !canUseFetch()) return;
+
+    const stateToUpload = pendingState;
+    pendingState = null;
+    isUploading = true;
+
+    try {
+      const response = await fetch(buildApiUrl(roomCode, 'host'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({ state: stateToUpload }),
+      });
+
+      if (!response.ok) {
+        emitStatus('local-only');
+        return;
+      }
+
+      const data = (await response.json()) as ApiHostResponse;
+      if (destroyed) return;
+
+      if (data && data.ok) {
+        emitStatus('online');
+        processStudentQueues(data.studentQueues);
+      } else {
+        emitStatus('local-only');
+      }
+    } catch {
+      emitStatus('local-only');
+    } finally {
+      isUploading = false;
+      if (!destroyed && pendingState) {
+        void flushUpload();
+      }
+    }
+  };
+
+  const pollStudentQueues = async () => {
+    if (destroyed || isPolling || !canUseFetch()) return;
+    isPolling = true;
+
+    try {
+      const response = await fetch(buildApiUrl(roomCode, 'host'), {
+        method: 'GET',
+        cache: 'no-store',
+      });
+
+      if (!response.ok) {
+        emitStatus('local-only');
+        return;
+      }
+
+      const data = (await response.json()) as ApiHostResponse;
+      if (destroyed) return;
+
+      if (data && data.ok) {
+        emitStatus('online');
+        processStudentQueues(data.studentQueues);
+      } else {
+        emitStatus('local-only');
+      }
+    } catch {
+      emitStatus('local-only');
+    } finally {
+      isPolling = false;
+    }
+  };
+
   // 1) 같은 기기 탭 간 지연 없는 동기화를 위해 BroadcastChannel을 항상 연다.
   const channel = openBroadcastChannel(roomCode);
   if (channel) {
@@ -170,96 +288,22 @@ export function createHostTransport(
     };
   }
 
-  // 2) 다른 기기(태블릿 등) 접속을 위해 PeerJS 호스트를 연다.
-  if (!canUseWebRTC()) {
+  // 2) HTTPS /api/room 폴링 시작
+  if (!canUseFetch()) {
     emitStatus(channel ? 'local-only' : 'idle');
   } else {
     emitStatus('connecting');
-
-    connectTimer = setTimeout(() => {
-      if (!destroyed && currentStatus === 'connecting') {
-        emitStatus('local-only');
-      }
-    }, PEER_CONNECT_TIMEOUT_MS);
-
-    try {
-      peer = new Peer(`${PEER_HOST_PREFIX}${roomCode}`, PEER_OPTIONS);
-
-      peer.on('open', () => {
-        if (connectTimer) {
-          clearTimeout(connectTimer);
-          connectTimer = null;
-        }
-        emitStatus('online');
-      });
-
-      peer.on('connection', (conn: DataConnection) => {
-        if (destroyed) {
-          try {
-            conn.close();
-          } catch {
-            // 무시
-          }
-          return;
-        }
-
-        connections.add(conn);
-
-        const requestInitialSync = () => {
-          if (destroyed) return;
-          emitClientMessage({ type: 'REQUEST_STATE' });
-        };
-
-        if (conn.open) {
-          requestInitialSync();
-        } else {
-          conn.on('open', requestInitialSync);
-        }
-
-        conn.on('data', (raw: unknown) => {
-          if (isClientMessage(raw)) {
-            emitClientMessage(raw);
-          }
-        });
-
-        const cleanupConn = () => {
-          connections.delete(conn);
-        };
-
-        conn.on('close', cleanupConn);
-        conn.on('error', cleanupConn);
-      });
-
-      peer.on('disconnected', () => {
-        // PeerJS 시그널링 연결이 끊겨도 BroadcastChannel은 계속 동작한다.
-        emitStatus('local-only');
-      });
-
-      peer.on('error', () => {
-        if (connectTimer) {
-          clearTimeout(connectTimer);
-          connectTimer = null;
-        }
-        emitStatus('local-only');
-      });
-
-      peer.on('close', () => {
-        emitStatus('local-only');
-      });
-    } catch {
-      if (connectTimer) {
-        clearTimeout(connectTimer);
-        connectTimer = null;
-      }
-      emitStatus('local-only');
-    }
+    void pollStudentQueues();
+    pollTimer = setInterval(() => {
+      void pollStudentQueues();
+    }, HOST_POLL_INTERVAL_MS);
   }
 
   return {
     broadcast(msg: HostMessage): void {
       if (destroyed) return;
 
-      // 같은 기기 탭(BroadcastChannel) 전송
+      // 같은 기기 탭(BroadcastChannel) 즉시 전송
       if (channel) {
         try {
           const envelope: BroadcastEnvelope = {
@@ -272,24 +316,21 @@ export function createHostTransport(
         }
       }
 
-      // 원격 기기(PeerJS DataConnection) 전송
-      for (const conn of connections) {
-        if (!conn.open) continue;
-        try {
-          conn.send(msg);
-        } catch {
-          connections.delete(conn);
-        }
+      // 원격 기기용 HTTPS 상태 업로드
+      if (canUseFetch()) {
+        pendingState = msg.state;
+        void flushUpload();
       }
     },
 
     destroy(): void {
       if (destroyed) return;
       destroyed = true;
+      pendingState = null;
 
-      if (connectTimer) {
-        clearTimeout(connectTimer);
-        connectTimer = null;
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
       }
 
       if (channel) {
@@ -298,24 +339,6 @@ export function createHostTransport(
         } catch {
           // 무시
         }
-      }
-
-      for (const conn of connections) {
-        try {
-          conn.close();
-        } catch {
-          // 무시
-        }
-      }
-      connections.clear();
-
-      if (peer) {
-        try {
-          peer.destroy();
-        } catch {
-          // 무시
-        }
-        peer = null;
       }
     },
   };
@@ -331,11 +354,13 @@ export function createClientTransport(
 ): ClientTransport {
   let destroyed = false;
   let currentStatus: TransportStatus = 'idle';
-  let peer: Peer | null = null;
-  let dataConn: DataConnection | null = null;
-  let connectTimer: ReturnType<typeof setTimeout> | null = null;
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let isPolling = false;
   let receivedViaBroadcast = false;
-  const pendingMessages: ClientMessage[] = [];
+  let consecutiveMissCount = 0;
+  let lastStateUpdatedAt = -1;
+  let seqCounter = 0;
+  let lastSeq = 0;
 
   const emitStatus = (next: TransportStatus) => {
     if (destroyed || currentStatus === next) return;
@@ -356,32 +381,79 @@ export function createClientTransport(
     }
   };
 
-  const fallbackStatus = (): TransportStatus =>
-    receivedViaBroadcast ? 'local-only' : 'error';
+  const nextMonotonicSeq = (): number => {
+    seqCounter = (seqCounter + 1) % 100;
+    const candidate = Date.now() * 100 + seqCounter;
+    lastSeq = candidate > lastSeq ? candidate : lastSeq + 1;
+    return lastSeq;
+  };
 
-  const clearPeerResources = () => {
-    if (connectTimer) {
-      clearTimeout(connectTimer);
-      connectTimer = null;
+  const handleMiss = () => {
+    consecutiveMissCount += 1;
+    if (consecutiveMissCount >= CLIENT_MAX_CONSECUTIVE_MISSES) {
+      emitStatus(receivedViaBroadcast ? 'local-only' : 'error');
     }
+  };
 
-    if (dataConn) {
-      try {
-        dataConn.close();
-      } catch {
-        // 무시
+  const pollHostState = async () => {
+    if (destroyed || isPolling || !canUseFetch()) return;
+    isPolling = true;
+
+    try {
+      const response = await fetch(buildApiUrl(roomCode, 'client'), {
+        method: 'GET',
+        cache: 'no-store',
+      });
+
+      if (!response.ok) {
+        handleMiss();
+        return;
       }
-      dataConn = null;
+
+      const data = (await response.json()) as ApiClientGetResponse;
+      if (destroyed) return;
+
+      if (data && data.ok && data.found && isPlainObject(data.state)) {
+        consecutiveMissCount = 0;
+        emitStatus('online');
+
+        const updatedAt =
+          typeof data.updatedAt === 'number' ? data.updatedAt : Date.now();
+        if (updatedAt !== lastStateUpdatedAt) {
+          lastStateUpdatedAt = updatedAt;
+          emitHostMessage({
+            type: 'STATE_SYNC',
+            state: data.state as unknown as RoomState,
+          });
+        }
+      } else {
+        handleMiss();
+      }
+    } catch {
+      handleMiss();
+    } finally {
+      isPolling = false;
+    }
+  };
+
+  const startPolling = () => {
+    if (destroyed) return;
+
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
     }
 
-    if (peer) {
-      try {
-        peer.destroy();
-      } catch {
-        // 무시
-      }
-      peer = null;
+    if (!canUseFetch()) {
+      emitStatus(receivedViaBroadcast ? 'local-only' : 'error');
+      return;
     }
+
+    emitStatus('connecting');
+    void pollHostState();
+    pollTimer = setInterval(() => {
+      void pollHostState();
+    }, CLIENT_POLL_INTERVAL_MS);
   };
 
   // 1) 같은 기기 탭용 BroadcastChannel 연결
@@ -391,9 +463,7 @@ export function createClientTransport(
       const data: unknown = event.data;
       if (isBroadcastEnvelope(data) && data.__sender === 'host') {
         receivedViaBroadcast = true;
-        // 이미 로컬 BroadcastChannel로 호스트 응답을 받았으므로 대기열을 비워 중복 전송을 방지한다.
-        pendingMessages.length = 0;
-        if (!dataConn || !dataConn.open) {
+        if (currentStatus !== 'online') {
           emitStatus('local-only');
         }
         emitHostMessage(data.payload);
@@ -401,128 +471,14 @@ export function createClientTransport(
     };
   }
 
-  // 2) 원격 호스트용 PeerJS 연결 시도 (초기 연결 및 reconnect에서 공용 사용)
-  const connectPeer = () => {
-    if (destroyed) return;
-    clearPeerResources();
-
-    if (!canUseWebRTC()) {
-      emitStatus(fallbackStatus());
-      return;
-    }
-
-    emitStatus('connecting');
-
-    connectTimer = setTimeout(() => {
-      if (!destroyed && currentStatus === 'connecting') {
-        emitStatus(fallbackStatus());
-      }
-    }, PEER_CONNECT_TIMEOUT_MS);
-
-    try {
-      const nextPeer = new Peer(PEER_OPTIONS);
-      peer = nextPeer;
-
-      nextPeer.on('open', () => {
-        if (destroyed || peer !== nextPeer) return;
-        try {
-          const conn = nextPeer.connect(`${PEER_HOST_PREFIX}${roomCode}`, {
-            reliable: true,
-            serialization: 'json',
-          });
-          dataConn = conn;
-
-          conn.on('open', () => {
-            if (destroyed || dataConn !== conn) return;
-            if (connectTimer) {
-              clearTimeout(connectTimer);
-              connectTimer = null;
-            }
-            emitStatus('online');
-
-            // 원격 기기에서 Peer 연결 완료 전 호출된 입장/상태 요청 메시지를 플러시한다.
-            if (!receivedViaBroadcast && pendingMessages.length > 0) {
-              const queued = pendingMessages.splice(0, pendingMessages.length);
-              for (const queuedMsg of queued) {
-                try {
-                  conn.send(queuedMsg);
-                } catch {
-                  break;
-                }
-              }
-            }
-          });
-
-          conn.on('data', (raw: unknown) => {
-            if (dataConn !== conn) return;
-            if (isHostMessage(raw)) {
-              emitHostMessage(raw);
-            }
-          });
-
-          conn.on('close', () => {
-            if (dataConn !== conn) return;
-            dataConn = null;
-            emitStatus(fallbackStatus());
-          });
-
-          conn.on('error', () => {
-            if (dataConn !== conn) return;
-            dataConn = null;
-            emitStatus(fallbackStatus());
-          });
-        } catch {
-          emitStatus(fallbackStatus());
-        }
-      });
-
-      nextPeer.on('error', () => {
-        if (peer !== nextPeer) return;
-        if (connectTimer) {
-          clearTimeout(connectTimer);
-          connectTimer = null;
-        }
-        emitStatus(fallbackStatus());
-      });
-
-      nextPeer.on('disconnected', () => {
-        if (peer !== nextPeer) return;
-        if (!dataConn || !dataConn.open) {
-          emitStatus(fallbackStatus());
-        }
-      });
-
-      nextPeer.on('close', () => {
-        if (peer !== nextPeer) return;
-        dataConn = null;
-        emitStatus(fallbackStatus());
-      });
-    } catch {
-      if (connectTimer) {
-        clearTimeout(connectTimer);
-        connectTimer = null;
-      }
-      emitStatus(fallbackStatus());
-    }
-  };
-
-  connectPeer();
+  // 2) HTTPS /api/room 폴링 시작
+  startPolling();
 
   return {
     send(msg: ClientMessage): void {
       if (destroyed) return;
 
-      // 중복 방지를 위해 Peer DataConnection이 열려 있으면 Peer 우선 전송
-      if (dataConn && dataConn.open) {
-        try {
-          dataConn.send(msg);
-          return;
-        } catch {
-          dataConn = null;
-        }
-      }
-
-      // Peer 미연결 시 BroadcastChannel로 전송
+      // 같은 기기 탭용 BroadcastChannel 전송
       if (channel) {
         try {
           const envelope: BroadcastEnvelope = {
@@ -535,26 +491,45 @@ export function createClientTransport(
         }
       }
 
-      // 원격 Peer 연결 진행 중이고 아직 로컬 응답이 없다면 연결 직후 재전송할 수 있도록 보관
-      if (!receivedViaBroadcast && currentStatus === 'connecting') {
-        if (pendingMessages.length >= MAX_PENDING_MESSAGES) {
-          pendingMessages.shift();
-        }
-        pendingMessages.push(msg);
+      if (!canUseFetch()) return;
+
+      // REQUEST_STATE는 즉시 상태 폴링 트리거
+      if (msg.type === 'REQUEST_STATE') {
+        void pollHostState();
+        return;
       }
+
+      // JOIN, SUBMIT_ANSWER, TRIGGER_ACTION은 학생별 메시지 큐에 POST 전송
+      const seq = nextMonotonicSeq();
+      void fetch(buildApiUrl(roomCode, 'client'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({
+          studentId: msg.studentId,
+          seq,
+          message: msg,
+        }),
+      }).catch(() => {
+        // 네트워크 오류 시 예외가 밖으로 새지 않도록 방어
+      });
     },
 
     reconnect(): void {
       if (destroyed) return;
-      connectPeer();
+      consecutiveMissCount = 0;
+      lastStateUpdatedAt = -1;
+      startPolling();
     },
 
     destroy(): void {
       if (destroyed) return;
       destroyed = true;
-      pendingMessages.length = 0;
 
-      clearPeerResources();
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
 
       if (channel) {
         try {
