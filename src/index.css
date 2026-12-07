@@ -521,6 +521,164 @@
   animation: cream-pop-right 0.65s ease-out forwards;
 }
 
+/* =========================================================
+   그림책 일러스트 전용 통통 튀는 애니메이션 키프레임
+   ========================================================= */
+
+@keyframes tile-bounce {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1, 1);
+  }
+  35% {
+    transform: translateY(-5px) scale(0.96, 1.05);
+  }
+  70% {
+    transform: translateY(1px) scale(1.04, 0.96);
+  }
+}
+
+@keyframes palm-sway {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+
+@keyframes chest-wiggle {
+  0%,
+  65%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  73% {
+    transform: translateY(-4px) rotate(-5deg);
+  }
+  81% {
+    transform: translateY(-2px) rotate(5deg);
+  }
+  89% {
+    transform: translateY(-4px) rotate(-3deg);
+  }
+  95% {
+    transform: translateY(0px) rotate(2deg);
+  }
+}
+
+@keyframes shell-chomp {
+  0%,
+  100% {
+    transform: scaleY(1) translateY(0px);
+  }
+  45% {
+    transform: scaleY(1.12) translateY(-3px);
+  }
+  60% {
+    transform: scaleY(0.92) translateY(1px);
+  }
+}
+
+@keyframes wave-rock {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(-5deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(5deg);
+  }
+}
+
+@keyframes spring-boing {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1, 1);
+  }
+  25% {
+    transform: translateY(3px) scale(1.12, 0.84);
+  }
+  55% {
+    transform: translateY(-8px) scale(0.92, 1.12);
+  }
+  78% {
+    transform: translateY(1px) scale(1.04, 0.96);
+  }
+}
+
+@keyframes rainbow-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes cloud-drift {
+  0%,
+  100% {
+    transform: translateX(-4px);
+  }
+  50% {
+    transform: translateX(6px);
+  }
+}
+
+@keyframes planet-float {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(-8px) rotate(4deg);
+  }
+}
+
+.animate-tile-bounce {
+  transform-origin: center bottom;
+  animation: tile-bounce 2.2s ease-in-out infinite;
+}
+
+.animate-palm-sway {
+  transform-origin: 32px 54px;
+  animation: palm-sway 2.8s ease-in-out infinite;
+}
+
+.animate-chest-wiggle {
+  transform-origin: center bottom;
+  animation: chest-wiggle 2.4s ease-in-out infinite;
+}
+
+.animate-shell-chomp {
+  transform-origin: center bottom;
+  animation: shell-chomp 2.3s ease-in-out infinite;
+}
+
+.animate-wave-rock {
+  transform-origin: center bottom;
+  animation: wave-rock 2.5s ease-in-out infinite;
+}
+
+.animate-spring-boing {
+  transform-origin: center bottom;
+  animation: spring-boing 1.7s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-rainbow-float {
+  animation: rainbow-float 2.8s ease-in-out infinite;
+}
+
+.animate-cloud-drift {
+  animation: cloud-drift 4.2s ease-in-out infinite;
+}
+
+.animate-planet-float {
+  animation: planet-float 4.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-idle-bob,
   .animate-celebrate-jump,
@@ -529,7 +687,16 @@
   .animate-star-scroll-fast,
   .animate-flame-flicker,
   .animate-balloon-float,
-  .animate-action-pulse {
+  .animate-action-pulse,
+  .animate-tile-bounce,
+  .animate-palm-sway,
+  .animate-chest-wiggle,
+  .animate-shell-chomp,
+  .animate-wave-rock,
+  .animate-spring-boing,
+  .animate-rainbow-float,
+  .animate-cloud-drift,
+  .animate-planet-float {
     animation: none;
   }
 }

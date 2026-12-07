@@ -3,6 +3,7 @@ import { BOARD_TILES } from '../../domain/gameEngine';
 import type { RoomState, StudentId } from '../../domain/types';
 import { ConfettiBurst } from '../ConfettiBurst';
 import { StudentAvatar } from '../StudentAvatar';
+import { BoardTileIllustration } from './BoardTileIllustration';
 
 interface BoardStageProps {
   state: RoomState;
@@ -10,9 +11,9 @@ interface BoardStageProps {
 
 /**
  * 02 보물섬 얼굴 보드게임 무대
- * - 주사위 굴림 시 0.8초간 큰 주사위가 데구르르 회전하며 숫자가 바뀌다가 쿵! 멈추는 연출
- * - 말 이동 시 이전 위치에서 목표 위치까지 한 칸씩 깡총! 깡총! 순차 이동(260ms/칸) + 타일 눌림
- * - 이벤트 칸(보물/점프/만세/도착) 도착 시 컨페티 + 플로팅 텍스트 + 3명 동시 만세 점프
+ * - 12칸 모두 고유한 페이퍼북 SVG 일러스트 + 통통 튀는 개별 애니메이션
+ * - 출렁이는 바다 물결 배경 + 칸 사이 방향 화살표
+ * - 데구르르 주사위 + 한 칸씩 깡총깡총 순차 이동 + 이벤트 칸 컨페티·만세 점프
  */
 export function BoardStage({ state }: BoardStageProps) {
   const { board } = state.gameState;
@@ -40,7 +41,6 @@ export function BoardStage({ state }: BoardStageProps) {
 
   const lastRollRef = useRef<typeof board.lastRoll>(null);
 
-  // 게임 리셋 등으로 위치가 0으로 돌아간 경우 즉시 동기화
   useEffect(() => {
     const allZero =
       board.positions.s1 === 0 &&
@@ -55,7 +55,6 @@ export function BoardStage({ state }: BoardStageProps) {
     }
   }, [board.positions.s1, board.positions.s2, board.positions.s3, board.lastRoll]);
 
-  // 주사위 굴림 및 순차 이동 연출
   useEffect(() => {
     const roll = board.lastRoll;
     if (!roll || roll === lastRollRef.current) {
@@ -70,10 +69,9 @@ export function BoardStage({ state }: BoardStageProps) {
 
     const timers: number[] = [];
 
-    // 1단계: 0.8초간 큰 주사위가 데구르르 회전하며 숫자 빠르게 변경
     setRollingDice({
       active: true,
-      face: ((roll.dice % 3) + 1),
+      face: (roll.dice % 3) + 1,
       studentName,
       settled: false,
     });
@@ -95,7 +93,6 @@ export function BoardStage({ state }: BoardStageProps) {
         settled: true,
       });
 
-      // 2단계: 한 칸씩 깡총! 깡총! 순차 이동 (260ms/칸)
       const totalSteps = Math.max(0, targetPos - startPos);
       if (totalSteps === 0) {
         setDisplayPositions({ ...board.positions });
@@ -114,7 +111,6 @@ export function BoardStage({ state }: BoardStageProps) {
         }
       }
 
-      // 3단계: 착지 완료 후 이벤트 칸 연출 (컨페티 + 플로팅 + 3명 동시 만세 점프)
       const finishTimer = window.setTimeout(() => {
         setHoppingStudentId(null);
         setPressedTileIndex(null);
@@ -152,10 +148,8 @@ export function BoardStage({ state }: BoardStageProps) {
 
   return (
     <div className="relative flex flex-col gap-4 rounded border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
-      {/* 이벤트 칸 컨페티 */}
       <ConfettiBurst triggerKey={confettiKey} />
 
-      {/* 플로팅 이벤트 배지 */}
       {floatingEvent && (
         <div
           key={floatingEvent.key}
@@ -182,7 +176,7 @@ export function BoardStage({ state }: BoardStageProps) {
             </span>
           ) : (
             <span className="text-[var(--muted)]">
-              총 <span className="tabular-nums">{BOARD_TILES.length}</span>칸 코스
+              총 <span className="tabular-nums">{BOARD_TILES.length}</span>칸 보물섬 탐험
             </span>
           )}
         </div>
@@ -221,83 +215,139 @@ export function BoardStage({ state }: BoardStageProps) {
         </div>
       )}
 
-      {/* 12칸 보드 그리드 */}
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-2.5">
-        {BOARD_TILES.map((tile) => {
-          const studentsOnTile = state.students.filter(
-            (student) => (displayPositions[student.id] ?? 0) === tile.index,
-          );
-          const isSpecial =
-            tile.kind === 'goal' ||
-            tile.kind === 'treasure' ||
-            tile.kind === 'bonus' ||
-            tile.kind === 'cheer';
-          const isGoal = tile.kind === 'goal';
-          const isPressed = pressedTileIndex === tile.index;
+      {/* 그림책 보물섬 바다 보드판 */}
+      <div className="relative overflow-hidden rounded border border-[var(--border)] bg-[var(--bg)] p-3 sm:p-4">
+        {/* 출렁이는 바다 물결 배경 SVG */}
+        <svg
+          className="pointer-events-none absolute inset-0 h-full w-full opacity-35"
+          preserveAspectRatio="none"
+          viewBox="0 0 800 420"
+          aria-hidden="true"
+        >
+          <g className="animate-cloud-drift" stroke="#93C5FD" strokeWidth="2.5" fill="none" strokeLinecap="round">
+            <path d="M20 55 Q50 43 80 55 T140 55 T200 55" />
+            <path d="M560 45 Q590 33 620 45 T680 45 T740 45" />
+            <path d="M280 210 Q310 198 340 210 T400 210 T460 210" />
+            <path d="M60 365 Q90 353 120 365 T180 365 T240 365" />
+            <path d="M540 370 Q570 358 600 370 T660 370 T720 370" />
+          </g>
+        </svg>
 
-          return (
-            <div
-              key={tile.index}
-              className={`relative flex min-h-[90px] flex-col justify-between rounded border p-2.5 transition-colors sm:min-h-[104px] ${
-                isPressed ? 'animate-tile-press border-[var(--accent)] bg-[var(--accent-soft)]' : ''
-              } ${
-                !isPressed && isGoal
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                  : !isPressed && isSpecial
-                    ? 'border-[var(--text)]/35 bg-[var(--surface-subtle)]'
-                    : !isPressed
-                      ? 'border-[var(--border)] bg-[var(--bg)]'
-                      : ''
-              }`}
-            >
-              <div className="flex items-start justify-between gap-1">
+        {/* 12칸 일러스트 그리드 */}
+        <div className="relative z-10 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3">
+          {BOARD_TILES.map((tile) => {
+            const studentsOnTile = state.students.filter(
+              (student) => (displayPositions[student.id] ?? 0) === tile.index,
+            );
+            const isSpecial =
+              tile.kind === 'goal' ||
+              tile.kind === 'treasure' ||
+              tile.kind === 'bonus' ||
+              tile.kind === 'cheer';
+            const isGoal = tile.kind === 'goal';
+            const isPressed = pressedTileIndex === tile.index;
+            const hasNext = tile.index < BOARD_TILES.length - 1;
+
+            return (
+              <div
+                key={tile.index}
+                className={`relative flex min-h-[126px] flex-col items-center justify-between rounded border-2 p-2 transition-colors sm:min-h-[144px] sm:p-2.5 ${
+                  isPressed
+                    ? 'animate-tile-press border-[var(--accent)] bg-[var(--accent-soft)]'
+                    : isGoal
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                      : isSpecial
+                        ? 'border-[#18181B]/45 bg-[var(--surface)]'
+                        : 'border-[var(--border)] bg-[var(--surface)]'
+                }`}
+              >
+                {/* 좌상단 칸 번호 + 우상단 보너스 숫자 배지 */}
+                <div className="flex w-full items-center justify-between">
+                  <span
+                    className={`inline-flex h-5 min-w-[22px] items-center justify-center rounded border px-1 text-[11px] font-extrabold tabular-nums ${
+                      isGoal || isPressed
+                        ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                        : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)]'
+                    }`}
+                  >
+                    {tile.index + 1}
+                  </span>
+                  {tile.delta !== undefined && (
+                    <span className="rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums text-[var(--accent)]">
+                      +{tile.delta}
+                    </span>
+                  )}
+                </div>
+
+                {/* 중앙 주인공: 커스텀 통통 튀는 SVG 일러스트 */}
+                <div className="relative my-0.5 flex items-center justify-center">
+                  <BoardTileIllustration tile={tile} size={58} />
+
+                  {/* 해당 칸에 학생 말이 있으면 일러스트 앞쪽에 생동감 있게 배치 */}
+                  {studentsOnTile.length > 0 && (
+                    <div className="absolute -bottom-1 left-1/2 z-20 flex -translate-x-1/2 items-end gap-1">
+                      {studentsOnTile.map((student) => {
+                        const isHopping = hoppingStudentId === student.id;
+                        const mood = celebratingAll
+                          ? 'excited'
+                          : isHopping
+                            ? 'jumping'
+                            : 'idle';
+                        return (
+                          <div
+                            key={`${student.id}-${tile.index}`}
+                            title={`${student.name} (${tile.index + 1}번 칸)`}
+                          >
+                            <StudentAvatar
+                              student={student}
+                              size={38}
+                              costume="board"
+                              mood={mood}
+                              highlighted={
+                                board.lastRoll?.studentId === student.id ||
+                                celebratingAll
+                              }
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* 하단 짧은 보조 캡션 */}
                 <span
-                  className={`text-xs font-bold tabular-nums ${
-                    isGoal || isPressed ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
-                  }`}
-                >
-                  {String(tile.index + 1).padStart(2, '0')}
-                </span>
-                <span
-                  className={`text-right text-[11px] font-bold leading-tight sm:text-xs ${
+                  className={`mt-1 w-full truncate text-center text-[11px] font-extrabold leading-tight ${
                     isGoal ? 'text-[var(--accent)]' : 'text-[var(--text)]'
                   }`}
                 >
                   {tile.label}
                 </span>
-              </div>
 
-              {/* 해당 칸에 서 있는 학생 얼굴 말 */}
-              <div className="mt-2 flex min-h-[44px] flex-wrap items-end gap-1.5">
-                {studentsOnTile.map((student) => {
-                  const isHopping = hoppingStudentId === student.id;
-                  const mood = celebratingAll
-                    ? 'excited'
-                    : isHopping
-                      ? 'jumping'
-                      : 'idle';
-                  return (
-                    <div
-                      key={`${student.id}-${tile.index}`}
-                      className="flex flex-col items-center"
-                      title={`${student.name} (${tile.index + 1}번 칸)`}
-                    >
-                      <StudentAvatar
-                        student={student}
-                        size={40}
-                        costume="board"
-                        mood={mood}
-                        highlighted={
-                          board.lastRoll?.studentId === student.id || celebratingAll
-                        }
-                      />
-                    </div>
-                  );
-                })}
+                {/* 다음 칸 방향 화살표 (우측) */}
+                {hasNext && (
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 14 14"
+                    className="pointer-events-none absolute top-1/2 -right-2.5 z-20 hidden -translate-y-1/2 sm:block"
+                    aria-hidden="true"
+                  >
+                    <circle cx="7" cy="7" r="6" fill="#FFFFFF" stroke="#DDD7CC" strokeWidth="1.2" />
+                    <path
+                      d="M5 4.5 L8.8 7 L5 9.5"
+                      fill="none"
+                      stroke="#D94826"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                )}
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
 
       {/* 하단 3명 현재 칸 요약 */}
