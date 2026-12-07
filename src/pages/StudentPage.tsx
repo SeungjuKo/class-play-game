@@ -334,51 +334,102 @@ export function StudentPage({
                 {getConnectionText(transportStatus)}
               </span>
             </div>
-            <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[var(--text)]">
-              내 얼굴과 이름을 눌러 주세요
-            </h1>
 
-            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {availableStudents.map((student) => (
-                <button
-                  key={student.id}
-                  type="button"
-                  onClick={() => handleSelectStudent(student.id)}
-                  className="flex min-h-[120px] flex-row items-center gap-4 rounded border-2 border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] sm:flex-col sm:justify-center sm:py-6 sm:text-center"
-                >
-                  <StudentAvatar student={student} size={72} />
-                  <div>
-                    <p className="text-xl font-extrabold text-[var(--text)]">
-                      {student.name}
+            {/* 호스트 상태를 수신하기 전에는 태블릿 로컬 기본값 대신 로딩/오류 안내만 표시 */}
+            {!roomState ? (
+              <div className="mt-6 flex flex-col items-center gap-4 rounded border border-[var(--border)] bg-[var(--bg)] px-5 py-8 text-center">
+                {transportStatus === 'error' ? (
+                  <>
+                    <span className="inline-flex rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-extrabold tabular-nums text-[var(--accent)]">
+                      연결 실패 · 방 {activeRoomCode}
+                    </span>
+                    <h1 className="text-xl font-extrabold tracking-tight text-[var(--text)]">
+                      전자칠판 방(코드{' '}
+                      <span className="tabular-nums">{activeRoomCode}</span>)에
+                      연결할 수 없어요.
+                    </h1>
+                    <p className="text-sm font-medium text-[var(--muted)]">
+                      전자칠판 화면이 열려 있는지 확인해 주세요.
                     </p>
-                    <p className="mt-0.5 text-xs font-semibold text-[var(--muted)]">
-                      눌러서 입장하기
+                  </>
+                ) : (
+                  <>
+                    <span className="inline-flex rounded border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-extrabold tabular-nums text-[var(--muted)]">
+                      방 {activeRoomCode} 연결 중
+                    </span>
+                    <h1 className="text-xl font-extrabold tracking-tight text-[var(--text)]">
+                      전자칠판에서 우리반 친구들을 불러오는 중...
+                    </h1>
+                    <p className="text-sm font-medium text-[var(--muted)]">
+                      선생님 기기에 등록된 우리반 얼굴과 이름을 가져오고 있어요.
                     </p>
-                  </div>
-                </button>
-              ))}
-            </div>
+                  </>
+                )}
 
-            <div className="mt-5 flex justify-between border-t border-[var(--border)] pt-4">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveRoomCode('');
-                  setRoomState(null);
-                }}
-                className="text-xs font-bold text-[var(--muted)] underline underline-offset-4"
-              >
-                다른 방 코드 입력
-              </button>
-              <button
-                type="button"
-                onClick={handleRefreshState}
-                className="inline-flex items-center gap-1 text-xs font-bold text-[var(--text)]"
-              >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>칠판 다시 연결</span>
-              </button>
-            </div>
+                <div className="mt-2 flex w-full max-w-sm flex-col gap-2.5 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={handleRefreshState}
+                    className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded border border-[var(--accent)] bg-[var(--accent)] px-4 py-3 text-sm font-extrabold text-[var(--accent-text)] transition-transform active:scale-95 hover:opacity-95"
+                  >
+                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                    <span>다시 연결</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetRoomCode}
+                    className="inline-flex min-h-[52px] flex-1 items-center justify-center rounded border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
+                  >
+                    방 코드 다시 입력
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[var(--text)]">
+                  내 얼굴과 이름을 눌러 주세요
+                </h1>
+
+                <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {roomState.students.map((student) => (
+                    <button
+                      key={student.id}
+                      type="button"
+                      onClick={() => handleSelectStudent(student.id)}
+                      className="flex min-h-[120px] flex-row items-center gap-4 rounded border-2 border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-all active:scale-95 hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] sm:flex-col sm:justify-center sm:py-6 sm:text-center"
+                    >
+                      <StudentAvatar student={student} size={72} />
+                      <div>
+                        <p className="text-xl font-extrabold text-[var(--text)]">
+                          {student.name}
+                        </p>
+                        <p className="mt-0.5 text-xs font-semibold text-[var(--muted)]">
+                          눌러서 입장하기
+                        </p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="mt-5 flex justify-between border-t border-[var(--border)] pt-4">
+                  <button
+                    type="button"
+                    onClick={handleResetRoomCode}
+                    className="text-xs font-bold text-[var(--muted)] underline underline-offset-4"
+                  >
+                    다른 방 코드 입력
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRefreshState}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[var(--text)]"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>칠판 다시 연결</span>
+                  </button>
+                </div>
+              </>
+            )}
           </section>
         )}
 

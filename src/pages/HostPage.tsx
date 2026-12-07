@@ -88,6 +88,26 @@ function formatCorrectAnswer(state: RoomState): string {
 }
 
 /**
+ * WebRTC DataChannel 페이로드를 가볍게 유지하기 위해
+ * 현재 문항(currentQuestionIndex) 외 다른 문항의 imageDataUrl을 비운 경량 사본을 만든다.
+ * 학생 얼굴 사진 3장과 현재 문제 이미지는 100% 유지된다.
+ */
+function buildLightweightSyncState(state: RoomState): RoomState {
+  const hasOtherImages = state.questions.some(
+    (q, idx) => idx !== state.currentQuestionIndex && Boolean(q.imageDataUrl),
+  );
+  if (!hasOtherImages) {
+    return state;
+  }
+  return {
+    ...state,
+    questions: state.questions.map((q, idx) =>
+      idx === state.currentQuestionIndex ? q : { ...q, imageDataUrl: null },
+    ),
+  };
+}
+
+/**
  * 교실 앞 전자칠판 호스트 화면 (/host)
  */
 export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
@@ -174,10 +194,10 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
         if (msg.studentId) {
           setRoomState((prev) => connectStudent(prev, msg.studentId!));
         }
-        // 즉시 현재 상태 응답
+        // 즉시 현재 상태 응답 (경량 사본)
         transportRef.current?.broadcast({
           type: 'STATE_SYNC',
-          state: stateRef.current,
+          state: buildLightweightSyncState(stateRef.current),
         });
         return;
       }
@@ -212,11 +232,11 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
     };
   }, [roomCode]);
 
-  // 방 상태 변경 시 모든 학생 태블릿으로 동기화
+  // 방 상태 변경 시 모든 학생 태블릿으로 경량 사본 동기화
   useEffect(() => {
     transportRef.current?.broadcast({
       type: 'STATE_SYNC',
-      state: roomState,
+      state: buildLightweightSyncState(roomState),
     });
   }, [roomState]);
 

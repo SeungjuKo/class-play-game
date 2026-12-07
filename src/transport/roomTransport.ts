@@ -16,8 +16,18 @@ import type {
 
 const CHANNEL_PREFIX = 'classplay-';
 const PEER_HOST_PREFIX = 'classplay-host-';
-const PEER_CONNECT_TIMEOUT_MS = 6000;
+const PEER_CONNECT_TIMEOUT_MS = 15000;
 const MAX_PENDING_MESSAGES = 10;
+
+const PEER_OPTIONS = {
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+    ],
+  },
+};
 
 const VALID_STUDENT_IDS: readonly StudentId[] = ['s1', 's2', 's3'];
 
@@ -173,7 +183,7 @@ export function createHostTransport(
     }, PEER_CONNECT_TIMEOUT_MS);
 
     try {
-      peer = new Peer(`${PEER_HOST_PREFIX}${roomCode}`);
+      peer = new Peer(`${PEER_HOST_PREFIX}${roomCode}`, PEER_OPTIONS);
 
       peer.on('open', () => {
         if (connectTimer) {
@@ -194,6 +204,17 @@ export function createHostTransport(
         }
 
         connections.add(conn);
+
+        const requestInitialSync = () => {
+          if (destroyed) return;
+          emitClientMessage({ type: 'REQUEST_STATE' });
+        };
+
+        if (conn.open) {
+          requestInitialSync();
+        } else {
+          conn.on('open', requestInitialSync);
+        }
 
         conn.on('data', (raw: unknown) => {
           if (isClientMessage(raw)) {
@@ -399,7 +420,7 @@ export function createClientTransport(
     }, PEER_CONNECT_TIMEOUT_MS);
 
     try {
-      const nextPeer = new Peer();
+      const nextPeer = new Peer(PEER_OPTIONS);
       peer = nextPeer;
 
       nextPeer.on('open', () => {
@@ -407,6 +428,7 @@ export function createClientTransport(
         try {
           const conn = nextPeer.connect(`${PEER_HOST_PREFIX}${roomCode}`, {
             reliable: true,
+            serialization: 'json',
           });
           dataConn = conn;
 

@@ -16,8 +16,12 @@ import type {
   QuizSet,
   StudentProfile,
 } from '../domain/types';
-import { compressFaceImage, compressQuestionImage } from '../data/imageUtils';
+import {
+  compressQuestionImage,
+  readImageFileAsDataUrl,
+} from '../data/imageUtils';
 import { exportQuizSetJson, importQuizSetJson } from '../data/storage';
+import { FaceCropModal } from '../components/FaceCropModal';
 import { StudentAvatar } from '../components/StudentAvatar';
 
 interface TeacherPageProps {
@@ -68,6 +72,11 @@ export function TeacherPage({
   );
   const [statusMessage, setStatusMessage] = useState<string>('자동 저장됨');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [cropDraft, setCropDraft] = useState<{
+    studentId: StudentProfile['id'];
+    studentName: string;
+    imageDataUrl: string;
+  } | null>(null);
 
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -96,18 +105,30 @@ export function TeacherPage({
   ) => {
     if (!file) return;
     try {
-      setStatusMessage('사진을 압축하고 있어요...');
-      const dataUrl = await compressFaceImage(file);
-      const next = students.map((s) =>
-        s.id === id ? { ...s, photoDataUrl: dataUrl } : s,
-      );
-      onUpdateStudents(next);
-      markSaved('얼굴 사진이 이 기기에 안전하게 저장되었습니다.');
+      setStatusMessage('사진을 불러오고 있어요...');
+      const rawDataUrl = await readImageFileAsDataUrl(file);
+      const target = students.find((s) => s.id === id);
+      setCropDraft({
+        studentId: id,
+        studentName: target?.name ?? '학생',
+        imageDataUrl: rawDataUrl,
+      });
+      setStatusMessage('얼굴 위치를 맞춰 주세요.');
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : '사진을 불러오지 못했습니다.',
       );
     }
+  };
+
+  const handleConfirmCrop = (croppedDataUrl: string) => {
+    if (!cropDraft) return;
+    const next = students.map((s) =>
+      s.id === cropDraft.studentId ? { ...s, photoDataUrl: croppedDataUrl } : s,
+    );
+    onUpdateStudents(next);
+    setCropDraft(null);
+    markSaved('얼굴 사진이 이 기기에 안전하게 저장되었습니다.');
   };
 
   const handleClearFace = (id: StudentProfile['id']) => {
@@ -938,6 +959,19 @@ export function TeacherPage({
           </div>
         )}
       </main>
+
+      {/* 원형 격자 + 확대/드래그 얼굴 크롭 모달 */}
+      {cropDraft && (
+        <FaceCropModal
+          studentName={cropDraft.studentName}
+          imageDataUrl={cropDraft.imageDataUrl}
+          onCancel={() => {
+            setCropDraft(null);
+            setStatusMessage('자동 저장됨');
+          }}
+          onConfirm={handleConfirmCrop}
+        />
+      )}
     </div>
   );
 }
