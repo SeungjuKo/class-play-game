@@ -22,7 +22,9 @@ import {
 import {
   applyCoinRewardsToStudents,
   calculateCoinRewards,
+  equipShopItem,
   getStudentCoins,
+  purchaseShopItem,
 } from '../domain/shopCatalog';
 import {
   handleArcadeAnswer,
@@ -334,6 +336,12 @@ export function HostPage({
   const stateRef = useRef<RoomState>(roomState);
   stateRef.current = roomState;
 
+  const studentsRef = useRef<StudentProfile[]>(students);
+  studentsRef.current = students;
+
+  const onUpdateStudentsRef = useRef(onUpdateStudents);
+  onUpdateStudentsRef.current = onUpdateStudents;
+
   const transportRef = useRef<HostTransport | null>(null);
   const lastSoundSeqRef = useRef<number>(0);
 
@@ -458,6 +466,36 @@ export function HostPage({
 
       if (msg.type === 'RED_LIGHT_STEP') {
         setRoomState((prev) => handleRedLightStep(prev, msg.studentId));
+        return;
+      }
+
+      if (msg.type === 'SHOP_BUY') {
+        const currentStudents = studentsRef.current;
+        const target = currentStudents.find((s) => s.id === msg.studentId);
+        if (!target) return;
+        const res = purchaseShopItem(target, msg.itemId);
+        if (res.ok) {
+          const nextStudents = currentStudents.map((s) =>
+            s.id === res.student.id ? res.student : s,
+          );
+          onUpdateStudentsRef.current(nextStudents);
+          setRoomState((prev) => ({ ...prev, students: nextStudents }));
+        }
+        return;
+      }
+
+      if (msg.type === 'SHOP_EQUIP') {
+        const currentStudents = studentsRef.current;
+        const target = currentStudents.find((s) => s.id === msg.studentId);
+        if (!target) return;
+        const res = equipShopItem(target, msg.itemId);
+        if (res.ok) {
+          const nextStudents = currentStudents.map((s) =>
+            s.id === res.student.id ? res.student : s,
+          );
+          onUpdateStudentsRef.current(nextStudents);
+          setRoomState((prev) => ({ ...prev, students: nextStudents }));
+        }
       }
     };
 

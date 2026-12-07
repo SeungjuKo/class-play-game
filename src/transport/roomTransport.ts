@@ -124,6 +124,13 @@ function isClientMessage(value: unknown): value is ClientMessage {
       );
     case 'RED_LIGHT_STEP':
       return isValidStudentId(value.studentId);
+    case 'SHOP_BUY':
+    case 'SHOP_EQUIP':
+      return (
+        isValidStudentId(value.studentId) &&
+        typeof value.itemId === 'string' &&
+        value.itemId.length > 0
+      );
     case 'REQUEST_STATE':
       return value.studentId === undefined || isValidStudentId(value.studentId);
     default:

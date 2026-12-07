@@ -336,6 +336,8 @@ export type ClientMessage =
   | { type: 'CAFE_SERVE'; studentId: StudentId }
   | { type: 'TOWER_ACTION'; studentId: StudentId; action: 'build' | 'beam' }
   | { type: 'RED_LIGHT_STEP'; studentId: StudentId }
+  | { type: 'SHOP_BUY'; studentId: StudentId; itemId: string }
+  | { type: 'SHOP_EQUIP'; studentId: StudentId; itemId: string }
   | { type: 'REQUEST_STATE'; studentId?: StudentId };
 
 export type HostMessage = {

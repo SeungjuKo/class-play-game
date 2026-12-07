@@ -7,9 +7,11 @@ import {
   Layers,
   Pause,
   RefreshCw,
+  ShoppingBag,
   Volume2,
 } from 'lucide-react';
 import { isArcadeGameType } from '../domain/arcadeEngine';
+import { getStudentCoins } from '../domain/shopCatalog';
 import { speakKorean } from '../domain/tts';
 import {
   loadLastStudentSession,
@@ -30,6 +32,8 @@ import {
 import { ArcadeTabletController } from '../components/ArcadeTabletController';
 import { ConfettiBurst } from '../components/ConfettiBurst';
 import { ShapeMarker } from '../components/ShapeMarker';
+import { ShopBoutiquePanel } from '../components/ShopBoutiquePanel';
+import { CoinSvg } from '../components/ShopItemArt';
 import { StageCurtainTransition } from '../components/StageCurtainTransition';
 import { StudentAvatar } from '../components/StudentAvatar';
 
@@ -99,6 +103,7 @@ export function StudentPage({
   const [feedbackBurstKey, setFeedbackBurstKey] = useState<number>(0);
   const [curtainKey, setCurtainKey] = useState<number>(0);
   const [curtainTitle, setCurtainTitle] = useState<string>('');
+  const [shopCornerOpen, setShopCornerOpen] = useState<boolean>(false);
   const [lastSession] = useState<{
     roomCode: string;
     studentId: StudentId;
@@ -179,9 +184,12 @@ export function StudentPage({
     setNumberDraft('');
   }, [roomState?.currentQuestionIndex, roomState?.phase]);
 
-  // 로비 -> 문제 시작 시 짧은 천막 열림 연출 발동
+  // 로비 -> 문제 시작 시 짧은 천막 열림 연출 발동 + 열려 있던 상점 코너 자동 닫기
   useEffect(() => {
     const nextPhase = roomState?.phase ?? null;
+    if (nextPhase === 'question') {
+      setShopCornerOpen(false);
+    }
     if (
       prevPhaseRef.current === 'lobby' &&
       nextPhase === 'question' &&
@@ -338,7 +346,11 @@ export function StudentPage({
         </div>
       </header>
 
-      <main className="mx-auto flex max-w-2xl flex-col gap-5 px-4 py-6">
+      <main
+        className={`mx-auto flex flex-col gap-5 px-4 py-6 ${
+          shopCornerOpen ? 'max-w-5xl' : 'max-w-2xl'
+        }`}
+      >
         {/* ======================== 단계 1: 방 코드 입력 ======================== */}
         {activeRoomCode.length !== 4 && (
           <section className="rounded border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7">
@@ -579,31 +591,84 @@ export function StudentPage({
               </section>
             )}
 
-            {/* 호스트 연결 완료 후 로비 대기 중 */}
+            {/* 호스트 연결 완료 후 로비 대기 중 (상점 코너 전환 지원) */}
             {roomState && roomState.phase === 'lobby' && (
-              <section className="flex flex-col items-center gap-5 rounded border border-[var(--border)] bg-[var(--surface)] px-5 py-10 text-center">
-                <StudentAvatar student={myProfile} size={96} highlighted />
-                <div>
-                  <span className="inline-flex rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-extrabold text-[var(--accent)]">
-                    입장 완료 · {getConnectionText(transportStatus)}
-                  </span>
-                  <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[var(--text)]">
-                    {myProfile.name} 친구, 반가워요!
-                  </h1>
-                  <p className="mt-2 text-base font-medium text-[var(--muted)]">
-                    선생님이 게임을 시작할 때까지 기다려요.
-                  </p>
+              shopCornerOpen ? (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <ShoppingBag className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+                      <span className="text-sm font-extrabold text-[var(--text)]">
+                        {myProfile.name}의 3D 아바타 상점 코너
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShopCornerOpen(false)}
+                      className="inline-flex h-9 items-center gap-1 rounded border border-[#18181B] bg-[#18181B] px-3 text-xs font-extrabold text-white"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>대기실로 돌아가기</span>
+                    </button>
+                  </div>
+                  <ShopBoutiquePanel
+                    student={myProfile}
+                    compact
+                    onBuy={(itemId) =>
+                      handleSendMessage({
+                        type: 'SHOP_BUY',
+                        studentId: selectedStudentId,
+                        itemId,
+                      })
+                    }
+                    onEquip={(itemId) =>
+                      handleSendMessage({
+                        type: 'SHOP_EQUIP',
+                        studentId: selectedStudentId,
+                        itemId,
+                      })
+                    }
+                  />
                 </div>
+              ) : (
+                <section className="flex flex-col items-center gap-5 rounded border border-[var(--border)] bg-[var(--surface)] px-5 py-8 text-center">
+                  <StudentAvatar student={myProfile} size={104} highlighted />
+                  <div>
+                    <span className="inline-flex rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-extrabold text-[var(--accent)]">
+                      입장 완료 · {getConnectionText(transportStatus)}
+                    </span>
+                    <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[var(--text)]">
+                      {myProfile.name} 친구, 반가워요!
+                    </h1>
+                    <p className="mt-1.5 text-sm font-medium text-[var(--muted)]">
+                      선생님이 게임을 시작할 때까지 기다리거나, 상점에서 3D 캐릭터를 꾸며 보아요!
+                    </p>
+                  </div>
 
-                <button
-                  type="button"
-                  onClick={handleRefreshState}
-                  className="inline-flex min-h-[48px] items-center gap-2 rounded border border-[var(--border)] bg-[var(--bg)] px-4 py-2.5 text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
-                >
-                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                  <span>화면 새로고침</span>
-                </button>
-              </section>
+                  {/* 우리반 아바타 상점 전용 코너 진입 버튼 */}
+                  <button
+                    type="button"
+                    onClick={() => setShopCornerOpen(true)}
+                    className="inline-flex min-h-[64px] w-full max-w-md items-center justify-center gap-2.5 rounded border-2 border-[var(--accent)] bg-[var(--accent)] px-5 py-3.5 text-base font-extrabold text-white transition-transform active:scale-95"
+                  >
+                    <ShoppingBag className="h-5 w-5" aria-hidden="true" />
+                    <span>우리반 아바타 상점 들어가기</span>
+                    <span className="inline-flex items-center gap-1 rounded bg-[#18181B]/25 px-2 py-0.5 text-xs tabular-nums">
+                      <CoinSvg size={14} />
+                      {getStudentCoins(myProfile)}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleRefreshState}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded border border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>화면 새로고침</span>
+                  </button>
+                </section>
+              )
             )}
 
             {/* 실시간 아케이드 4종 전용 컨트롤러 (gold-quest, fishing, sky-jump, zep-ox) */}
@@ -894,36 +959,85 @@ export function StudentPage({
               </section>
             )}
 
-            {/* 게임 종료 화면 */}
+            {/* 게임 종료 화면 (상점 코너 바로 진입 지원) */}
             {roomState && roomState.phase === 'finished' && (
-              <section className="animate-stage-enter relative flex flex-col items-center gap-4 overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)] px-5 py-10 text-center">
-                <ConfettiBurst triggerKey={999} />
-                <StudentAvatar student={myProfile} size={96} mood="excited" highlighted />
-                <span className="rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-extrabold text-[var(--accent)]">
-                  게임 완료
-                </span>
-                <h2 className="text-2xl font-extrabold tracking-tight text-[var(--text)]">
-                  {myProfile.name} 친구, 끝까지 정말 최고예요!
-                </h2>
-                <div className="mt-1 flex items-center gap-4 rounded border border-[var(--border)] bg-[var(--bg)] px-5 py-3 text-sm font-bold">
-                  <span>
-                    내 점수{' '}
-                    <strong className="tabular-nums text-[var(--accent)]">
-                      {myScore}점
-                    </strong>
-                  </span>
-                  <span className="h-4 w-px bg-[var(--border)]" aria-hidden="true" />
-                  <span>
-                    우리반 점수{' '}
-                    <strong className="tabular-nums text-[var(--text)]">
-                      {roomState.teamScore}점
-                    </strong>
-                  </span>
+              shopCornerOpen ? (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <ShoppingBag className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+                      <span className="text-sm font-extrabold text-[var(--text)]">
+                        {myProfile.name}의 3D 아바타 상점 코너
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShopCornerOpen(false)}
+                      className="inline-flex h-9 items-center gap-1 rounded border border-[#18181B] bg-[#18181B] px-3 text-xs font-extrabold text-white"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>결과 화면으로</span>
+                    </button>
+                  </div>
+                  <ShopBoutiquePanel
+                    student={myProfile}
+                    compact
+                    onBuy={(itemId) =>
+                      handleSendMessage({
+                        type: 'SHOP_BUY',
+                        studentId: selectedStudentId,
+                        itemId,
+                      })
+                    }
+                    onEquip={(itemId) =>
+                      handleSendMessage({
+                        type: 'SHOP_EQUIP',
+                        studentId: selectedStudentId,
+                        itemId,
+                      })
+                    }
+                  />
                 </div>
-                <p className="text-xs text-[var(--muted)]">
-                  선생님이 다음 게임을 시작하면 자동으로 화면이 바뀌어요.
-                </p>
-              </section>
+              ) : (
+                <section className="animate-stage-enter relative flex flex-col items-center gap-4 overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)] px-5 py-9 text-center">
+                  <ConfettiBurst triggerKey={999} />
+                  <StudentAvatar student={myProfile} size={104} mood="excited" highlighted />
+                  <span className="rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-extrabold text-[var(--accent)]">
+                    게임 완료
+                  </span>
+                  <h2 className="text-2xl font-extrabold tracking-tight text-[var(--text)]">
+                    {myProfile.name} 친구, 끝까지 정말 최고예요!
+                  </h2>
+                  <div className="mt-1 flex items-center gap-4 rounded border border-[var(--border)] bg-[var(--bg)] px-5 py-3 text-sm font-bold">
+                    <span>
+                      내 점수{' '}
+                      <strong className="tabular-nums text-[var(--accent)]">
+                        {myScore}점
+                      </strong>
+                    </span>
+                    <span className="h-4 w-px bg-[var(--border)]" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1">
+                      <CoinSvg size={15} />
+                      <strong className="tabular-nums text-[var(--text)]">
+                        {getStudentCoins(myProfile)} 코인
+                      </strong>
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShopCornerOpen(true)}
+                    className="inline-flex min-h-[60px] w-full max-w-md items-center justify-center gap-2 rounded border-2 border-[var(--accent)] bg-[var(--accent)] px-5 py-3 text-base font-extrabold text-white transition-transform active:scale-95"
+                  >
+                    <ShoppingBag className="h-5 w-5" aria-hidden="true" />
+                    <span>방금 받은 코인으로 아바타 상점 가기!</span>
+                  </button>
+
+                  <p className="text-xs text-[var(--muted)]">
+                    선생님이 다음 게임을 시작하면 자동으로 화면이 바뀌어요.
+                  </p>
+                </section>
+              )
             )}
           </>
         )}
