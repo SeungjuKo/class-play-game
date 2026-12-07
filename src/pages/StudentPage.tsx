@@ -18,6 +18,7 @@ import {
   createClientTransport,
   type ClientTransport,
 } from '../transport/roomTransport';
+import { ConfettiBurst } from '../components/ConfettiBurst';
 import { ShapeMarker } from '../components/ShapeMarker';
 import { StudentAvatar } from '../components/StudentAvatar';
 
@@ -70,6 +71,7 @@ export function StudentPage({
   const [reconnectNonce, setReconnectNonce] = useState<number>(0);
   const [numberDraft, setNumberDraft] = useState<string>('');
   const [codeError, setCodeError] = useState<string | null>(null);
+  const [feedbackBurstKey, setFeedbackBurstKey] = useState<number>(0);
 
   const transportRef = useRef<ClientTransport | null>(null);
   const studentIdRef = useRef<StudentId | null>(selectedStudentId);
@@ -197,6 +199,7 @@ export function StudentPage({
 
   const handleTriggerAction = (action: 'ROLL_DICE' | 'THROW_CAKE') => {
     if (!selectedStudentId || !transportRef.current) return;
+    setFeedbackBurstKey((k) => k + 1);
     transportRef.current.send({
       type: 'TRIGGER_ACTION',
       studentId: selectedStudentId,
@@ -474,7 +477,10 @@ export function StudentPage({
 
             {/* 문제 풀이 화면 */}
             {roomState && roomState.phase === 'question' && currentQuestion && (
-              <section className="flex flex-col gap-5 rounded border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6">
+              <section
+                key={currentQuestion.id}
+                className="animate-stage-enter flex flex-col gap-5 rounded border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6"
+              >
                 {/* 문항 번호 + 문제 텍스트 */}
                 <div className="space-y-3 border-b border-[var(--border)] pb-4">
                   <div className="flex items-center justify-between gap-2">
@@ -531,7 +537,7 @@ export function StudentPage({
                         <button
                           type="button"
                           onClick={() => handleSubmitAnswer('O')}
-                          className="flex min-h-[132px] flex-col items-center justify-center gap-1 rounded border-2 border-[#18181B] bg-[var(--bg)] text-[var(--text)] transition-colors active:border-[var(--accent)] active:bg-[var(--accent)] active:text-white hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
+                          className="flex min-h-[132px] flex-col items-center justify-center gap-1 rounded border-2 border-[#18181B] bg-[var(--bg)] text-[var(--text)] transition-all active:scale-95 active:border-[var(--accent)] active:bg-[var(--accent)] active:text-white hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
                         >
                           <span className="text-5xl font-extrabold leading-none">O</span>
                           <span className="text-sm font-bold">맞아요</span>
@@ -539,7 +545,7 @@ export function StudentPage({
                         <button
                           type="button"
                           onClick={() => handleSubmitAnswer('X')}
-                          className="flex min-h-[132px] flex-col items-center justify-center gap-1 rounded border-2 border-[#18181B] bg-[var(--bg)] text-[var(--text)] transition-colors active:border-[var(--accent)] active:bg-[var(--accent)] active:text-white hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
+                          className="flex min-h-[132px] flex-col items-center justify-center gap-1 rounded border-2 border-[#18181B] bg-[var(--bg)] text-[var(--text)] transition-all active:scale-95 active:border-[var(--accent)] active:bg-[var(--accent)] active:text-white hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
                         >
                           <span className="text-5xl font-extrabold leading-none">X</span>
                           <span className="text-sm font-bold">아니에요</span>
@@ -556,7 +562,7 @@ export function StudentPage({
                             key={idx}
                             type="button"
                             onClick={() => handleSubmitAnswer(String(idx))}
-                            className="flex min-h-[92px] items-center gap-3.5 rounded border-2 border-[#18181B] bg-[var(--bg)] px-4 py-4 text-left text-lg font-extrabold text-[var(--text)] transition-colors active:border-[var(--accent)] active:bg-[var(--accent)] active:text-white hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
+                            className="flex min-h-[92px] items-center gap-3.5 rounded border-2 border-[#18181B] bg-[var(--bg)] px-4 py-4 text-left text-lg font-extrabold text-[var(--text)] transition-all active:scale-95 active:border-[var(--accent)] active:bg-[var(--accent)] active:text-white hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
                           >
                             <ShapeMarker index={idx} size={26} />
                             <span className="min-w-0 flex-1 leading-snug">{opt}</span>
@@ -582,7 +588,7 @@ export function StudentPage({
                               key={digit}
                               type="button"
                               onClick={() => handleNumberKey(digit)}
-                              className="min-h-[64px] rounded border border-[#18181B] bg-[var(--surface)] text-2xl font-extrabold tabular-nums text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)] active:bg-[var(--accent)] active:text-white"
+                              className="min-h-[64px] rounded border border-[#18181B] bg-[var(--surface)] text-2xl font-extrabold tabular-nums text-[var(--text)] transition-all hover:bg-[var(--surface-subtle)] active:scale-95 active:bg-[var(--accent)] active:text-white"
                             >
                               {digit}
                             </button>
@@ -591,7 +597,7 @@ export function StudentPage({
                             type="button"
                             onClick={handleNumberBackspace}
                             aria-label="한 글자 지우기"
-                            className="inline-flex min-h-[64px] items-center justify-center gap-1 rounded border border-[var(--border)] bg-[var(--surface-subtle)] text-sm font-extrabold text-[var(--text)] hover:bg-[var(--border)]/40"
+                            className="inline-flex min-h-[64px] items-center justify-center gap-1 rounded border border-[var(--border)] bg-[var(--surface-subtle)] text-sm font-extrabold text-[var(--text)] transition-transform active:scale-95 hover:bg-[var(--border)]/40"
                           >
                             <Delete className="h-5 w-5" aria-hidden="true" />
                             <span>지우기</span>
@@ -599,7 +605,7 @@ export function StudentPage({
                           <button
                             type="button"
                             onClick={() => handleNumberKey('0')}
-                            className="min-h-[64px] rounded border border-[#18181B] bg-[var(--surface)] text-2xl font-extrabold tabular-nums text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)] active:bg-[var(--accent)] active:text-white"
+                            className="min-h-[64px] rounded border border-[#18181B] bg-[var(--surface)] text-2xl font-extrabold tabular-nums text-[var(--text)] transition-all hover:bg-[var(--surface-subtle)] active:scale-95 active:bg-[var(--accent)] active:text-white"
                           >
                             0
                           </button>
@@ -607,7 +613,7 @@ export function StudentPage({
                             type="button"
                             onClick={handleNumberSubmit}
                             disabled={numberDraft.length === 0}
-                            className="min-h-[64px] rounded border border-[var(--accent)] bg-[var(--accent)] text-base font-extrabold text-[var(--accent-text)] transition-colors hover:opacity-95 disabled:opacity-40"
+                            className="min-h-[64px] rounded border border-[var(--accent)] bg-[var(--accent)] text-base font-extrabold text-[var(--accent-text)] transition-all active:scale-95 hover:opacity-95 disabled:opacity-40"
                           >
                             제출
                           </button>
@@ -621,10 +627,17 @@ export function StudentPage({
 
             {/* 액션 단계: 주사위 굴리기 / 케이크 층 올리기 */}
             {roomState && roomState.phase === 'action' && (
-              <section className="flex flex-col items-center gap-5 rounded border border-[var(--border)] bg-[var(--surface)] px-5 py-8 text-center">
+              <section className="animate-stage-enter relative flex flex-col items-center gap-5 overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)] px-5 py-8 text-center">
+                <ConfettiBurst triggerKey={feedbackBurstKey} />
                 {isPendingRoll ? (
                   <>
-                    <StudentAvatar student={myProfile} size={80} costume="board" highlighted />
+                    <StudentAvatar
+                      student={myProfile}
+                      size={80}
+                      costume="board"
+                      mood="excited"
+                      highlighted
+                    />
                     <div>
                       <p className="text-xs font-extrabold text-[var(--accent)]">
                         정답 보너스 액션!
@@ -636,7 +649,7 @@ export function StudentPage({
                     <button
                       type="button"
                       onClick={() => handleTriggerAction('ROLL_DICE')}
-                      className="inline-flex min-h-[96px] w-full items-center justify-center gap-3 rounded border-2 border-[var(--accent)] bg-[var(--accent)] px-6 py-5 text-2xl font-extrabold text-[var(--accent-text)] transition-colors hover:opacity-95"
+                      className="animate-action-pulse inline-flex min-h-[96px] w-full items-center justify-center gap-3 rounded border-2 border-[var(--accent)] bg-[var(--accent)] px-6 py-5 text-2xl font-extrabold text-[var(--accent-text)] transition-transform active:scale-95 hover:opacity-95"
                     >
                       <Dices className="h-8 w-8" aria-hidden="true" />
                       <span>주사위 굴리기</span>
@@ -644,7 +657,13 @@ export function StudentPage({
                   </>
                 ) : isPendingThrow ? (
                   <>
-                    <StudentAvatar student={myProfile} size={80} costume="chef" highlighted />
+                    <StudentAvatar
+                      student={myProfile}
+                      size={80}
+                      costume="chef"
+                      mood="excited"
+                      highlighted
+                    />
                     <div>
                       <p className="text-xs font-extrabold text-[var(--accent)]">
                         정답 보너스 액션!
@@ -656,7 +675,7 @@ export function StudentPage({
                     <button
                       type="button"
                       onClick={() => handleTriggerAction('THROW_CAKE')}
-                      className="inline-flex min-h-[96px] w-full items-center justify-center gap-3 rounded border-2 border-[var(--accent)] bg-[var(--accent)] px-6 py-5 text-2xl font-extrabold text-[var(--accent-text)] transition-colors hover:opacity-95"
+                      className="animate-action-pulse inline-flex min-h-[96px] w-full items-center justify-center gap-3 rounded border-2 border-[var(--accent)] bg-[var(--accent)] px-6 py-5 text-2xl font-extrabold text-[var(--accent-text)] transition-transform active:scale-95 hover:opacity-95"
                     >
                       <Layers className="h-8 w-8" aria-hidden="true" />
                       <span>케이크 층 올리기</span>
@@ -664,7 +683,7 @@ export function StudentPage({
                   </>
                 ) : (
                   <>
-                    <StudentAvatar student={myProfile} size={76} />
+                    <StudentAvatar student={myProfile} size={76} mood="idle" />
                     <div>
                       <h2 className="text-xl font-extrabold text-[var(--text)]">
                         {roomState.gameType === 'board'
@@ -682,10 +701,14 @@ export function StudentPage({
 
             {/* 정답 공개 화면 */}
             {roomState && roomState.phase === 'reveal' && (
-              <section className="flex flex-col items-center gap-4 rounded border border-[var(--border)] bg-[var(--surface)] px-5 py-9 text-center">
+              <section className="animate-stage-enter relative flex flex-col items-center gap-4 overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)] px-5 py-9 text-center">
+                {myAnswer?.isCorrect && (
+                  <ConfettiBurst triggerKey={roomState.currentQuestionIndex + 1} />
+                )}
                 <StudentAvatar
                   student={myProfile}
                   size={84}
+                  mood={myAnswer?.isCorrect ? 'excited' : 'idle'}
                   highlighted={Boolean(myAnswer?.isCorrect)}
                 />
                 <span
@@ -713,8 +736,9 @@ export function StudentPage({
 
             {/* 게임 종료 화면 */}
             {roomState && roomState.phase === 'finished' && (
-              <section className="flex flex-col items-center gap-4 rounded border border-[var(--border)] bg-[var(--surface)] px-5 py-10 text-center">
-                <StudentAvatar student={myProfile} size={96} highlighted />
+              <section className="animate-stage-enter relative flex flex-col items-center gap-4 overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)] px-5 py-10 text-center">
+                <ConfettiBurst triggerKey={999} />
+                <StudentAvatar student={myProfile} size={96} mood="excited" highlighted />
                 <span className="rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-extrabold text-[var(--accent)]">
                   게임 완료
                 </span>

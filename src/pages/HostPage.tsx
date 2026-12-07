@@ -35,6 +35,7 @@ import {
   generateRoomCode,
   type HostTransport,
 } from '../transport/roomTransport';
+import { ConfettiBurst } from '../components/ConfettiBurst';
 import { ShapeMarker } from '../components/ShapeMarker';
 import { StudentAvatar } from '../components/StudentAvatar';
 import { BoardStage } from '../components/games/BoardStage';
@@ -98,6 +99,9 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
   const [transportStatus, setTransportStatus] = useState<TransportStatus>('idle');
   const [muted, setMuted] = useState<boolean>(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [revealBurstKey, setRevealBurstKey] = useState<number>(0);
+  const [finishBurstKey, setFinishBurstKey] = useState<number>(0);
+  const prevPhaseRef = useRef<RoomState['phase']>('lobby');
 
   const activeQuizSet = useMemo<QuizSet>(() => {
     return (
@@ -224,6 +228,18 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
     lastSoundSeqRef.current = evt.seq;
     playSoundEffect(evt.type, muted);
   }, [roomState.soundEvent, muted]);
+
+  // 정답 공개 / 종료 시상대 진입 시 컨페티 폭발 트리거
+  useEffect(() => {
+    if (roomState.phase !== prevPhaseRef.current) {
+      if (roomState.phase === 'reveal') {
+        setRevealBurstKey((k) => k + 1);
+      } else if (roomState.phase === 'finished') {
+        setFinishBurstKey((k) => k + 1);
+      }
+      prevPhaseRef.current = roomState.phase;
+    }
+  }, [roomState.phase]);
 
   const handleSelectGame = (gameType: GameType) => {
     setSelectedGame(gameType);
@@ -574,8 +590,14 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
           roomState.phase === 'reveal') &&
           currentQuestion && (
             <div className="flex flex-col gap-5">
-              {/* 상단 문제 표시 영역 */}
-              <section className="rounded border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+              {/* 상단 문제 표시 영역 (문항 전환 시 부드러운 슬라이드 등장) */}
+              <section
+                key={currentQuestion.id}
+                className="animate-stage-enter relative overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6"
+              >
+                {roomState.phase === 'reveal' && (
+                  <ConfettiBurst triggerKey={revealBurstKey} />
+                )}
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="rounded border border-[#18181B] bg-[#18181B] px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-white">
@@ -721,6 +743,15 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
                         <StudentAvatar
                           student={student}
                           size={42}
+                          mood={
+                            showResult && ans
+                              ? ans.isCorrect
+                                ? 'excited'
+                                : 'oops'
+                              : ans
+                                ? 'happy'
+                                : 'idle'
+                          }
                           highlighted={highlight}
                         />
                         <div className="min-w-0 flex-1">
@@ -774,7 +805,8 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
         {/* ======================== 3. 게임 종료 시상대 화면 ======================== */}
         {roomState.phase === 'finished' && (
           <div className="mx-auto max-w-4xl space-y-6">
-            <section className="rounded border border-[var(--border)] bg-[var(--surface)] p-6 text-center sm:p-8">
+            <section className="animate-stage-enter relative overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)] p-6 text-center sm:p-8">
+              <ConfettiBurst triggerKey={finishBurstKey} />
               <span className="inline-flex rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-extrabold text-[var(--accent)]">
                 MISSION COMPLETE
               </span>
@@ -805,7 +837,12 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
                       <span className="rounded border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-xs font-bold text-[var(--accent)]">
                         {awards[idx % awards.length]}
                       </span>
-                      <StudentAvatar student={student} size={76} highlighted />
+                      <StudentAvatar
+                        student={student}
+                        size={76}
+                        mood="excited"
+                        highlighted
+                      />
                       <div>
                         <p className="text-lg font-extrabold text-[var(--text)]">
                           {student.name}

@@ -1,34 +1,66 @@
 import type { StudentProfile } from '../domain/types';
 
 export type AvatarCostume = 'none' | 'astronaut' | 'chef' | 'board' | 'jump';
+export type AvatarMood = 'idle' | 'happy' | 'excited' | 'oops' | 'jumping';
 
 interface StudentAvatarProps {
   student: StudentProfile;
   size?: number;
   costume?: AvatarCostume;
+  mood?: AvatarMood;
   highlighted?: boolean;
   className?: string;
+}
+
+const IDLE_DELAY_BY_STUDENT: Record<StudentProfile['id'], string> = {
+  s1: '0ms',
+  s2: '380ms',
+  s3: '760ms',
+};
+
+function getMoodAnimationClass(mood: AvatarMood): string {
+  switch (mood) {
+    case 'happy':
+    case 'excited':
+      return 'animate-celebrate-jump';
+    case 'oops':
+      return 'animate-head-shake';
+    case 'jumping':
+      return 'animate-jump-hop';
+    case 'idle':
+    default:
+      return 'animate-idle-bob';
+  }
 }
 
 /**
  * 학생 얼굴 사진이 있으면 원형 크롭으로 표시하고,
  * 없으면 깔끔한 기하학 SVG 기본 얼굴을 표시한다.
- * 게임별 코스튬(우주 헬멧, 요리사 모자 등)을 선택적으로 결합할 수 있다.
+ * - costume: 우주 헬멧, 요리사 모자, 보드게임 받침, 점프 밴드
+ * - mood: 평상시 숨쉬기(idle), 신나는 점프(happy/excited), 오답 도리도리(oops), 높이 도약(jumping)
  */
 export function StudentAvatar({
   student,
   size = 64,
   costume = 'none',
+  mood = 'idle',
   highlighted = false,
   className = '',
 }: StudentAvatarProps) {
   const initial = student.name.trim().slice(0, 1) || '?';
   const borderColor = highlighted ? 'var(--accent)' : 'var(--border)';
+  const moodClass = getMoodAnimationClass(mood);
+  const idleDelay =
+    mood === 'idle' ? IDLE_DELAY_BY_STUDENT[student.id] ?? '0ms' : undefined;
 
   return (
     <div
-      className={`relative inline-flex shrink-0 items-center justify-center select-none ${className}`}
-      style={{ width: size, height: size }}
+      className={`relative inline-flex shrink-0 items-center justify-center select-none ${moodClass} ${className}`}
+      style={{
+        width: size,
+        height: size,
+        ...(idleDelay ? { animationDelay: idleDelay } : {}),
+      }}
       aria-label={`${student.name} 캐릭터`}
     >
       {/* 요리사 모자 코스튬 (케이크 쌓기) */}
@@ -76,6 +108,23 @@ export function StudentAvatar({
         />
       )}
 
+      {/* excited / happy 기하 반짝임 마크 (이모지 대신 깔끔한 SVG 선) */}
+      {mood === 'excited' && (
+        <svg
+          viewBox="0 0 24 24"
+          className="pointer-events-none absolute -top-2.5 -right-2.5 h-5 w-5"
+          aria-hidden="true"
+        >
+          <path
+            d="M12 2 L14 9 L21 11 L14 13 L12 20 L10 13 L3 11 L10 9 Z"
+            fill="#D94826"
+            stroke="#18181B"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
+
       {/* 얼굴 원형 프레임 */}
       <div
         className="relative h-full w-full overflow-hidden rounded-full border-2 bg-[var(--surface)]"
@@ -97,14 +146,11 @@ export function StudentAvatar({
             role="img"
             aria-label={`${student.name} 기본 얼굴`}
           >
-            {/* 페이퍼 톤 배경 */}
             <rect width="80" height="80" fill="#EFECE4" />
-            {/* 어깨 / 상의 (학생 고유 색상 유지하되 절제된 형태) */}
             <path
               d="M14 82 C16 61 28 54 40 54 C52 54 64 61 66 82 Z"
               fill={student.shirtColor || '#18181B'}
             />
-            {/* 얼굴 원 */}
             <circle
               cx="40"
               cy="34"
@@ -113,23 +159,35 @@ export function StudentAvatar({
               stroke="#18181B"
               strokeWidth="2.4"
             />
-            {/* 머리카락 라인 */}
             <path
               d="M23 30 C25 18 33 14 40 14 C48 14 55 19 57 30 C52 24 46 22 40 22 C33 22 27 24 23 30 Z"
               fill="#18181B"
             />
-            {/* 눈 */}
-            <circle cx="34" cy="34" r="2.2" fill="#18181B" />
-            <circle cx="46" cy="34" r="2.2" fill="#18181B" />
-            {/* 미소 */}
-            <path
-              d="M34 41 Q40 46 46 41"
-              fill="none"
-              stroke="#18181B"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-            />
-            {/* 이니셜 배지 */}
+            {mood === 'oops' ? (
+              <>
+                <path d="M31 32 L36 36 M36 32 L31 36" stroke="#18181B" strokeWidth="2" strokeLinecap="round" />
+                <path d="M44 32 L49 36 M49 32 L44 36" stroke="#18181B" strokeWidth="2" strokeLinecap="round" />
+                <circle cx="40" cy="43" r="3" fill="none" stroke="#18181B" strokeWidth="2" />
+              </>
+            ) : mood === 'happy' || mood === 'excited' ? (
+              <>
+                <path d="M31 34 Q34 30 37 34" fill="none" stroke="#18181B" strokeWidth="2.2" strokeLinecap="round" />
+                <path d="M43 34 Q46 30 49 34" fill="none" stroke="#18181B" strokeWidth="2.2" strokeLinecap="round" />
+                <path d="M33 40 Q40 48 47 40" fill="none" stroke="#D94826" strokeWidth="2.4" strokeLinecap="round" />
+              </>
+            ) : (
+              <>
+                <circle cx="34" cy="34" r="2.2" fill="#18181B" />
+                <circle cx="46" cy="34" r="2.2" fill="#18181B" />
+                <path
+                  d="M34 41 Q40 46 46 41"
+                  fill="none"
+                  stroke="#18181B"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+              </>
+            )}
             <text
               x="40"
               y="72"

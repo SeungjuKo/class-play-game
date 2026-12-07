@@ -47,59 +47,257 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 게임 무대 전용 절제된 키프레임 애니메이션 */
+/* =========================================================
+   페이퍼 교실 아틀리에 — 생동감 물리 키프레임 모음
+   (그라데이션·글로우 금지, 단색·기하·스쿼시&스트레치 중심)
+   ========================================================= */
+
+/* 1. 캐릭터 기본 숨쉬기/까딱임 */
+@keyframes idle-bob {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  35% {
+    transform: translateY(-3px) rotate(-1.5deg);
+  }
+  70% {
+    transform: translateY(-1.5px) rotate(1.5deg);
+  }
+}
+
+/* 2. 신나는 축하 점프 + 좌우 흔들림 */
+@keyframes celebrate-jump {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1, 1) rotate(0deg);
+  }
+  15% {
+    transform: translateY(3px) scale(1.08, 0.92) rotate(0deg);
+  }
+  42% {
+    transform: translateY(-18px) scale(0.95, 1.07) rotate(-5deg);
+  }
+  62% {
+    transform: translateY(-14px) scale(0.98, 1.03) rotate(5deg);
+  }
+  82% {
+    transform: translateY(2px) scale(1.05, 0.95) rotate(-1deg);
+  }
+}
+
+/* 3. 오답 도리도리 */
+@keyframes head-shake {
+  0%,
+  100% {
+    transform: translateX(0px) rotate(0deg);
+  }
+  18% {
+    transform: translateX(-7px) rotate(-6deg);
+  }
+  36% {
+    transform: translateX(7px) rotate(6deg);
+  }
+  54% {
+    transform: translateX(-5px) rotate(-4deg);
+  }
+  72% {
+    transform: translateX(5px) rotate(4deg);
+  }
+  88% {
+    transform: translateX(-2px) rotate(-2deg);
+  }
+}
+
+/* 4. 높이 도약 점프 */
+@keyframes jump-hop {
+  0% {
+    transform: translateY(0px) scale(1, 1);
+  }
+  16% {
+    transform: translateY(4px) scale(1.1, 0.88);
+  }
+  45% {
+    transform: translateY(-38px) scale(0.93, 1.09);
+  }
+  72% {
+    transform: translateY(-12px) scale(0.98, 1.02);
+  }
+  88% {
+    transform: translateY(3px) scale(1.06, 0.94);
+  }
+  100% {
+    transform: translateY(0px) scale(1, 1);
+  }
+}
+
+/* 5. 로켓 비행 흔들림 + 부스트 */
 @keyframes rocket-hover {
   0%,
   100% {
-    transform: translateY(0px);
+    transform: translateY(0px) rotate(-0.8deg);
   }
   50% {
-    transform: translateY(-5px);
+    transform: translateY(-7px) rotate(0.8deg);
   }
 }
 
 @keyframes rocket-boost {
   0% {
-    transform: translateY(0px) scale(1);
+    transform: translateY(4px) scale(1.04, 0.95);
+  }
+  25% {
+    transform: translateY(-18px) scale(0.96, 1.06);
+  }
+  55% {
+    transform: translateY(-12px) scale(1.02, 0.99);
+  }
+  100% {
+    transform: translateY(0px) scale(1, 1);
+  }
+}
+
+/* 6. 우주 배경 패럴랙스 스크롤 */
+@keyframes star-scroll {
+  0% {
+    transform: translateY(-50%);
+  }
+  100% {
+    transform: translateY(0%);
+  }
+}
+
+/* 7. 로켓 불꽃 실시간 팔랑임 */
+@keyframes flame-flicker {
+  0%,
+  100% {
+    transform: scaleY(1) scaleX(1);
+  }
+  25% {
+    transform: scaleY(1.22) scaleX(0.92);
+  }
+  50% {
+    transform: scaleY(0.88) scaleX(1.06);
+  }
+  75% {
+    transform: scaleY(1.16) scaleX(0.95);
+  }
+}
+
+/* 8. 슈퍼 부스터 / 착지 무대 미세 진동 */
+@keyframes screen-shake {
+  0%,
+  100% {
+    transform: translate(0px, 0px);
+  }
+  15% {
+    transform: translate(-4px, 2px);
   }
   30% {
-    transform: translateY(-10px) scale(1.04);
+    transform: translate(4px, -3px);
+  }
+  45% {
+    transform: translate(-3px, -2px);
   }
   60% {
-    transform: translateY(-6px) scale(1.02);
+    transform: translate(3px, 2px);
   }
-  100% {
-    transform: translateY(0px) scale(1);
+  75% {
+    transform: translate(-2px, 1px);
   }
 }
 
-@keyframes cake-drop {
+/* 9. 충격파 링 */
+@keyframes shockwave {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(2.35);
+    opacity: 0;
+  }
+}
+
+/* 10. 주사위 데구르르 회전 */
+@keyframes dice-tumble {
+  0% {
+    transform: translateY(-16px) rotate(0deg) scale(0.9);
+  }
+  25% {
+    transform: translateY(4px) rotate(110deg) scale(1.12);
+  }
+  50% {
+    transform: translateY(-10px) rotate(220deg) scale(0.96);
+  }
+  75% {
+    transform: translateY(3px) rotate(320deg) scale(1.08);
+  }
+  100% {
+    transform: translateY(0px) rotate(360deg) scale(1);
+  }
+}
+
+@keyframes dice-settle {
+  0% {
+    transform: scale(1.22) rotate(-6deg);
+  }
+  50% {
+    transform: scale(0.92) rotate(3deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+/* 11. 보드 타일 착지 톡 눌림 */
+@keyframes tile-press {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(0.93);
+  }
+  70% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* 12. 케이크 층 낙하 + 젤리 스쿼시 & 스트레치 */
+@keyframes cake-drop-squash {
   0% {
     opacity: 0;
-    transform: translateY(-20px) scale(0.95);
+    transform: translateY(-56px) scale(0.9, 1.16);
   }
-  70% {
+  50% {
     opacity: 1;
-    transform: translateY(2px) scale(1.02);
+    transform: translateY(4px) scale(1.14, 0.78);
+  }
+  72% {
+    opacity: 1;
+    transform: translateY(-4px) scale(0.96, 1.07);
+  }
+  88% {
+    opacity: 1;
+    transform: translateY(1px) scale(1.03, 0.97);
   }
   100% {
     opacity: 1;
-    transform: translateY(0px) scale(1);
+    transform: translateY(0px) scale(1, 1);
   }
 }
 
-@keyframes jump-hop {
-  0% {
-    transform: translateY(0px);
-  }
-  40% {
-    transform: translateY(-34px);
-  }
-  70% {
-    transform: translateY(-10px);
-  }
+/* 13. 풍선 살랑살랑 부유 */
+@keyframes balloon-float {
+  0%,
   100% {
-    transform: translateY(0px);
+    transform: translateY(0px) rotate(-1.6deg);
+  }
+  50% {
+    transform: translateY(-8px) rotate(1.6deg);
   }
 }
 
@@ -108,48 +306,230 @@
     transform: scale(1);
     opacity: 1;
   }
-  45% {
-    transform: scale(1.14);
-    opacity: 0.9;
+  35% {
+    transform: scale(1.22);
+    opacity: 0.95;
   }
   100% {
-    transform: scale(0.88);
+    transform: scale(0.84);
     opacity: 0.35;
   }
 }
 
-@keyframes dice-settle {
+/* 14. 풍선 팡! 8방향 파열선 */
+@keyframes burst-ray {
   0% {
-    transform: scale(0.88) rotate(-8deg);
+    transform: scale(0.35);
+    opacity: 1;
   }
-  50% {
-    transform: scale(1.06) rotate(5deg);
+  65% {
+    transform: scale(1.25);
+    opacity: 0.95;
   }
   100% {
-    transform: scale(1) rotate(0deg);
+    transform: scale(1.55);
+    opacity: 0;
   }
 }
 
-.animate-rocket-hover {
-  animation: rocket-hover 2.6s ease-in-out infinite;
+/* 15. 점수(+10, +20, +1층) 떠오르기 */
+@keyframes float-up-score {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.85);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.08);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(-28px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-42px) scale(0.95);
+  }
 }
 
-.animate-rocket-boost {
-  animation: rocket-boost 0.75s ease-out;
+/* 16. 문제 전환 슬라이드 등장 */
+@keyframes stage-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0px);
+  }
 }
 
-.animate-cake-drop {
-  animation: cake-drop 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+/* 17. 페이퍼 커팅 컨페티 폭발 */
+@keyframes confetti-fly {
+  0% {
+    opacity: 1;
+    transform: translate(0px, 0px) rotate(0deg) scale(0.7);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(calc(var(--tx) * 0.55), calc(var(--ty) * 0.75)) rotate(calc(var(--rot) * 0.45)) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx), calc(var(--ty) + 64px)) rotate(var(--rot)) scale(0.8);
+  }
+}
+
+/* 18. 태블릿 액션 버튼 리듬 펄스 테두리 */
+@keyframes action-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.025);
+  }
+}
+
+/* 19. 크림 조각 좌우 팝업 */
+@keyframes cream-pop-left {
+  0% {
+    opacity: 0;
+    transform: translate(0px, 0px) scale(0.5);
+  }
+  30% {
+    opacity: 1;
+    transform: translate(-18px, -14px) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-30px, 6px) scale(0.6);
+  }
+}
+
+@keyframes cream-pop-right {
+  0% {
+    opacity: 0;
+    transform: translate(0px, 0px) scale(0.5);
+  }
+  30% {
+    opacity: 1;
+    transform: translate(18px, -14px) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(30px, 6px) scale(0.6);
+  }
+}
+
+/* 유틸리티 클래스 */
+.animate-idle-bob {
+  animation: idle-bob 2.6s ease-in-out infinite;
+}
+
+.animate-celebrate-jump {
+  animation: celebrate-jump 0.85s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-head-shake {
+  animation: head-shake 0.52s ease-in-out;
 }
 
 .animate-jump-hop {
-  animation: jump-hop 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: jump-hop 0.62s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.animate-balloon-pop {
-  animation: balloon-pop 0.45s ease-out forwards;
+.animate-rocket-hover {
+  animation: rocket-hover 2.4s ease-in-out infinite;
+}
+
+.animate-rocket-boost {
+  animation: rocket-boost 0.78s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-star-scroll {
+  animation: star-scroll 9s linear infinite;
+}
+
+.animate-star-scroll-fast {
+  animation: star-scroll 2.4s linear infinite;
+}
+
+.animate-flame-flicker {
+  transform-origin: center top;
+  animation: flame-flicker 0.28s ease-in-out infinite;
+}
+
+.animate-screen-shake {
+  animation: screen-shake 0.45s ease-in-out;
+}
+
+.animate-shockwave {
+  animation: shockwave 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-dice-tumble {
+  animation: dice-tumble 0.36s linear infinite;
 }
 
 .animate-dice-settle {
-  animation: dice-settle 0.38s ease-out;
+  animation: dice-settle 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-tile-press {
+  animation: tile-press 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-cake-drop-squash {
+  transform-origin: center bottom;
+  animation: cake-drop-squash 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-balloon-float {
+  animation: balloon-float 3.2s ease-in-out infinite;
+}
+
+.animate-balloon-pop {
+  animation: balloon-pop 0.48s ease-out forwards;
+}
+
+.animate-burst-ray {
+  animation: burst-ray 0.55s ease-out forwards;
+}
+
+.animate-float-up-score {
+  animation: float-up-score 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-stage-enter {
+  animation: stage-enter 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-confetti-fly {
+  animation: confetti-fly 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-action-pulse {
+  animation: action-pulse 1.3s ease-in-out infinite;
+}
+
+.animate-cream-pop-left {
+  animation: cream-pop-left 0.65s ease-out forwards;
+}
+
+.animate-cream-pop-right {
+  animation: cream-pop-right 0.65s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-idle-bob,
+  .animate-celebrate-jump,
+  .animate-rocket-hover,
+  .animate-star-scroll,
+  .animate-star-scroll-fast,
+  .animate-flame-flicker,
+  .animate-balloon-float,
+  .animate-action-pulse {
+    animation: none;
+  }
 }
