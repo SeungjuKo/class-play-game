@@ -15,9 +15,9 @@ import type {
 
 const CHANNEL_PREFIX = 'classplay-';
 const API_ENDPOINT = '/api/room';
-const HOST_POLL_INTERVAL_MS = 500;
-const CLIENT_POLL_INTERVAL_MS = 600;
-const CLIENT_MAX_CONSECUTIVE_MISSES = 6;
+const HOST_POLL_INTERVAL_MS = 300;
+const CLIENT_POLL_INTERVAL_MS = 350;
+const CLIENT_MAX_CONSECUTIVE_MISSES = 10;
 
 const VALID_STUDENT_IDS: readonly StudentId[] = ['s1', 's2', 's3'];
 
@@ -86,6 +86,33 @@ function isClientMessage(value: unknown): value is ClientMessage {
       return (
         isValidStudentId(value.studentId) &&
         (value.action === 'ROLL_DICE' || value.action === 'THROW_CAKE')
+      );
+    case 'ARCADE_ANSWER':
+      return isValidStudentId(value.studentId) && typeof value.value === 'string';
+    case 'GOLD_PICK_CHEST':
+      return (
+        isValidStudentId(value.studentId) &&
+        typeof value.chestIndex === 'number' &&
+        Number.isInteger(value.chestIndex) &&
+        value.chestIndex >= 0
+      );
+    case 'FISH_CATCH':
+      return (
+        isValidStudentId(value.studentId) &&
+        typeof value.timingBonus === 'boolean'
+      );
+    case 'SKY_JUMP':
+      return (
+        isValidStudentId(value.studentId) &&
+        (value.lane === 0 || value.lane === 1 || value.lane === 2)
+      );
+    case 'ZEP_MOVE':
+      return (
+        isValidStudentId(value.studentId) &&
+        typeof value.x === 'number' &&
+        Number.isFinite(value.x) &&
+        typeof value.y === 'number' &&
+        Number.isFinite(value.y)
       );
     case 'REQUEST_STATE':
       return value.studentId === undefined || isValidStudentId(value.studentId);
@@ -499,7 +526,7 @@ export function createClientTransport(
         return;
       }
 
-      // JOIN, SUBMIT_ANSWER, TRIGGER_ACTION은 학생별 메시지 큐에 POST 전송
+      // JOIN, SUBMIT_ANSWER, TRIGGER_ACTION 및 아케이드(ARCADE_ANSWER, GOLD_PICK_CHEST, FISH_CATCH, SKY_JUMP, ZEP_MOVE) 메시지 POST 전송
       const seq = nextMonotonicSeq();
       void fetch(buildApiUrl(roomCode, 'client'), {
         method: 'POST',

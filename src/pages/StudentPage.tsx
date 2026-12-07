@@ -7,7 +7,9 @@ import {
   Layers,
   RefreshCw,
 } from 'lucide-react';
+import { isArcadeGameType } from '../domain/arcadeEngine';
 import type {
+  ClientMessage,
   HostMessage,
   RoomState,
   StudentId,
@@ -18,6 +20,7 @@ import {
   createClientTransport,
   type ClientTransport,
 } from '../transport/roomTransport';
+import { ArcadeTabletController } from '../components/ArcadeTabletController';
 import { ConfettiBurst } from '../components/ConfettiBurst';
 import { ShapeMarker } from '../components/ShapeMarker';
 import { StageCurtainTransition } from '../components/StageCurtainTransition';
@@ -33,6 +36,10 @@ interface StudentPageProps {
 const VALID_STUDENT_IDS: StudentId[] = ['s1', 's2', 's3'];
 
 const GAME_TITLES: Record<RoomState['gameType'], string> = {
+  'gold-quest': 'A1 · 황금 보물상자 쟁탈전',
+  fishing: 'A2 · 황금 바다 낚시왕',
+  'sky-jump': 'A3 · 하늘 계단 점프',
+  'zep-ox': 'A4 · ZEP Quiz 운동장 달리기',
   rocket: '01 · 우주 로켓 협동 탐험',
   board: '02 · 보물섬 얼굴 보드게임',
   cake: '03 · 얼굴 요리사 케이크 쌓기',
@@ -211,6 +218,10 @@ export function StudentPage({
     } else {
       transportRef.current.send({ type: 'REQUEST_STATE' });
     }
+  };
+
+  const handleSendMessage = (msg: ClientMessage) => {
+    transportRef.current?.send(msg);
   };
 
   const handleSubmitAnswer = (value: string) => {
@@ -551,8 +562,24 @@ export function StudentPage({
               </section>
             )}
 
-            {/* 문제 풀이 화면 */}
-            {roomState && roomState.phase === 'question' && currentQuestion && (
+            {/* 실시간 아케이드 4종 전용 컨트롤러 (gold-quest, fishing, sky-jump, zep-ox) */}
+            {roomState &&
+              isArcadeGameType(roomState.gameType) &&
+              (roomState.phase === 'question' ||
+                (roomState.gameType === 'zep-ox' && roomState.phase === 'reveal')) && (
+                <ArcadeTabletController
+                  roomState={roomState}
+                  studentId={selectedStudentId}
+                  myProfile={myProfile}
+                  onSend={handleSendMessage}
+                />
+              )}
+
+            {/* 일반 협동 게임 문제 풀이 화면 */}
+            {roomState &&
+              !isArcadeGameType(roomState.gameType) &&
+              roomState.phase === 'question' &&
+              currentQuestion && (
               <section
                 key={currentQuestion.id}
                 className="animate-stage-enter flex flex-col gap-5 rounded border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6"
@@ -775,8 +802,10 @@ export function StudentPage({
               </section>
             )}
 
-            {/* 정답 공개 화면 */}
-            {roomState && roomState.phase === 'reveal' && (
+            {/* 정답 공개 화면 (ZEP OX는 ArcadeTabletController 내부에서 결과 표시) */}
+            {roomState &&
+              roomState.phase === 'reveal' &&
+              roomState.gameType !== 'zep-ox' && (
               <section className="animate-stage-enter relative flex flex-col items-center gap-4 overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)] px-5 py-9 text-center">
                 {myAnswer?.isCorrect && (
                   <ConfettiBurst triggerKey={roomState.currentQuestionIndex + 1} />

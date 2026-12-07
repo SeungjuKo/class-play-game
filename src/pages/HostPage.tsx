@@ -13,6 +13,17 @@ import {
   VolumeX,
 } from 'lucide-react';
 import {
+  handleArcadeAnswer,
+  handleFishCatch,
+  handleGoldPickChest,
+  handleSkyJump,
+  handleZepMove,
+  isArcadeGameType,
+  isSelfPacedArcade,
+  resolveZepOxRound,
+  tickArcadeTimer,
+} from '../domain/arcadeEngine';
+import {
   connectStudent,
   createInitialRoomState,
   nextQuestion,
@@ -48,8 +59,12 @@ import { StageCurtainTransition } from '../components/StageCurtainTransition';
 import { StudentAvatar } from '../components/StudentAvatar';
 import { BoardStage } from '../components/games/BoardStage';
 import { CakeStage } from '../components/games/CakeStage';
+import { FishingStage } from '../components/games/FishingStage';
+import { GoldQuestStage } from '../components/games/GoldQuestStage';
 import { JumpStage } from '../components/games/JumpStage';
 import { RocketStage } from '../components/games/RocketStage';
+import { SkyJumpStage } from '../components/games/SkyJumpStage';
+import { ZepOxStage } from '../components/games/ZepOxStage';
 
 interface HostPageProps {
   students: StudentProfile[];
@@ -57,12 +72,58 @@ interface HostPageProps {
   onNavigate: (path: string) => void;
 }
 
-const GAME_OPTIONS: { type: GameType; num: string; title: string; summary: string }[] = [
+const ARCADE_GAME_OPTIONS: {
+  type: GameType;
+  num: string;
+  title: string;
+  summary: string;
+}[] = [
+  {
+    type: 'gold-quest',
+    num: 'A1',
+    title: '황금 보물상자 쟁탈전',
+    summary: '블루킷 스타일 · 문제 맞히고 보물상자 역전',
+  },
+  {
+    type: 'fishing',
+    num: 'A2',
+    title: '황금 바다 낚시왕',
+    summary: '블루킷·김킷 스타일 · 타이밍 바 대어 낚시',
+  },
+  {
+    type: 'sky-jump',
+    num: 'A3',
+    title: '하늘 계단 점프',
+    summary: '김킷 스타일 · 에너지 충전 후 20층 하늘 성 도약',
+  },
+  {
+    type: 'zep-ox',
+    num: 'A4',
+    title: 'ZEP Quiz 운동장 달리기',
+    summary: 'ZEP 스타일 · 방향 패드로 정답 구역 달리기',
+  },
+];
+
+const CLASSIC_GAME_OPTIONS: {
+  type: GameType;
+  num: string;
+  title: string;
+  summary: string;
+}[] = [
   { type: 'rocket', num: '01', title: '우주 로켓 협동 탐험', summary: '전원 정답 시 슈퍼 부스터' },
   { type: 'board', num: '02', title: '보물섬 얼굴 보드게임', summary: '정답 후 주사위 굴리기' },
   { type: 'cake', num: '03', title: '얼굴 요리사 케이크 쌓기', summary: '정답 후 케이크 층 올리기' },
   { type: 'jump', num: '04', title: '통통 점프 정답 잡기', summary: '풍선 팝 · 재도전 가능' },
 ];
+
+const GAME_OPTIONS = [...ARCADE_GAME_OPTIONS, ...CLASSIC_GAME_OPTIONS];
+
+function formatMinutesSeconds(totalSec: number): string {
+  const safe = Math.max(0, totalSec);
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
 
 function getTransportLabel(status: TransportStatus): string {
   switch (status) {
@@ -97,12 +158,30 @@ function formatCorrectAnswer(state: RoomState): string {
 
 /**
  * WebRTC DataChannel 페이로드를 가볍게 유지하기 위해
- * 현재 문항(currentQuestionIndex) 외 다른 문항의 imageDataUrl을 비운 경량 사본을 만든다.
- * 학생 얼굴 사진 3장과 현재 문제 이미지는 100% 유지된다.
+ * 현재 필요한 문항 외 다른 문항의 imageDataUrl을 비운 경량 사본을 만든다.
+ * - 자기주도 아케이드(gold-quest, fishing, sky-jump)에서는 3명 학생 각각의 현재 문항 이미지를 모두 유지한다.
+ * - 학생 얼굴 사진 3장은 항상 100% 유지된다.
  */
 function buildLightweightSyncState(state: RoomState): RoomState {
+  const total = state.questions.length;
+  if (total === 0) return state;
+
+  const keepIndices = new Set<number>([state.currentQuestionIndex]);
+  if (isSelfPacedArcade(state.gameType)) {
+    const { arcade } = state.gameState;
+    const indexMap =
+      state.gameType === 'gold-quest'
+        ? arcade.goldQuest.questionIndex
+        : state.gameType === 'fishing'
+          ? arcade.fishing.questionIndex
+          : arcade.skyJump.questionIndex;
+    keepIndices.add(indexMap.s1 % total);
+    keepIndices.add(indexMap.s2 % total);
+    keepIndices.add(indexMap.s3 % total);
+  }
+
   const hasOtherImages = state.questions.some(
-    (q, idx) => idx !== state.currentQuestionIndex && Boolean(q.imageDataUrl),
+    (q, idx) => !keepIndices.has(idx) && Boolean(q.imageDataUrl),
   );
   if (!hasOtherImages) {
     return state;
@@ -110,7 +189,7 @@ function buildLightweightSyncState(state: RoomState): RoomState {
   return {
     ...state,
     questions: state.questions.map((q, idx) =>
-      idx === state.currentQuestionIndex ? q : { ...q, imageDataUrl: null },
+      keepIndices.has(idx) ? q : { ...q, imageDataUrl: null },
     ),
   };
 }
@@ -120,7 +199,7 @@ function buildLightweightSyncState(state: RoomState): RoomState {
  */
 export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
   const [roomCode] = useState<string>(() => generateRoomCode());
-  const [selectedGame, setSelectedGame] = useState<GameType>('rocket');
+  const [selectedGame, setSelectedGame] = useState<GameType>('gold-quest');
   const [selectedQuizId, setSelectedQuizId] = useState<string>(
     () => quizSets[0]?.id ?? '',
   );
@@ -150,7 +229,7 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
   const [roomState, setRoomState] = useState<RoomState>(() =>
     createInitialRoomState({
       roomCode,
-      gameType: 'rocket',
+      gameType: 'gold-quest',
       students,
       quizSet: activeQuizSet,
     }),
@@ -227,6 +306,35 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
         setRoomState((prev) =>
           triggerStudentAction(prev, msg.studentId, msg.action),
         );
+        return;
+      }
+
+      if (msg.type === 'ARCADE_ANSWER') {
+        setRoomState((prev) => handleArcadeAnswer(prev, msg.studentId, msg.value));
+        return;
+      }
+
+      if (msg.type === 'GOLD_PICK_CHEST') {
+        setRoomState((prev) =>
+          handleGoldPickChest(prev, msg.studentId, msg.chestIndex),
+        );
+        return;
+      }
+
+      if (msg.type === 'FISH_CATCH') {
+        setRoomState((prev) =>
+          handleFishCatch(prev, msg.studentId, msg.timingBonus),
+        );
+        return;
+      }
+
+      if (msg.type === 'SKY_JUMP') {
+        setRoomState((prev) => handleSkyJump(prev, msg.studentId, msg.lane));
+        return;
+      }
+
+      if (msg.type === 'ZEP_MOVE') {
+        setRoomState((prev) => handleZepMove(prev, msg.studentId, msg.x, msg.y));
       }
     };
 
@@ -275,6 +383,18 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
     }
   }, [roomState.phase]);
 
+  // 아케이드 게임 실시간 1초 타이머 틱
+  useEffect(() => {
+    if (roomState.phase !== 'question' || !isArcadeGameType(roomState.gameType)) {
+      return;
+    }
+    const intervalId = window.setInterval(() => {
+      setRoomState((prev) => tickArcadeTimer(prev));
+    }, 1000);
+
+    return () => window.clearInterval(intervalId);
+  }, [roomState.phase, roomState.gameType]);
+
   // 페이지 언마운트 시 BGM 깔끔히 정리
   useEffect(() => {
     return () => {
@@ -317,7 +437,19 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
   };
 
   const handleReveal = () => {
+    if (roomState.gameType === 'zep-ox') {
+      setRoomState((prev) => resolveZepOxRound(prev));
+      return;
+    }
     setRoomState((prev) => revealQuestion(prev));
+  };
+
+  const handleFinishArcadeNow = () => {
+    setRoomState((prev) => ({
+      ...prev,
+      phase: 'finished',
+      soundEvent: { type: 'finish', seq: (prev.soundEvent?.seq ?? 0) + 1 },
+    }));
   };
 
   const handleNext = () => {
@@ -555,55 +687,105 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
             {/* 우측: 게임 선택 + 문제 세트 선택 + 게임 시작 CTA */}
             <section className="flex flex-col justify-between gap-6 rounded border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
               <div className="space-y-6">
-                {/* 4가지 게임 선택 */}
-                <div>
-                  <div className="mb-3 flex items-center justify-between">
-                    <h2 className="text-base font-extrabold tracking-tight text-[var(--text)]">
-                      1. 진행할 게임 선택
-                    </h2>
-                    <span className="text-xs font-semibold tabular-nums text-[var(--muted)]">
-                      4종 중 택 1
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    {GAME_OPTIONS.map((game) => {
-                      const active = selectedGame === game.type;
-                      return (
-                        <button
-                          key={game.type}
-                          type="button"
-                          onClick={() => handleSelectGame(game.type)}
-                          className={`flex min-h-[82px] flex-col items-start justify-between rounded border p-4 text-left transition-colors ${
-                            active
-                              ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                              : 'border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--surface-subtle)]'
-                          }`}
-                        >
-                          <div className="flex w-full items-center justify-between">
-                            <span
-                              className={`text-xs font-extrabold tabular-nums ${
-                                active ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
-                              }`}
-                            >
-                              GAME {game.num}
-                            </span>
-                            {active && (
-                              <span className="text-xs font-bold text-[var(--accent)]">
-                                선택됨
+                {/* 게임 선택 (상단: 실시간 아케이드 4종 / 하단: 협동 퀴즈 무대 4종) */}
+                <div className="space-y-4">
+                  <div>
+                    <div className="mb-2.5 flex items-center justify-between">
+                      <h2 className="text-base font-extrabold tracking-tight text-[var(--text)]">
+                        1. 실시간 아케이드 (김킷 · 블루킷 · ZEP 스타일)
+                      </h2>
+                      <span className="rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-extrabold text-[var(--accent)]">
+                        추천 4종
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {ARCADE_GAME_OPTIONS.map((game) => {
+                        const active = selectedGame === game.type;
+                        return (
+                          <button
+                            key={game.type}
+                            type="button"
+                            onClick={() => handleSelectGame(game.type)}
+                            className={`flex min-h-[82px] flex-col items-start justify-between rounded border-2 p-3.5 text-left transition-colors ${
+                              active
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                                : 'border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--surface-subtle)]'
+                            }`}
+                          >
+                            <div className="flex w-full items-center justify-between">
+                              <span
+                                className={`text-xs font-extrabold tabular-nums ${
+                                  active ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
+                                }`}
+                              >
+                                ARCADE {game.num}
                               </span>
-                            )}
-                          </div>
-                          <div className="mt-1">
-                            <p className="text-sm font-extrabold text-[var(--text)]">
-                              {game.title}
-                            </p>
-                            <p className="mt-0.5 text-xs text-[var(--muted)]">
-                              {game.summary}
-                            </p>
-                          </div>
-                        </button>
-                      );
-                    })}
+                              {active && (
+                                <span className="text-xs font-extrabold text-[var(--accent)]">
+                                  선택됨
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-1">
+                              <p className="text-sm font-extrabold text-[var(--text)]">
+                                {game.title}
+                              </p>
+                              <p className="mt-0.5 text-xs text-[var(--muted)]">
+                                {game.summary}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="mb-2 flex items-center justify-between">
+                      <h3 className="text-sm font-extrabold tracking-tight text-[var(--muted)]">
+                        협동 퀴즈 무대 (함께 풀기 4종)
+                      </h3>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {CLASSIC_GAME_OPTIONS.map((game) => {
+                        const active = selectedGame === game.type;
+                        return (
+                          <button
+                            key={game.type}
+                            type="button"
+                            onClick={() => handleSelectGame(game.type)}
+                            className={`flex min-h-[72px] flex-col items-start justify-between rounded border p-3 text-left transition-colors ${
+                              active
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                                : 'border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--surface-subtle)]'
+                            }`}
+                          >
+                            <div className="flex w-full items-center justify-between">
+                              <span
+                                className={`text-xs font-extrabold tabular-nums ${
+                                  active ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
+                                }`}
+                              >
+                                GAME {game.num}
+                              </span>
+                              {active && (
+                                <span className="text-xs font-bold text-[var(--accent)]">
+                                  선택됨
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-0.5">
+                              <p className="text-sm font-extrabold text-[var(--text)]">
+                                {game.title}
+                              </p>
+                              <p className="text-[11px] text-[var(--muted)]">
+                                {game.summary}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
 
@@ -671,215 +853,273 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
                 curtainKey > 0 ? 'animate-stage-zoom-enter' : ''
               }`}
             >
-              {/* 상단 문제 표시 영역 (문항 전환 시 부드러운 슬라이드 등장) */}
-              <section
-                key={currentQuestion.id}
-                className="animate-stage-enter relative overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6"
-              >
-                {roomState.phase === 'reveal' && (
-                  <ConfettiBurst triggerKey={revealBurstKey} />
-                )}
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="rounded border border-[#18181B] bg-[#18181B] px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-white">
-                      Q{roomState.currentQuestionIndex + 1} / {roomState.questions.length}
+              {/* 자기주도 아케이드(gold-quest, fishing, sky-jump): 상단 타이머 바 + 즉시 종료 버튼 */}
+              {isSelfPacedArcade(roomState.gameType) ? (
+                <section className="flex flex-wrap items-center justify-between gap-3 rounded border border-[var(--border)] bg-[var(--surface)] px-5 py-3.5">
+                  <div className="flex items-center gap-3">
+                    <span className="rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-extrabold text-[var(--accent)]">
+                      실시간 아케이드 진행 중
                     </span>
-                    <span className="rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-0.5 text-xs font-bold text-[var(--muted)]">
-                      {currentQuestion.type === 'ox'
-                        ? 'O / X 퀴즈'
-                        : currentQuestion.type === 'number'
-                          ? '숫자 입력'
-                          : currentQuestion.type === 'image'
-                            ? '그림 퀴즈'
-                            : '객관식 퀴즈'}
+                    <p className="text-sm font-bold text-[var(--muted)]">
+                      학생들이 각자 태블릿으로 문제를 풀며 실시간 대결을 펼치고 있어요!
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`flex items-center gap-2 rounded border-2 px-4 py-1.5 ${
+                        roomState.gameState.arcade.timeLeftSec <= 15
+                          ? 'animate-action-pulse border-[var(--accent)] bg-[var(--accent)] text-white'
+                          : 'border-[#18181B] bg-[var(--bg)] text-[var(--text)]'
+                      }`}
+                    >
+                      <span className="text-xs font-bold">남은 시간</span>
+                      <span className="text-2xl font-extrabold leading-none tabular-nums">
+                        {formatMinutesSeconds(roomState.gameState.arcade.timeLeftSec)}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleFinishArcadeNow}
+                      className="inline-flex min-h-[46px] items-center justify-center rounded border border-[#18181B] bg-[#18181B] px-4 py-2 text-xs font-extrabold text-white transition-colors hover:opacity-90"
+                    >
+                      수업 마무리 (결과 보기)
+                    </button>
+                  </div>
+                </section>
+              ) : (
+                /* 일반 협동 4종 + ZEP OX: 상단 문제 표시 영역 */
+                <section
+                  key={currentQuestion.id}
+                  className="animate-stage-enter relative overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6"
+                >
+                  {roomState.phase === 'reveal' && (
+                    <ConfettiBurst triggerKey={revealBurstKey} />
+                  )}
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded border border-[#18181B] bg-[#18181B] px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-white">
+                        Q{roomState.currentQuestionIndex + 1} / {roomState.questions.length}
+                      </span>
+                      <span className="rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-0.5 text-xs font-bold text-[var(--muted)]">
+                        {currentQuestion.type === 'ox'
+                          ? 'O / X 퀴즈'
+                          : currentQuestion.type === 'number'
+                            ? '숫자 입력'
+                            : currentQuestion.type === 'image'
+                              ? '그림 퀴즈'
+                              : '객관식 퀴즈'}
+                      </span>
+                    </div>
+
+                    <span className="text-sm font-extrabold tabular-nums text-[var(--accent)] md:hidden">
+                      팀 점수 {roomState.teamScore}점
                     </span>
                   </div>
 
-                  <span className="text-sm font-extrabold tabular-nums text-[var(--accent)] md:hidden">
-                    팀 점수 {roomState.teamScore}점
-                  </span>
-                </div>
+                  {/* 문제 텍스트 + 첨부 이미지 */}
+                  <div
+                    className={`grid grid-cols-1 gap-5 ${
+                      currentQuestion.imageDataUrl ? 'lg:grid-cols-[1.25fr_0.85fr] lg:items-center' : ''
+                    }`}
+                  >
+                    <div className="space-y-4">
+                      <h2 className="text-2xl font-extrabold leading-snug tracking-tight text-[var(--text)] sm:text-3xl lg:text-4xl">
+                        {currentQuestion.prompt}
+                      </h2>
 
-                {/* 문제 텍스트 + 첨부 이미지 */}
-                <div
-                  className={`grid grid-cols-1 gap-5 ${
-                    currentQuestion.imageDataUrl ? 'lg:grid-cols-[1.25fr_0.85fr] lg:items-center' : ''
-                  }`}
-                >
-                  <div className="space-y-4">
-                    <h2 className="text-2xl font-extrabold leading-snug tracking-tight text-[var(--text)] sm:text-3xl lg:text-4xl">
-                      {currentQuestion.prompt}
-                    </h2>
+                      {/* 객관식 / 그림 문제일 때 보기 목록 (ZEP OX는 운동장 구역에 크게 표시되므로 중복 생략) */}
+                      {roomState.gameType !== 'zep-ox' &&
+                        (currentQuestion.type === 'multiple' ||
+                          currentQuestion.type === 'image') &&
+                        currentQuestion.options.length > 0 && (
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                            {currentQuestion.options.map((opt, idx) => {
+                              const isCorrectOpt =
+                                roomState.phase === 'reveal' &&
+                                Number(currentQuestion.correctAnswer) === idx;
+                              return (
+                                <div
+                                  key={idx}
+                                  className={`flex items-center gap-3 rounded border px-4 py-3 text-base font-bold sm:text-lg ${
+                                    isCorrectOpt
+                                      ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-text)]'
+                                      : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text)]'
+                                  }`}
+                                >
+                                  <ShapeMarker
+                                    index={idx}
+                                    size={22}
+                                    active={isCorrectOpt}
+                                  />
+                                  <span className="min-w-0 flex-1">{opt}</span>
+                                  {isCorrectOpt && (
+                                    <span className="shrink-0 text-xs font-extrabold">
+                                      정답
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
 
-                    {/* 객관식 / 그림 문제일 때 보기 목록 크게 표시 */}
-                    {(currentQuestion.type === 'multiple' ||
-                      currentQuestion.type === 'image') &&
-                      currentQuestion.options.length > 0 && (
-                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                          {currentQuestion.options.map((opt, idx) => {
-                            const isCorrectOpt =
-                              roomState.phase === 'reveal' &&
-                              Number(currentQuestion.correctAnswer) === idx;
-                            return (
-                              <div
-                                key={idx}
-                                className={`flex items-center gap-3 rounded border px-4 py-3 text-base font-bold sm:text-lg ${
-                                  isCorrectOpt
-                                    ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-text)]'
-                                    : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text)]'
-                                }`}
-                              >
-                                <ShapeMarker
-                                  index={idx}
-                                  size={22}
-                                  active={isCorrectOpt}
-                                />
-                                <span className="min-w-0 flex-1">{opt}</span>
-                                {isCorrectOpt && (
-                                  <span className="shrink-0 text-xs font-extrabold">
-                                    정답
-                                  </span>
-                                )}
-                              </div>
-                            );
-                          })}
+                      {/* 정답 공개 배너 */}
+                      {roomState.phase === 'reveal' && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3">
+                          <div className="flex items-center gap-2 text-base font-extrabold text-[var(--accent)] sm:text-lg">
+                            <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                            <span>정답: {formatCorrectAnswer(roomState)}</span>
+                          </div>
+                          <span className="text-xs font-bold text-[var(--text)]">
+                            모두 멋지게 도전했어요!
+                          </span>
                         </div>
                       )}
 
-                    {/* 정답 공개 배너 */}
-                    {roomState.phase === 'reveal' && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3">
-                        <div className="flex items-center gap-2 text-base font-extrabold text-[var(--accent)] sm:text-lg">
-                          <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-                          <span>정답: {formatCorrectAnswer(roomState)}</span>
+                      {/* 액션 대기 안내 */}
+                      {roomState.phase === 'action' && (
+                        <div className="rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3 text-sm font-extrabold text-[var(--accent)] sm:text-base">
+                          {roomState.gameType === 'board'
+                            ? '정답을 맞힌 친구가 태블릿에서 주사위 굴리기 버튼을 눌러 주세요!'
+                            : '정답을 맞힌 친구가 태블릿에서 케이크 층 올리기 버튼을 눌러 주세요!'}
                         </div>
-                        <span className="text-xs font-bold text-[var(--text)]">
-                          모두 멋지게 도전했어요!
-                        </span>
-                      </div>
-                    )}
+                      )}
+                    </div>
 
-                    {/* 액션 대기 안내 */}
-                    {roomState.phase === 'action' && (
-                      <div className="rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3 text-sm font-extrabold text-[var(--accent)] sm:text-base">
-                        {roomState.gameType === 'board'
-                          ? '정답을 맞힌 친구가 태블릿에서 주사위 굴리기 버튼을 눌러 주세요!'
-                          : '정답을 맞힌 친구가 태블릿에서 케이크 층 올리기 버튼을 눌러 주세요!'}
+                    {/* 문제 첨부 그림 */}
+                    {currentQuestion.imageDataUrl && (
+                      <div className="flex items-center justify-center overflow-hidden rounded border border-[var(--border)] bg-[var(--bg)] p-3">
+                        <img
+                          src={currentQuestion.imageDataUrl}
+                          alt="문제 첨부 그림"
+                          className="max-h-60 w-auto object-contain sm:max-h-72"
+                        />
                       </div>
                     )}
                   </div>
+                </section>
+              )}
 
-                  {/* 문제 첨부 그림 */}
-                  {currentQuestion.imageDataUrl && (
-                    <div className="flex items-center justify-center overflow-hidden rounded border border-[var(--border)] bg-[var(--bg)] p-3">
-                      <img
-                        src={currentQuestion.imageDataUrl}
-                        alt="문제 첨부 그림"
-                        className="max-h-60 w-auto object-contain sm:max-h-72"
-                      />
-                    </div>
-                  )}
-                </div>
-              </section>
-
-              {/* 중앙 4종 게임 무대 */}
+              {/* 중앙 8종 게임 무대 */}
+              {roomState.gameType === 'gold-quest' && <GoldQuestStage state={roomState} />}
+              {roomState.gameType === 'fishing' && <FishingStage state={roomState} />}
+              {roomState.gameType === 'sky-jump' && <SkyJumpStage state={roomState} />}
+              {roomState.gameType === 'zep-ox' && <ZepOxStage state={roomState} />}
               {roomState.gameType === 'rocket' && <RocketStage state={roomState} />}
               {roomState.gameType === 'board' && <BoardStage state={roomState} />}
               {roomState.gameType === 'cake' && <CakeStage state={roomState} />}
               {roomState.gameType === 'jump' && <JumpStage state={roomState} />}
 
-              {/* 하단: 학생 3명 실시간 응답 상태 스트립 + 교사 컨트롤 */}
-              <section className="flex flex-col gap-4 rounded border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-                {/* 학생 3명 상태 */}
-                <div className="grid flex-1 grid-cols-1 gap-2.5 sm:grid-cols-3">
-                  {roomState.students.map((student) => {
-                    const ans = roomState.answers[student.id];
-                    const score = roomState.studentScores[student.id] ?? 0;
-                    const showResult =
-                      roomState.phase === 'reveal' ||
-                      roomState.phase === 'action' ||
-                      roomState.gameType === 'jump';
+              {/* 하단: 학생 3명 실시간 응답 상태 스트립 + 교사 컨트롤 (자기주도 아케이드 제외) */}
+              {!isSelfPacedArcade(roomState.gameType) && (
+                <section className="flex flex-col gap-4 rounded border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+                  {/* 학생 3명 상태 */}
+                  <div className="grid flex-1 grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    {roomState.students.map((student) => {
+                      const ans = roomState.answers[student.id];
+                      const score = roomState.studentScores[student.id] ?? 0;
+                      const showResult =
+                        roomState.phase === 'reveal' ||
+                        roomState.phase === 'action' ||
+                        roomState.gameType === 'jump';
 
-                    let statusText = '생각하는 중';
-                    let highlight = false;
-                    if (ans) {
-                      if (showResult) {
-                        statusText = ans.isCorrect ? '정답! (+10점)' : '아쉬워요, 다음엔 성공!';
-                        highlight = ans.isCorrect;
-                      } else {
-                        statusText = '응답 완료';
-                        highlight = true;
+                      let statusText =
+                        roomState.gameType === 'zep-ox'
+                          ? '운동장 달리는 중'
+                          : '생각하는 중';
+                      let highlight = false;
+                      if (roomState.gameType === 'zep-ox' && roomState.phase === 'reveal') {
+                        const eliminated =
+                          roomState.gameState.arcade.zepOx.eliminatedIds.includes(
+                            student.id,
+                          );
+                        statusText = eliminated ? '바닥 열림!' : '정답 구역 생존! (+20점)';
+                        highlight = !eliminated;
+                      } else if (ans) {
+                        if (showResult) {
+                          statusText = ans.isCorrect ? '정답! (+10점)' : '아쉬워요, 다음엔 성공!';
+                          highlight = ans.isCorrect;
+                        } else {
+                          statusText = '응답 완료';
+                          highlight = true;
+                        }
                       }
-                    }
 
-                    return (
-                      <div
-                        key={student.id}
-                        className={`flex items-center gap-3 rounded border px-3 py-2.5 ${
-                          highlight
-                            ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                            : 'border-[var(--border)] bg-[var(--bg)]'
-                        }`}
-                      >
-                        <StudentAvatar
-                          student={student}
-                          size={42}
-                          mood={
-                            showResult && ans
-                              ? ans.isCorrect
+                      return (
+                        <div
+                          key={student.id}
+                          className={`flex items-center gap-3 rounded border px-3 py-2.5 ${
+                            highlight
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                              : 'border-[var(--border)] bg-[var(--bg)]'
+                          }`}
+                        >
+                          <StudentAvatar
+                            student={student}
+                            size={42}
+                            mood={
+                              showResult && highlight
                                 ? 'excited'
-                                : 'oops'
-                              : ans
-                                ? 'happy'
-                                : 'idle'
-                          }
-                          highlighted={highlight}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-1">
-                            <p className="truncate text-sm font-extrabold text-[var(--text)]">
-                              {student.name}
+                                : showResult && ans && !ans.isCorrect
+                                  ? 'oops'
+                                  : ans
+                                    ? 'happy'
+                                    : 'idle'
+                            }
+                            highlighted={highlight}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <p className="truncate text-sm font-extrabold text-[var(--text)]">
+                                {student.name}
+                              </p>
+                              <span className="text-xs font-bold tabular-nums text-[var(--muted)]">
+                                {score}점
+                              </span>
+                            </div>
+                            <p
+                              className={`truncate text-xs font-semibold ${
+                                highlight ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
+                              }`}
+                            >
+                              {statusText}
                             </p>
-                            <span className="text-xs font-bold tabular-nums text-[var(--muted)]">
-                              {score}점
-                            </span>
                           </div>
-                          <p
-                            className={`truncate text-xs font-semibold ${
-                              highlight ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
-                            }`}
-                          >
-                            {statusText}
-                          </p>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
 
-                {/* 교사 진행 컨트롤 */}
-                <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-                  {roomState.phase !== 'reveal' && (
+                  {/* 교사 진행 컨트롤 */}
+                  <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+                    {roomState.phase !== 'reveal' && (
+                      <button
+                        type="button"
+                        onClick={handleReveal}
+                        className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded border border-[#18181B] bg-[#18181B] px-5 py-3 text-sm font-extrabold text-white transition-colors hover:opacity-90 sm:flex-none"
+                      >
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                        <span>
+                          {roomState.gameType === 'zep-ox'
+                            ? '바로 판정하기'
+                            : '정답 공개'}
+                        </span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
-                      onClick={handleReveal}
-                      className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded border border-[#18181B] bg-[#18181B] px-5 py-3 text-sm font-extrabold text-white transition-colors hover:opacity-90 sm:flex-none"
+                      onClick={handleNext}
+                      className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded border border-[var(--accent)] bg-[var(--accent)] px-6 py-3 text-sm font-extrabold text-[var(--accent-text)] transition-colors hover:opacity-95 sm:flex-none"
                     >
-                      <Eye className="h-4 w-4" aria-hidden="true" />
-                      <span>정답 공개</span>
+                      <span>{isLastQuestion ? '결과 보기' : '다음 문제'}</span>
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={handleNext}
-                    className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded border border-[var(--accent)] bg-[var(--accent)] px-6 py-3 text-sm font-extrabold text-[var(--accent-text)] transition-colors hover:opacity-95 sm:flex-none"
-                  >
-                    <span>{isLastQuestion ? '결과 보기' : '다음 문제'}</span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
-              </section>
+                  </div>
+                </section>
+              )}
             </div>
           )}
 

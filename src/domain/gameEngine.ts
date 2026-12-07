@@ -1,3 +1,4 @@
+import { buildZepZonesForQuestion, createInitialArcadeState } from './arcadeEngine';
 import type {
   BoardTile,
   GameState,
@@ -32,7 +33,7 @@ function createInitialScores(): Record<StudentId, number> {
   return { s1: 0, s2: 0, s3: 0 };
 }
 
-function createInitialGameState(questionCount: number): GameState {
+function createInitialGameState(questions: QuestionItem[]): GameState {
   return {
     rocket: {
       altitude: 0,
@@ -48,7 +49,7 @@ function createInitialGameState(questionCount: number): GameState {
     },
     cake: {
       layers: 0,
-      targetLayers: Math.max(6, questionCount),
+      targetLayers: Math.max(6, questions.length),
       pendingThrowIds: [],
       lastThrowerId: null,
     },
@@ -56,6 +57,7 @@ function createInitialGameState(questionCount: number): GameState {
       poppedOptionIndex: null,
       recentJumps: [],
     },
+    arcade: createInitialArcadeState(questions),
   };
 }
 
@@ -147,7 +149,7 @@ export function createInitialRoomState(params: {
     answers: {},
     teamScore: 0,
     studentScores: createInitialScores(),
-    gameState: createInitialGameState(params.quizSet.questions.length),
+    gameState: createInitialGameState(params.quizSet.questions),
     soundEvent: null,
   };
 }
@@ -180,7 +182,7 @@ export function startGame(state: RoomState): RoomState {
     answers: {},
     teamScore: 0,
     studentScores: createInitialScores(),
-    gameState: createInitialGameState(state.questions.length),
+    gameState: createInitialGameState(state.questions),
     soundEvent: null,
   };
 }
@@ -344,6 +346,7 @@ export function submitStudentAnswer(
     teamScore: nextTeamScore,
     studentScores: nextStudentScores,
     gameState: {
+      ...state.gameState,
       rocket: nextRocket,
       board: nextBoard,
       cake: nextCake,
@@ -522,6 +525,21 @@ export function nextQuestion(state: RoomState): RoomState {
     };
   }
 
+  const nextZepOx =
+    state.gameType === 'zep-ox'
+      ? (() => {
+          const { zones, correctZoneIndex } = buildZepZonesForQuestion(state.questions[nextIndex]);
+          return {
+            ...state.gameState.arcade.zepOx,
+            zones,
+            correctZoneIndex,
+            roundSecondsLeft: state.gameState.arcade.zepOx.roundDuration,
+            eliminatedIds: [],
+            roundSolved: false,
+          };
+        })()
+      : state.gameState.arcade.zepOx;
+
   return {
     ...state,
     phase: 'question',
@@ -547,6 +565,10 @@ export function nextQuestion(state: RoomState): RoomState {
         poppedOptionIndex: null,
         recentJumps: [],
       },
+      arcade: {
+        ...state.gameState.arcade,
+        zepOx: nextZepOx,
+      },
     },
   };
 }
@@ -570,7 +592,7 @@ export function resetGame(
     answers: {},
     teamScore: 0,
     studentScores: createInitialScores(),
-    gameState: createInitialGameState(nextQuestions.length),
+    gameState: createInitialGameState(nextQuestions),
     soundEvent: null,
   };
 }

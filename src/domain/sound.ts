@@ -310,6 +310,70 @@ const BGM_PATTERNS: Record<GameType, BgmPattern> = {
       NOTE.C3, null, NOTE.G3, null,
     ],
   },
+  // 황금 보물찾기 (136 BPM, 두근두근 반짝이는 보물 모험)
+  'gold-quest': {
+    bpm: 136,
+    melody: [
+      NOTE.G4, NOTE.C5, NOTE.E5, null,
+      NOTE.G5, NOTE.E5, NOTE.D5, null,
+      NOTE.A4, NOTE.D5, NOTE.F5, NOTE.E5,
+      NOTE.D5, NOTE.B4, NOTE.C5, null,
+    ],
+    bass: [
+      NOTE.C3, null, NOTE.G3, null,
+      NOTE.E3, null, NOTE.G3, null,
+      NOTE.F3, null, NOTE.D3, null,
+      NOTE.G3, null, NOTE.C3, null,
+    ],
+  },
+  // 낚시왕 (122 BPM, 살랑이는 파도와 톡톡 낚시 바운스)
+  fishing: {
+    bpm: 122,
+    melody: [
+      NOTE.E5, null, NOTE.D5, NOTE.C5,
+      NOTE.G4, null, NOTE.A4, NOTE.C5,
+      NOTE.D5, null, NOTE.E5, NOTE.G5,
+      NOTE.E5, null, NOTE.C5, null,
+    ],
+    bass: [
+      NOTE.C3, null, NOTE.G3, null,
+      NOTE.F3, null, NOTE.C3, null,
+      NOTE.G3, null, NOTE.D3, null,
+      NOTE.C3, null, NOTE.G3, null,
+    ],
+  },
+  // 하늘 계단 점프 (142 BPM, 폴짝폴짝 하늘로 올라가는 경쾌한 리듬)
+  'sky-jump': {
+    bpm: 142,
+    melody: [
+      NOTE.C5, null, NOTE.E5, null,
+      NOTE.G5, NOTE.A5, NOTE.G5, null,
+      NOTE.F5, null, NOTE.A5, null,
+      NOTE.G5, NOTE.E5, NOTE.C5, null,
+    ],
+    bass: [
+      NOTE.C3, NOTE.G3, null, NOTE.C4,
+      NOTE.A3, null, NOTE.E3, null,
+      NOTE.F3, NOTE.C4, null, NOTE.F3,
+      NOTE.G3, null, NOTE.C3, null,
+    ],
+  },
+  // ZEP OX 서바이벌 (134 BPM, 긴장감 있고 발랄한 아레나 퀴즈 리듬)
+  'zep-ox': {
+    bpm: 134,
+    melody: [
+      NOTE.A4, NOTE.C5, NOTE.E5, null,
+      NOTE.G5, null, NOTE.E5, null,
+      NOTE.D5, NOTE.E5, NOTE.F5, NOTE.E5,
+      NOTE.D5, null, NOTE.C5, null,
+    ],
+    bass: [
+      NOTE.A3, null, NOTE.E3, null,
+      NOTE.C3, null, NOTE.G3, null,
+      NOTE.D3, null, NOTE.F3, null,
+      NOTE.G3, null, NOTE.A3, null,
+    ],
+  },
 };
 
 let bgmActive = false;

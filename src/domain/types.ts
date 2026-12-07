@@ -1,4 +1,6 @@
-export type GameType = 'rocket' | 'board' | 'cake' | 'jump';
+export type ClassicGameType = 'rocket' | 'board' | 'cake' | 'jump';
+export type ArcadeGameType = 'gold-quest' | 'fishing' | 'sky-jump' | 'zep-ox';
+export type GameType = ClassicGameType | ArcadeGameType;
 
 export type QuestionType = 'ox' | 'multiple' | 'image' | 'number';
 
@@ -81,11 +83,118 @@ export interface JumpGameState {
   recentJumps: JumpAction[];
 }
 
+/* ==================== 김킷 · 블루킷 · ZEP 아케이드 상태 ==================== */
+
+export interface ArcadeEventBanner {
+  id: number;
+  studentId: StudentId;
+  text: string;
+  highlight?: boolean;
+}
+
+export type GoldChestRewardKind =
+  | 'gold-20'
+  | 'gold-40'
+  | 'gold-60'
+  | 'double'
+  | 'swap'
+  | 'take-20'
+  | 'gift-all';
+
+export interface GoldChestOption {
+  kind: GoldChestRewardKind;
+  label: string;
+}
+
+export interface GoldQuestState {
+  gold: Record<StudentId, number>;
+  questionIndex: Record<StudentId, number>;
+  /** 정답 맞힌 학생에게 열린 3개의 상자 선택지 (미오픈 시 null) */
+  pendingChests: Partial<Record<StudentId, GoldChestOption[]>>;
+  lastEvent: ArcadeEventBanner | null;
+}
+
+export type FishRarity = 'common' | 'rare' | 'epic' | 'legendary' | 'boot';
+
+export interface FishCatchRecord {
+  id: number;
+  studentId: StudentId;
+  fishName: string;
+  fishKind: 'goldfish' | 'trout' | 'octopus' | 'shark' | 'whale' | 'boot';
+  weightKg: number;
+  rarity: FishRarity;
+}
+
+export interface FishingGameState {
+  totalWeight: Record<StudentId, number>;
+  rodLevel: Record<StudentId, number>;
+  catchCount: Record<StudentId, number>;
+  questionIndex: Record<StudentId, number>;
+  /** 정답을 맞혀 낚시할 수 있는 횟수 */
+  pendingCasts: Record<StudentId, number>;
+  lastCatch: FishCatchRecord | null;
+}
+
+export interface SkyPlatform {
+  level: number;
+  safeLane: 0 | 1 | 2;
+  kind: 'normal' | 'spring' | 'cloud';
+}
+
+export interface SkyJumpGameState {
+  height: Record<StudentId, number>;
+  lane: Record<StudentId, 0 | 1 | 2>;
+  energy: Record<StudentId, number>;
+  questionIndex: Record<StudentId, number>;
+  targetHeight: number;
+  platforms: SkyPlatform[];
+  lastAction: {
+    id: number;
+    studentId: StudentId;
+    delta: number;
+    kind: 'jump' | 'spring' | 'slip';
+  } | null;
+}
+
+export interface ZepPlayerPos {
+  /** 0 ~ 100 (%) */
+  x: number;
+  /** 0 ~ 100 (%) */
+  y: number;
+}
+
+export interface ZepZoneOption {
+  index: number;
+  label: string;
+  value: string;
+}
+
+export interface ZepOxGameState {
+  positions: Record<StudentId, ZepPlayerPos>;
+  zones: ZepZoneOption[];
+  correctZoneIndex: number;
+  roundSecondsLeft: number;
+  roundDuration: number;
+  eliminatedIds: StudentId[];
+  roundSolved: boolean;
+}
+
+export interface ArcadeState {
+  /** 아케이드 게임 전체 남은 시간 (초), zep-ox는 문항 기반 */
+  timeLeftSec: number;
+  durationSec: number;
+  goldQuest: GoldQuestState;
+  fishing: FishingGameState;
+  skyJump: SkyJumpGameState;
+  zepOx: ZepOxGameState;
+}
+
 export interface GameState {
   rocket: RocketGameState;
   board: BoardGameState;
   cake: CakeGameState;
   jump: JumpGameState;
+  arcade: ArcadeState;
 }
 
 export type SoundEffectType =
@@ -118,6 +227,11 @@ export type ClientMessage =
   | { type: 'JOIN'; studentId: StudentId }
   | { type: 'SUBMIT_ANSWER'; studentId: StudentId; value: string }
   | { type: 'TRIGGER_ACTION'; studentId: StudentId; action: 'ROLL_DICE' | 'THROW_CAKE' }
+  | { type: 'ARCADE_ANSWER'; studentId: StudentId; value: string }
+  | { type: 'GOLD_PICK_CHEST'; studentId: StudentId; chestIndex: number }
+  | { type: 'FISH_CATCH'; studentId: StudentId; timingBonus: boolean }
+  | { type: 'SKY_JUMP'; studentId: StudentId; lane: 0 | 1 | 2 }
+  | { type: 'ZEP_MOVE'; studentId: StudentId; x: number; y: number }
   | { type: 'REQUEST_STATE'; studentId?: StudentId };
 
 export type HostMessage = {
