@@ -118,6 +118,97 @@ html[data-high-contrast="true"] {
   animation: cutout-bounce-sway 2.3s cubic-bezier(0.35, 0, 0.25, 1) infinite;
 }
 
+/* SD 대두 캐릭터 팔·다리 생동감 모션 */
+@keyframes arm-wave-left {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(16deg);
+  }
+}
+
+@keyframes arm-wave-right {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-16deg);
+  }
+}
+
+@keyframes arm-cheer-left {
+  0%,
+  100% {
+    transform: rotate(38deg);
+  }
+  50% {
+    transform: rotate(56deg);
+  }
+}
+
+@keyframes arm-cheer-right {
+  0%,
+  100% {
+    transform: rotate(-38deg);
+  }
+  50% {
+    transform: rotate(-56deg);
+  }
+}
+
+@keyframes leg-waddle-left {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-2.5px) rotate(-6deg);
+  }
+}
+
+@keyframes leg-waddle-right {
+  0%,
+  100% {
+    transform: translateY(-2.5px) rotate(6deg);
+  }
+  50% {
+    transform: translateY(0px) rotate(0deg);
+  }
+}
+
+.animate-arm-wave-left {
+  transform-origin: 26px 14px;
+  animation: arm-wave-left 1.8s ease-in-out infinite;
+}
+
+.animate-arm-wave-right {
+  transform-origin: 74px 14px;
+  animation: arm-wave-right 1.8s ease-in-out infinite;
+}
+
+.animate-arm-cheer-left {
+  transform-origin: 26px 14px;
+  animation: arm-cheer-left 0.55s ease-in-out infinite;
+}
+
+.animate-arm-cheer-right {
+  transform-origin: 74px 14px;
+  animation: arm-cheer-right 0.55s ease-in-out infinite;
+}
+
+.animate-leg-waddle-left {
+  transform-origin: 38px 36px;
+  animation: leg-waddle-left 1.1s ease-in-out infinite;
+}
+
+.animate-leg-waddle-right {
+  transform-origin: 62px 36px;
+  animation: leg-waddle-right 1.1s ease-in-out infinite;
+}
+
 /* 2. 신나는 축하 점프 + 좌우 흔들림 */
 @keyframes celebrate-jump {
   0%,
