@@ -1,7 +1,10 @@
 import type {
+  GameType,
+  PlayHistoryEntry,
   QuestionItem,
   QuestionType,
   QuizSet,
+  StudentHat,
   StudentId,
   StudentProfile,
 } from '../domain/types';
@@ -14,8 +17,34 @@ import type {
 
 const STUDENTS_STORAGE_KEY = 'classplay.students.v1';
 const QUIZ_SETS_STORAGE_KEY = 'classplay.quizSets.v1';
+const FIXED_ROOM_CODE_STORAGE_KEY = 'classplay.fixedRoomCode.v1';
+const LAST_STUDENT_SESSION_STORAGE_KEY = 'classplay.lastStudentSession.v1';
+const PLAY_HISTORY_STORAGE_KEY = 'classplay.playHistory.v1';
+const PRAISE_STARS_STORAGE_KEY = 'classplay.praiseStars.v1';
+
+const ROOM_CODE_REGEX = /^\d{4}$/;
+const MAX_PLAY_HISTORY_ENTRIES = 30;
+const DEFAULT_PRAISE_STARS = { count: 0, goal: 20 } as const;
 
 const STUDENT_IDS: readonly StudentId[] = ['s1', 's2', 's3'];
+const VALID_STUDENT_HATS: readonly StudentHat[] = [
+  'none',
+  'crown',
+  'cat',
+  'glasses',
+  'wizard',
+  'ribbon',
+];
+const VALID_GAME_TYPES: readonly GameType[] = [
+  'rocket',
+  'board',
+  'cake',
+  'jump',
+  'gold-quest',
+  'fishing',
+  'sky-jump',
+  'zep-ox',
+];
 const VALID_QUESTION_TYPES: readonly QuestionType[] = [
   'ox',
   'multiple',
@@ -139,12 +168,18 @@ export function loadStudents(): StudentProfile[] {
           : isSafeImageDataUrl(item.photoDataUrl)
             ? item.photoDataUrl
             : null;
+      const hat =
+        typeof item.hat === 'string' &&
+        VALID_STUDENT_HATS.includes(item.hat as StudentHat)
+          ? (item.hat as StudentHat)
+          : undefined;
 
       byId.set(id as StudentId, {
         id: id as StudentId,
         name,
         photoDataUrl,
         shirtColor,
+        ...(hat !== undefined ? { hat } : {}),
       });
     }
 
@@ -389,4 +424,469 @@ export function importQuizSetJson(jsonText: string): QuizSet {
   }
 
   return validateAndNormalizeQuizSet(parsed);
+}
+
+/**
+ * 교실 고정 방 코드(4자리 숫자)를 불러온다.
+ */
+export function loadFixedRoomCode(): string | null {
+  const storage = getSafeStorage();
+  if (!storage) return null;
+
+  try {
+    const raw = storage.getItem(FIXED_ROOM_CODE_STORAGE_KEY);
+    if (!raw) return null;
+    const trimmed = raw.trim();
+    return ROOM_CODE_REGEX.test(trimmed) ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 교실 고정 방 코드(4자리 숫자)를 저장하거나 해제(null/빈 값)한다.
+ */
+export function saveFixedRoomCode(code: string | null): void {
+  const storage = getSafeStorage();
+  if (!storage) return;
+
+  try {
+    if (code === null || code.trim().length === 0) {
+      storage.removeItem(FIXED_ROOM_CODE_STORAGE_KEY);
+      return;
+    }
+    const trimmed = code.trim();
+    if (!ROOM_CODE_REGEX.test(trimmed)) {
+      return;
+    }
+    storage.setItem(FIXED_ROOM_CODE_STORAGE_KEY, trimmed);
+  } catch (error) {
+    console.warn('고정 방 코드를 저장하지 못했습니다.', error);
+  }
+}
+
+/**
+ * 학생 태블릿의 마지막 접속 세션(방 코드 + 학생 ID)을 불러온다.
+ */
+export function loadLastStudentSession(): {
+  roomCode: string;
+  studentId: StudentId;
+} | null {
+  const storage = getSafeStorage();
+  if (!storage) return null;
+
+  try {
+    const raw = storage.getItem(LAST_STUDENT_SESSION_STORAGE_KEY);
+    if (!raw) return null;
+
+    const parsed: unknown = JSON.parse(raw);
+    if (!isPlainObject(parsed)) return null;
+
+    const roomCode =
+      typeof parsed.roomCode === 'string' ? parsed.roomCode.trim() : '';
+    const studentId = parsed.studentId;
+
+    if (
+      !ROOM_CODE_REGEX.test(roomCode) ||
+      typeof studentId !== 'string' ||
+      !STUDENT_IDS.includes(studentId as StudentId)
+    ) {
+      return null;
+    }
+
+    return {
+      roomCode,
+      studentId: studentId as StudentId,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 학생 태블릿의 마지막 접속 세션을 저장하거나 초기화(null)한다.
+ */
+export function saveLastStudentSession(
+  session: { roomCode: string; studentId: StudentId } | null,
+): void {
+  const storage = getSafeStorage();
+  if (!storage) return;
+
+  try {
+    if (session === null) {
+      storage.removeItem(LAST_STUDENT_SESSION_STORAGE_KEY);
+      return;
+    }
+
+    const roomCode = session.roomCode.trim();
+    if (
+      !ROOM_CODE_REGEX.test(roomCode) ||
+      !STUDENT_IDS.includes(session.studentId)
+    ) {
+      return;
+    }
+
+    storage.setItem(
+      LAST_STUDENT_SESSION_STORAGE_KEY,
+      JSON.stringify({ roomCode, studentId: session.studentId }),
+    );
+  } catch (error) {
+    console.warn('학생 세션 정보를 저장하지 못했습니다.', error);
+  }
+}
+
+function normalizePlayHistoryEntry(raw: unknown): PlayHistoryEntry | null {
+  if (!isPlainObject(raw)) return null;
+
+  if (
+    typeof raw.id !== 'string' ||
+    raw.id.trim().length === 0 ||
+    typeof raw.playedAt !== 'number' ||
+    !Number.isFinite(raw.playedAt) ||
+    typeof raw.gameType !== 'string' ||
+    !VALID_GAME_TYPES.includes(raw.gameType as GameType) ||
+    typeof raw.quizTitle !== 'string' ||
+    typeof raw.teamScore !== 'number' ||
+    !Number.isFinite(raw.teamScore) ||
+    !isPlainObject(raw.studentScores) ||
+    !isPlainObject(raw.studentNames)
+  ) {
+    return null;
+  }
+
+  const studentScores: Record<StudentId, number> = {
+    s1:
+      typeof raw.studentScores.s1 === 'number' &&
+      Number.isFinite(raw.studentScores.s1)
+        ? raw.studentScores.s1
+        : 0,
+    s2:
+      typeof raw.studentScores.s2 === 'number' &&
+      Number.isFinite(raw.studentScores.s2)
+        ? raw.studentScores.s2
+        : 0,
+    s3:
+      typeof raw.studentScores.s3 === 'number' &&
+      Number.isFinite(raw.studentScores.s3)
+        ? raw.studentScores.s3
+        : 0,
+  };
+
+  const studentNames: Record<StudentId, string> = {
+    s1:
+      typeof raw.studentNames.s1 === 'string' &&
+      raw.studentNames.s1.trim().length > 0
+        ? raw.studentNames.s1.trim()
+        : '민수',
+    s2:
+      typeof raw.studentNames.s2 === 'string' &&
+      raw.studentNames.s2.trim().length > 0
+        ? raw.studentNames.s2.trim()
+        : '서연',
+    s3:
+      typeof raw.studentNames.s3 === 'string' &&
+      raw.studentNames.s3.trim().length > 0
+        ? raw.studentNames.s3.trim()
+        : '지호',
+  };
+
+  const mistakes: Array<{ prompt: string; wrongCount: number }> = [];
+  if (Array.isArray(raw.mistakes)) {
+    for (const item of raw.mistakes) {
+      if (
+        isPlainObject(item) &&
+        typeof item.prompt === 'string' &&
+        typeof item.wrongCount === 'number' &&
+        Number.isFinite(item.wrongCount) &&
+        item.wrongCount >= 0
+      ) {
+        mistakes.push({
+          prompt: item.prompt,
+          wrongCount: Math.floor(item.wrongCount),
+        });
+      }
+    }
+  }
+
+  return {
+    id: raw.id.trim(),
+    playedAt: raw.playedAt,
+    gameType: raw.gameType as GameType,
+    quizTitle: raw.quizTitle,
+    teamScore: raw.teamScore,
+    studentScores,
+    studentNames,
+    mistakes,
+  };
+}
+
+/**
+ * 저장된 플레이 기록을 최신순(최대 30건)으로 불러온다.
+ */
+export function loadPlayHistory(): PlayHistoryEntry[] {
+  const storage = getSafeStorage();
+  if (!storage) return [];
+
+  try {
+    const raw = storage.getItem(PLAY_HISTORY_STORAGE_KEY);
+    if (!raw) return [];
+
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+
+    const entries: PlayHistoryEntry[] = [];
+    for (const item of parsed) {
+      const normalized = normalizePlayHistoryEntry(item);
+      if (normalized) {
+        entries.push(normalized);
+      }
+    }
+
+    return entries
+      .sort((a, b) => b.playedAt - a.playedAt)
+      .slice(0, MAX_PLAY_HISTORY_ENTRIES);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 새 플레이 기록을 추가하고 최신순 최대 30건을 유지해 저장한 뒤 전체 목록을 반환한다.
+ */
+export function appendPlayHistory(entry: PlayHistoryEntry): PlayHistoryEntry[] {
+  const normalized = normalizePlayHistoryEntry(entry);
+  const current = loadPlayHistory();
+  if (!normalized) {
+    return current;
+  }
+
+  const next = [
+    normalized,
+    ...current.filter((item) => item.id !== normalized.id),
+  ]
+    .sort((a, b) => b.playedAt - a.playedAt)
+    .slice(0, MAX_PLAY_HISTORY_ENTRIES);
+
+  const storage = getSafeStorage();
+  if (storage) {
+    try {
+      storage.setItem(PLAY_HISTORY_STORAGE_KEY, JSON.stringify(next));
+    } catch (error) {
+      console.warn('플레이 기록을 저장하지 못했습니다.', error);
+    }
+  }
+
+  return next;
+}
+
+/**
+ * 학급 칭찬 별 현황을 불러온다(기본 { count: 0, goal: 20 }).
+ */
+export function loadPraiseStars(): { count: number; goal: number } {
+  const storage = getSafeStorage();
+  if (!storage) {
+    return { ...DEFAULT_PRAISE_STARS };
+  }
+
+  try {
+    const raw = storage.getItem(PRAISE_STARS_STORAGE_KEY);
+    if (!raw) {
+      return { ...DEFAULT_PRAISE_STARS };
+    }
+
+    const parsed: unknown = JSON.parse(raw);
+    if (!isPlainObject(parsed)) {
+      return { ...DEFAULT_PRAISE_STARS };
+    }
+
+    const count =
+      typeof parsed.count === 'number' &&
+      Number.isFinite(parsed.count) &&
+      parsed.count >= 0
+        ? Math.floor(parsed.count)
+        : DEFAULT_PRAISE_STARS.count;
+
+    const goal =
+      typeof parsed.goal === 'number' &&
+      Number.isFinite(parsed.goal) &&
+      parsed.goal >= 1
+        ? Math.floor(parsed.goal)
+        : DEFAULT_PRAISE_STARS.goal;
+
+    return { count, goal };
+  } catch {
+    return { ...DEFAULT_PRAISE_STARS };
+  }
+}
+
+/**
+ * 학급 칭찬 별 현황을 저장한다.
+ */
+export function savePraiseStars(data: { count: number; goal: number }): void {
+  const storage = getSafeStorage();
+  if (!storage) return;
+
+  const safeCount =
+    Number.isFinite(data.count) && data.count >= 0 ? Math.floor(data.count) : 0;
+  const safeGoal =
+    Number.isFinite(data.goal) && data.goal >= 1
+      ? Math.floor(data.goal)
+      : DEFAULT_PRAISE_STARS.goal;
+
+  try {
+    storage.setItem(
+      PRAISE_STARS_STORAGE_KEY,
+      JSON.stringify({ count: safeCount, goal: safeGoal }),
+    );
+  } catch (error) {
+    console.warn('칭찬 별 현황을 저장하지 못했습니다.', error);
+  }
+}
+
+/**
+ * 텍스트 일괄 입력(줄바꿈으로 문항 구분, 탭 또는 파이프로 컬럼 구분)을 파싱해
+ * 유효한 QuestionItem 목록과 줄별 한국어 에러 메시지를 반환한다.
+ */
+export function parseBulkQuestionsText(rawText: string): {
+  questions: QuestionItem[];
+  errors: string[];
+} {
+  const questions: QuestionItem[] = [];
+  const errors: string[] = [];
+
+  if (typeof rawText !== 'string' || rawText.trim().length === 0) {
+    return { questions, errors };
+  }
+
+  const lines = rawText.split(/\r?\n/);
+  const baseTimestamp = Date.now();
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const lineNo = i + 1;
+    const trimmedLine = lines[i].trim();
+
+    if (trimmedLine.length === 0 || trimmedLine.startsWith('#')) {
+      continue;
+    }
+
+    const delimiter = trimmedLine.includes('\t') ? '\t' : '|';
+    const cols = trimmedLine.split(delimiter).map((col) => col.trim());
+    const typeToken = (cols[0] ?? '').toLowerCase();
+
+    if (typeToken === 'ox' || typeToken === 'o/x') {
+      if (cols.length < 3) {
+        errors.push(
+          `${lineNo}번째 줄: OX 문항은 'OX | 문제내용 | O(또는 X)' 형식으로 입력해 주세요.`,
+        );
+        continue;
+      }
+
+      const prompt = cols[1];
+      const answer = cols[2].toUpperCase();
+
+      if (!prompt) {
+        errors.push(`${lineNo}번째 줄: 문제 내용이 비어 있습니다.`);
+        continue;
+      }
+      if (answer !== 'O' && answer !== 'X') {
+        errors.push(
+          `${lineNo}번째 줄: OX 문항의 정답은 'O' 또는 'X'여야 합니다.`,
+        );
+        continue;
+      }
+
+      questions.push({
+        id: `bulk-${baseTimestamp}-${lineNo}`,
+        type: 'ox',
+        prompt,
+        options: ['O', 'X'],
+        correctAnswer: answer,
+      });
+      continue;
+    }
+
+    if (typeToken === '객관식' || typeToken === 'multiple') {
+      if (cols.length < 4) {
+        errors.push(
+          `${lineNo}번째 줄: 객관식 문항은 '객관식 | 문제내용 | 보기1, 보기2, ... | 정답번호(1~4)' 형식으로 입력해 주세요.`,
+        );
+        continue;
+      }
+
+      const prompt = cols[1];
+      const options = cols[2]
+        .split(',')
+        .map((opt) => opt.trim())
+        .filter((opt) => opt.length > 0);
+      const answerNum = Number(cols[3]);
+
+      if (!prompt) {
+        errors.push(`${lineNo}번째 줄: 문제 내용이 비어 있습니다.`);
+        continue;
+      }
+      if (options.length < 2 || options.length > 4) {
+        errors.push(
+          `${lineNo}번째 줄: 객관식 보기는 쉼표(,)로 구분해 2개 이상 4개 이하로 입력해 주세요.`,
+        );
+        continue;
+      }
+      if (
+        !Number.isInteger(answerNum) ||
+        answerNum < 1 ||
+        answerNum > options.length
+      ) {
+        errors.push(
+          `${lineNo}번째 줄: 정답 번호는 1부터 ${options.length} 사이의 숫자여야 합니다.`,
+        );
+        continue;
+      }
+
+      questions.push({
+        id: `bulk-${baseTimestamp}-${lineNo}`,
+        type: 'multiple',
+        prompt,
+        options,
+        correctAnswer: String(answerNum - 1),
+      });
+      continue;
+    }
+
+    if (typeToken === '숫자' || typeToken === 'number') {
+      if (cols.length < 3) {
+        errors.push(
+          `${lineNo}번째 줄: 숫자 문항은 '숫자 | 문제내용 | 정답숫자' 형식으로 입력해 주세요.`,
+        );
+        continue;
+      }
+
+      const prompt = cols[1];
+      const answer = cols[2];
+
+      if (!prompt) {
+        errors.push(`${lineNo}번째 줄: 문제 내용이 비어 있습니다.`);
+        continue;
+      }
+      if (!answer || Number.isNaN(Number(answer))) {
+        errors.push(
+          `${lineNo}번째 줄: 숫자 문항의 정답('${answer}')이 올바른 숫자가 아닙니다.`,
+        );
+        continue;
+      }
+
+      questions.push({
+        id: `bulk-${baseTimestamp}-${lineNo}`,
+        type: 'number',
+        prompt,
+        options: [],
+        correctAnswer: answer,
+      });
+      continue;
+    }
+
+    errors.push(
+      `${lineNo}번째 줄: 지원하지 않는 문항 유형('${cols[0]}')입니다. OX, 객관식, 숫자 중 하나를 입력해 주세요.`,
+    );
+  }
+
+  return { questions, errors };
 }

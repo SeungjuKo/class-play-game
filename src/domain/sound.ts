@@ -1,6 +1,30 @@
 import type { GameType, SoundEffectType } from './types';
 
 let sharedAudioContext: AudioContext | null = null;
+let bgmVolume = 0.7;
+let sfxVolume = 0.85;
+let bgmTempoMultiplier = 1.0;
+
+function clampUnit(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(1, value));
+}
+
+export function setBgmVolume(volume: number): void {
+  bgmVolume = clampUnit(volume);
+}
+
+export function getBgmVolume(): number {
+  return bgmVolume;
+}
+
+export function setSfxVolume(volume: number): void {
+  sfxVolume = clampUnit(volume);
+}
+
+export function getSfxVolume(): number {
+  return sfxVolume;
+}
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') {
@@ -42,6 +66,10 @@ interface ToneStep {
 }
 
 function playSequence(ctx: AudioContext, steps: ToneStep[]): void {
+  if (sfxVolume <= 0) {
+    return;
+  }
+
   const now = ctx.currentTime;
 
   for (const step of steps) {
@@ -49,7 +77,7 @@ function playSequence(ctx: AudioContext, steps: ToneStep[]): void {
     const gainNode = ctx.createGain();
     const start = now + step.startOffset;
     const end = start + step.duration;
-    const peakGain = step.gain ?? 0.14;
+    const peakGain = Math.max(0.0002, (step.gain ?? 0.14) * sfxVolume);
 
     osc.type = step.type ?? 'sine';
     osc.frequency.setValueAtTime(step.freq, start);
@@ -412,6 +440,7 @@ function clearBgmTimer(): void {
 
 /** 포근하고 맑은 오르골·칼림바 느낌의 대기화면 멜로디 음 */
 function playKalimbaNote(ctx: AudioContext, freq: number): void {
+  if (bgmVolume <= 0) return;
   const now = ctx.currentTime;
   const duration = 0.56;
 
@@ -421,7 +450,7 @@ function playKalimbaNote(ctx: AudioContext, freq: number): void {
   osc.frequency.setValueAtTime(freq, now);
 
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(0.058, now + 0.02);
+  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.058 * bgmVolume), now + 0.02);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
   osc.connect(gain);
@@ -432,6 +461,7 @@ function playKalimbaNote(ctx: AudioContext, freq: number): void {
 
 /** 잔잔하게 깔리는 대기화면 저음 패드/하프 음 */
 function playCalmBassNote(ctx: AudioContext, freq: number): void {
+  if (bgmVolume <= 0) return;
   const now = ctx.currentTime;
   const duration = 0.64;
 
@@ -441,7 +471,7 @@ function playCalmBassNote(ctx: AudioContext, freq: number): void {
   osc.frequency.setValueAtTime(freq, now);
 
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(0.042, now + 0.03);
+  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.042 * bgmVolume), now + 0.03);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
   osc.connect(gain);
@@ -452,6 +482,7 @@ function playCalmBassNote(ctx: AudioContext, freq: number): void {
 
 /** 마림바/실로폰 느낌의 부드럽고 통통 튀는 멜로디 음 */
 function playMarimbaNote(ctx: AudioContext, freq: number, stepSeconds: number): void {
+  if (bgmVolume <= 0) return;
   const now = ctx.currentTime;
   const duration = Math.min(0.2, stepSeconds * 0.82);
 
@@ -461,7 +492,7 @@ function playMarimbaNote(ctx: AudioContext, freq: number, stepSeconds: number): 
   osc.frequency.setValueAtTime(freq, now);
 
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(0.072, now + 0.008);
+  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.072 * bgmVolume), now + 0.008);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
   osc.connect(gain);
@@ -472,6 +503,7 @@ function playMarimbaNote(ctx: AudioContext, freq: number, stepSeconds: number): 
 
 /** 둥글고 탄력 있는 스타카토 베이스 음 */
 function playBounceBassNote(ctx: AudioContext, freq: number, stepSeconds: number): void {
+  if (bgmVolume <= 0) return;
   const now = ctx.currentTime;
   const duration = Math.min(0.15, stepSeconds * 0.65);
 
@@ -481,7 +513,7 @@ function playBounceBassNote(ctx: AudioContext, freq: number, stepSeconds: number
   osc.frequency.setValueAtTime(freq, now);
 
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(0.055, now + 0.01);
+  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.055 * bgmVolume), now + 0.01);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
   osc.connect(gain);
@@ -501,7 +533,8 @@ function playCurrentBgmStep(): void {
   }
 
   const pattern = BGM_PATTERNS[bgmMode];
-  const stepSeconds = 60 / pattern.bpm / 2;
+  const effectiveBpm = pattern.bpm * bgmTempoMultiplier;
+  const stepSeconds = 60 / effectiveBpm / 2;
   const idx = bgmStepIndex % pattern.melody.length;
   bgmStepIndex = (bgmStepIndex + 1) % pattern.melody.length;
 
@@ -529,7 +562,7 @@ function playCurrentBgmStep(): void {
   }
 }
 
-function startBgmScheduler(): void {
+function startBgmScheduler(playImmediately = true): void {
   clearBgmTimer();
 
   if (!bgmActive || bgmMuted || !bgmMode) {
@@ -543,10 +576,25 @@ function startBgmScheduler(): void {
   }
 
   const pattern = BGM_PATTERNS[bgmMode];
-  const stepMs = Math.round((60 / pattern.bpm / 2) * 1000);
+  const effectiveBpm = pattern.bpm * bgmTempoMultiplier;
+  const stepMs = Math.max(60, Math.round((60 / effectiveBpm / 2) * 1000));
 
-  playCurrentBgmStep();
+  if (playImmediately) {
+    playCurrentBgmStep();
+  }
   bgmTimerId = setInterval(playCurrentBgmStep, stepMs);
+}
+
+/** BGM 템포 배율을 동적으로 조절한다 (예: 피버 타임 1.18배) */
+export function setBgmTempoMultiplier(mult: number): void {
+  const safeMult = Number.isFinite(mult) ? Math.max(0.5, Math.min(2.0, mult)) : 1.0;
+  if (Math.abs(safeMult - bgmTempoMultiplier) < 0.001) {
+    return;
+  }
+  bgmTempoMultiplier = safeMult;
+  if (bgmActive && !bgmMuted && bgmMode && bgmTimerId !== null) {
+    startBgmScheduler(false);
+  }
 }
 
 /**

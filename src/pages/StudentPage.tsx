@@ -5,9 +5,16 @@ import {
   Delete,
   Dices,
   Layers,
+  Pause,
   RefreshCw,
+  Volume2,
 } from 'lucide-react';
 import { isArcadeGameType } from '../domain/arcadeEngine';
+import { speakKorean } from '../domain/tts';
+import {
+  loadLastStudentSession,
+  saveLastStudentSession,
+} from '../data/storage';
 import type {
   ClientMessage,
   HostMessage,
@@ -89,6 +96,10 @@ export function StudentPage({
   const [feedbackBurstKey, setFeedbackBurstKey] = useState<number>(0);
   const [curtainKey, setCurtainKey] = useState<number>(0);
   const [curtainTitle, setCurtainTitle] = useState<string>('');
+  const [lastSession] = useState<{
+    roomCode: string;
+    studentId: StudentId;
+  } | null>(() => loadLastStudentSession());
   const prevPhaseRef = useRef<RoomState['phase'] | null>(null);
 
   const transportRef = useRef<ClientTransport | null>(null);
@@ -135,9 +146,17 @@ export function StudentPage({
     };
   }, [activeRoomCode, reconnectNonce]);
 
-  // 학생을 나중에 선택했을 때 JOIN + 상태 요청 전송 (초기 마운트 중복 전송 방지)
+  // 학생을 나중에 선택했을 때 JOIN + 상태 요청 전송 (초기 마운트 중복 전송 방지) + 마지막 입장 세션 저장
   useEffect(() => {
-    if (!selectedStudentId || !transportRef.current || activeRoomCode.length !== 4) {
+    if (!selectedStudentId || activeRoomCode.length !== 4) {
+      return;
+    }
+    saveLastStudentSession({
+      roomCode: activeRoomCode,
+      studentId: selectedStudentId,
+    });
+
+    if (!transportRef.current) {
       return;
     }
     const joinKey = `${activeRoomCode}-${reconnectNonce}-${selectedStudentId}`;
@@ -331,6 +350,28 @@ export function StudentPage({
             </p>
 
             <form onSubmit={handleRoomSubmit} className="mt-6 space-y-4">
+              {lastSession && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRoomInput(lastSession.roomCode);
+                    setActiveRoomCode(lastSession.roomCode);
+                    setSelectedStudentId(lastSession.studentId);
+                  }}
+                  className="flex min-h-[68px] w-full flex-col items-center justify-center gap-0.5 rounded border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3 text-center transition-transform active:scale-95 hover:bg-[var(--accent)] hover:text-white"
+                >
+                  <span className="text-xs font-extrabold opacity-80">
+                    방금 들어갔던 교실로 원클릭 복귀
+                  </span>
+                  <span className="text-lg font-extrabold tabular-nums">
+                    방 {lastSession.roomCode} ·{' '}
+                    {localStudents.find((s) => s.id === lastSession.studentId)?.name ??
+                      lastSession.studentId}
+                    (이)로 바로 다시 들어가기
+                  </span>
+                </button>
+              )}
+
               <input
                 type="text"
                 inputMode="numeric"
@@ -597,9 +638,20 @@ export function StudentPage({
                     </span>
                   </div>
 
-                  <h2 className="text-xl font-extrabold leading-snug tracking-tight text-[var(--text)] sm:text-2xl">
-                    {currentQuestion.prompt}
-                  </h2>
+                  <div className="flex items-start justify-between gap-2.5">
+                    <h2 className="text-xl font-extrabold leading-snug tracking-tight text-[var(--text)] sm:text-2xl">
+                      {currentQuestion.prompt}
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => speakKorean(currentQuestion.prompt)}
+                      aria-label="문제 읽어주기"
+                      className="inline-flex shrink-0 items-center gap-1 rounded border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-xs font-extrabold text-[var(--text)] active:scale-95 hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+                    >
+                      <Volume2 className="h-4 w-4" aria-hidden="true" />
+                      <span>듣기</span>
+                    </button>
+                  </div>
 
                   {currentQuestion.imageDataUrl && (
                     <div className="flex items-center justify-center overflow-hidden rounded border border-[var(--border)] bg-[var(--bg)] p-2.5">
@@ -873,6 +925,28 @@ export function StudentPage({
           </>
         )}
       </main>
+
+      {/* 일시정지 집중 잠금 오버레이 */}
+      {roomState?.paused && (
+        <div
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-5 bg-[#18181B]/90 px-6 text-center text-white select-none"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="수업 일시정지"
+        >
+          <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-[var(--accent)] bg-[var(--accent)] text-white">
+            <Pause className="h-10 w-10" aria-hidden="true" />
+          </div>
+          <div className="space-y-2">
+            <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+              잠깐! 선생님을 봐 주세요!
+            </h2>
+            <p className="text-base font-bold text-white/80 sm:text-lg">
+              곧 이어서 게임이 시작돼요
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* 태블릿 게임 시작 시 짧은 천막 열림 연출 */}
       <StageCurtainTransition

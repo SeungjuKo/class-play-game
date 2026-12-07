@@ -16,6 +16,7 @@ import type {
 const CHANNEL_PREFIX = 'classplay-';
 const API_ENDPOINT = '/api/room';
 const HOST_POLL_INTERVAL_MS = 300;
+const HOST_HEARTBEAT_INTERVAL_MS = 4 * 60 * 1000; // 4분(240초)마다 TTL 갱신 하트비트
 const CLIENT_POLL_INTERVAL_MS = 350;
 const CLIENT_MAX_CONSECUTIVE_MISSES = 10;
 
@@ -177,9 +178,11 @@ export function createHostTransport(
   let destroyed = false;
   let currentStatus: TransportStatus = 'idle';
   let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   let isPolling = false;
   let isUploading = false;
   let pendingState: RoomState | null = null;
+  let lastBroadcastState: RoomState | null = null;
 
   const lastProcessedSeq: Record<StudentId, number> = {
     s1: 0,
@@ -315,7 +318,7 @@ export function createHostTransport(
     };
   }
 
-  // 2) HTTPS /api/room 폴링 시작
+  // 2) HTTPS /api/room 폴링 및 4분 하트비트 시작
   if (!canUseFetch()) {
     emitStatus(channel ? 'local-only' : 'idle');
   } else {
@@ -324,11 +327,18 @@ export function createHostTransport(
     pollTimer = setInterval(() => {
       void pollStudentQueues();
     }, HOST_POLL_INTERVAL_MS);
+
+    heartbeatTimer = setInterval(() => {
+      if (destroyed || !lastBroadcastState) return;
+      pendingState = lastBroadcastState;
+      void flushUpload();
+    }, HOST_HEARTBEAT_INTERVAL_MS);
   }
 
   return {
     broadcast(msg: HostMessage): void {
       if (destroyed) return;
+      lastBroadcastState = msg.state;
 
       // 같은 기기 탭(BroadcastChannel) 즉시 전송
       if (channel) {
@@ -354,10 +364,16 @@ export function createHostTransport(
       if (destroyed) return;
       destroyed = true;
       pendingState = null;
+      lastBroadcastState = null;
 
       if (pollTimer) {
         clearInterval(pollTimer);
         pollTimer = null;
+      }
+
+      if (heartbeatTimer) {
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
       }
 
       if (channel) {

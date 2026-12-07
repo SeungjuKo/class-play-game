@@ -5,6 +5,7 @@ import type {
   GameType,
   QuestionItem,
   QuizSet,
+  RoomOptions,
   RoomState,
   SoundEffectType,
   StudentId,
@@ -12,6 +13,14 @@ import type {
 } from './types';
 
 const ALL_STUDENT_IDS: StudentId[] = ['s1', 's2', 's3'];
+
+export const DEFAULT_ROOM_OPTIONS: RoomOptions = {
+  arcadeDurationSec: 180,
+  zepRoundDurationSec: 12,
+  shuffleQuestions: false,
+  untimedMode: false,
+  autoReadTts: false,
+};
 
 /** 12칸 보물섬 보드게임 코스 */
 export const BOARD_TILES: BoardTile[] = [
@@ -33,7 +42,10 @@ function createInitialScores(): Record<StudentId, number> {
   return { s1: 0, s2: 0, s3: 0 };
 }
 
-function createInitialGameState(questions: QuestionItem[]): GameState {
+function createInitialGameState(
+  questions: QuestionItem[],
+  options: RoomOptions = DEFAULT_ROOM_OPTIONS,
+): GameState {
   return {
     rocket: {
       altitude: 0,
@@ -57,8 +69,21 @@ function createInitialGameState(questions: QuestionItem[]): GameState {
       poppedOptionIndex: null,
       recentJumps: [],
     },
-    arcade: createInitialArcadeState(questions),
+    arcade: createInitialArcadeState(
+      questions,
+      options.arcadeDurationSec,
+      options.zepRoundDurationSec,
+    ),
   };
+}
+
+function shuffleArray<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
 }
 
 function nextSoundEvent(
@@ -136,10 +161,13 @@ export function createInitialRoomState(params: {
   students: StudentProfile[];
   quizSet: QuizSet;
 }): RoomState {
+  const options: RoomOptions = { ...DEFAULT_ROOM_OPTIONS };
   return {
     roomCode: params.roomCode,
     gameType: params.gameType,
     phase: 'lobby',
+    paused: false,
+    options,
     students: params.students,
     connectedStudentIds: [],
     quizSetId: params.quizSet.id,
@@ -149,8 +177,18 @@ export function createInitialRoomState(params: {
     answers: {},
     teamScore: 0,
     studentScores: createInitialScores(),
-    gameState: createInitialGameState(params.quizSet.questions),
+    studentCombos: createInitialScores(),
+    feverActive: false,
+    mistakeStats: {},
+    gameState: createInitialGameState(params.quizSet.questions, options),
     soundEvent: null,
+  };
+}
+
+export function togglePause(state: RoomState): RoomState {
+  return {
+    ...state,
+    paused: !state.paused,
   };
 }
 
@@ -164,25 +202,46 @@ export function connectStudent(state: RoomState, studentId: StudentId): RoomStat
   };
 }
 
-export function startGame(state: RoomState): RoomState {
+export function startGame(state: RoomState, options?: Partial<RoomOptions>): RoomState {
+  const mergedOptions: RoomOptions = {
+    ...DEFAULT_ROOM_OPTIONS,
+    ...(state.options ?? {}),
+    ...(options ?? {}),
+  };
+
   if (state.questions.length === 0) {
     return {
       ...state,
       phase: 'finished',
+      paused: false,
+      options: mergedOptions,
       currentQuestionIndex: 0,
       answers: {},
+      studentCombos: createInitialScores(),
+      feverActive: false,
+      mistakeStats: {},
       soundEvent: nextSoundEvent(state.soundEvent, 'finish'),
     };
   }
 
+  const nextQuestions = mergedOptions.shuffleQuestions
+    ? shuffleArray(state.questions)
+    : state.questions;
+
   return {
     ...state,
     phase: 'question',
+    paused: false,
+    options: mergedOptions,
+    questions: nextQuestions,
     currentQuestionIndex: 0,
     answers: {},
     teamScore: 0,
     studentScores: createInitialScores(),
-    gameState: createInitialGameState(state.questions),
+    studentCombos: createInitialScores(),
+    feverActive: false,
+    mistakeStats: {},
+    gameState: createInitialGameState(nextQuestions, mergedOptions),
     soundEvent: null,
   };
 }
@@ -206,7 +265,7 @@ export function submitStudentAnswer(
   studentId: StudentId,
   value: string,
 ): RoomState {
-  if (state.phase !== 'question') {
+  if (state.phase !== 'question' || state.paused) {
     return state;
   }
 
@@ -339,12 +398,32 @@ export function submitStudentAnswer(
     }
   }
 
+  const prevStats = state.mistakeStats ?? {};
+  const prevQuestionStat = prevStats[question.id] ?? { right: 0, wrong: 0 };
+  const nextMistakeStats: Record<string, { wrong: number; right: number }> = {
+    ...prevStats,
+    [question.id]: {
+      right: prevQuestionStat.right + (isCorrect ? 1 : 0),
+      wrong: prevQuestionStat.wrong + (isCorrect ? 0 : 1),
+    },
+  };
+
+  const prevCombos = state.studentCombos ?? createInitialScores();
+  const nextStudentCombos: Record<StudentId, number> = {
+    ...prevCombos,
+    [studentId]: isCorrect ? prevCombos[studentId] + 1 : 0,
+  };
+  const nextFeverActive = ALL_STUDENT_IDS.some((id) => nextStudentCombos[id] >= 3);
+
   return {
     ...state,
     phase: nextPhase,
     answers: nextAnswers,
     teamScore: nextTeamScore,
     studentScores: nextStudentScores,
+    studentCombos: nextStudentCombos,
+    feverActive: nextFeverActive,
+    mistakeStats: nextMistakeStats,
     gameState: {
       ...state.gameState,
       rocket: nextRocket,
@@ -581,10 +660,14 @@ export function resetGame(
   const nextGameType = newGameType ?? state.gameType;
   const nextQuestions = newQuizSet ? newQuizSet.questions : state.questions;
 
+  const nextOptions = state.options ?? { ...DEFAULT_ROOM_OPTIONS };
+
   return {
     ...state,
     gameType: nextGameType,
     phase: 'lobby',
+    paused: false,
+    options: nextOptions,
     quizSetId: newQuizSet ? newQuizSet.id : state.quizSetId,
     quizTitle: newQuizSet ? newQuizSet.title : state.quizTitle,
     questions: nextQuestions,
@@ -592,7 +675,10 @@ export function resetGame(
     answers: {},
     teamScore: 0,
     studentScores: createInitialScores(),
-    gameState: createInitialGameState(nextQuestions),
+    studentCombos: createInitialScores(),
+    feverActive: false,
+    mistakeStats: {},
+    gameState: createInitialGameState(nextQuestions, nextOptions),
     soundEvent: null,
   };
 }

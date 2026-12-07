@@ -6,9 +6,15 @@ import {
   CheckCircle2,
   ExternalLink,
   Eye,
+  Flame,
+  Maximize2,
+  Minimize2,
   Music,
+  Pause,
+  Pin,
   Play,
   RotateCcw,
+  SlidersHorizontal,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -31,20 +37,36 @@ import {
   revealQuestion,
   startGame,
   submitStudentAnswer,
+  togglePause,
   triggerStudentAction,
 } from '../domain/gameEngine';
 import {
+  getBgmVolume,
+  getSfxVolume,
   playCurtainSound,
   playSoundEffect,
   resumeBgmIfSuspended,
   setBgmMuted,
+  setBgmTempoMultiplier,
+  setBgmVolume,
+  setSfxVolume,
   startBgm,
   stopBgm,
 } from '../domain/sound';
+import { speakKorean, stopSpeaking } from '../domain/tts';
+import {
+  appendPlayHistory,
+  loadFixedRoomCode,
+  loadPraiseStars,
+  saveFixedRoomCode,
+  savePraiseStars,
+} from '../data/storage';
 import type {
   ClientMessage,
   GameType,
+  QuestionItem,
   QuizSet,
+  RoomOptions,
   RoomState,
   StudentProfile,
   TransportStatus,
@@ -145,8 +167,7 @@ function getGameTitle(gameType: GameType): string {
   return GAME_OPTIONS.find((g) => g.type === gameType)?.title ?? '협동 게임';
 }
 
-function formatCorrectAnswer(state: RoomState): string {
-  const q = state.questions[state.currentQuestionIndex];
+function formatQuestionCorrectAnswer(q: QuestionItem | undefined): string {
   if (!q) return '';
   if (q.type === 'ox') return q.correctAnswer;
   if (q.type === 'number') return q.correctAnswer;
@@ -156,6 +177,18 @@ function formatCorrectAnswer(state: RoomState): string {
   }
   return q.correctAnswer;
 }
+
+function formatCorrectAnswer(state: RoomState): string {
+  return formatQuestionCorrectAnswer(state.questions[state.currentQuestionIndex]);
+}
+
+const DEFAULT_HOST_OPTIONS: RoomOptions = {
+  arcadeDurationSec: 180,
+  zepRoundDurationSec: 12,
+  shuffleQuestions: false,
+  untimedMode: false,
+  autoReadTts: false,
+};
 
 /**
  * WebRTC DataChannel 페이로드를 가볍게 유지하기 위해
@@ -199,20 +232,36 @@ function buildLightweightSyncState(state: RoomState): RoomState {
  * 교실 앞 전자칠판 호스트 화면 (/host)
  */
 export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
-  const [roomCode] = useState<string>(() => generateRoomCode());
+  const [fixedCode, setFixedCode] = useState<string | null>(() => loadFixedRoomCode());
+  const [roomCode, setRoomCode] = useState<string>(
+    () => loadFixedRoomCode() ?? generateRoomCode(),
+  );
+  const [editingFixedCode, setEditingFixedCode] = useState<boolean>(false);
+  const [fixedCodeInput, setFixedCodeInput] = useState<string>(
+    () => loadFixedRoomCode() ?? '',
+  );
   const [selectedGame, setSelectedGame] = useState<GameType>('gold-quest');
   const [selectedQuizId, setSelectedQuizId] = useState<string>(
     () => quizSets[0]?.id ?? '',
   );
+  const [roomOptions, setRoomOptions] = useState<RoomOptions>(DEFAULT_HOST_OPTIONS);
   const [transportStatus, setTransportStatus] = useState<TransportStatus>('idle');
   const [muted, setMuted] = useState<boolean>(false);
   const [bgmMuted, setBgmMutedState] = useState<boolean>(false);
+  const [bgmVol, setBgmVol] = useState<number>(() => Math.round(getBgmVolume() * 100));
+  const [sfxVol, setSfxVol] = useState<number>(() => Math.round(getSfxVolume() * 100));
+  const [volumeOpen, setVolumeOpen] = useState<boolean>(false);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [curtainKey, setCurtainKey] = useState<number>(0);
   const [curtainTitle, setCurtainTitle] = useState<string>('');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [revealBurstKey, setRevealBurstKey] = useState<number>(0);
   const [finishBurstKey, setFinishBurstKey] = useState<number>(0);
+  const [praiseStars, setPraiseStars] = useState<{ count: number; goal: number }>(() =>
+    loadPraiseStars(),
+  );
   const prevPhaseRef = useRef<RoomState['phase']>('lobby');
+  const historySavedForFinishRef = useRef<boolean>(false);
 
   const activeQuizSet = useMemo<QuizSet>(() => {
     return (
@@ -247,13 +296,23 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
     return `${window.location.origin}/play?room=${roomCode}`;
   }, [roomCode]);
 
-  // 학생 프로필이 준비실에서 변경되었을 때 호스트 상태에도 최신 반영
+  // 학생 프로필 및 방 코드 변경 반영
   useEffect(() => {
     setRoomState((prev) => ({
       ...prev,
+      roomCode,
       students,
     }));
-  }, [students]);
+  }, [roomCode, students]);
+
+  // 전체화면 상태 감지
+  useEffect(() => {
+    const handleFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', handleFsChange);
+    return () => document.removeEventListener('fullscreenchange', handleFsChange);
+  }, []);
 
   // QR코드 생성
   useEffect(() => {
@@ -380,25 +439,113 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
 
     return () => {
       window.removeEventListener('pointerdown', handleFirstInteraction);
+      setBgmTempoMultiplier(1.0);
+      stopSpeaking();
       stopBgm();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 정답 공개 / 종료 시상대 / 로비 전환 시 컨페티 및 BGM 전환
+  // 피버 타임 BGM 템포 연동
+  useEffect(() => {
+    const isFever =
+      Boolean(roomState.feverActive) &&
+      roomState.phase !== 'lobby' &&
+      roomState.phase !== 'finished';
+    setBgmTempoMultiplier(isFever ? 1.16 : 1.0);
+  }, [roomState.feverActive, roomState.phase]);
+
+  // 자동 문제 읽어주기 (TTS)
+  useEffect(() => {
+    if (
+      roomState.phase !== 'question' ||
+      roomState.paused ||
+      !roomOptions.autoReadTts ||
+      isSelfPacedArcade(roomState.gameType)
+    ) {
+      return;
+    }
+    const q = roomState.questions[roomState.currentQuestionIndex];
+    if (q?.prompt) {
+      speakKorean(q.prompt);
+    }
+  }, [
+    roomState.phase,
+    roomState.paused,
+    roomState.currentQuestionIndex,
+    roomState.gameType,
+    roomState.questions,
+    roomOptions.autoReadTts,
+  ]);
+
+  // 정답 공개 / 종료 시상대 / 로비 전환 시 컨페티, BGM, 수업 기록 + 칭찬 별 자동 저장
   useEffect(() => {
     if (roomState.phase !== prevPhaseRef.current) {
       if (roomState.phase === 'reveal') {
         setRevealBurstKey((k) => k + 1);
       } else if (roomState.phase === 'finished') {
         setFinishBurstKey((k) => k + 1);
+        setBgmTempoMultiplier(1.0);
+        stopSpeaking();
         stopBgm();
+
+        if (!historySavedForFinishRef.current) {
+          historySavedForFinishRef.current = true;
+          const mistakeStats = roomState.mistakeStats ?? {};
+          const mistakes = roomState.questions
+            .map((q) => ({
+              prompt: q.prompt,
+              wrongCount: mistakeStats[q.id]?.wrong ?? 0,
+            }))
+            .filter((item) => item.wrongCount > 0)
+            .sort((a, b) => b.wrongCount - a.wrongCount);
+
+          const studentNames = {
+            s1: roomState.students.find((s) => s.id === 's1')?.name ?? '민수',
+            s2: roomState.students.find((s) => s.id === 's2')?.name ?? '서연',
+            s3: roomState.students.find((s) => s.id === 's3')?.name ?? '지호',
+          };
+
+          appendPlayHistory({
+            id: `play-${Date.now()}`,
+            playedAt: Date.now(),
+            gameType: roomState.gameType,
+            quizTitle: roomState.quizTitle,
+            teamScore: roomState.teamScore,
+            studentScores: { ...roomState.studentScores },
+            studentNames,
+            mistakes,
+          });
+
+          const currentStars = loadPraiseStars();
+          const nextStars = {
+            count: currentStars.count + 1,
+            goal: currentStars.goal,
+          };
+          savePraiseStars(nextStars);
+          setPraiseStars(nextStars);
+        }
       } else if (roomState.phase === 'lobby') {
+        historySavedForFinishRef.current = false;
+        setBgmTempoMultiplier(1.0);
+        stopSpeaking();
         startBgm('lobby', bgmMuted);
+      } else if (roomState.phase === 'question') {
+        historySavedForFinishRef.current = false;
       }
       prevPhaseRef.current = roomState.phase;
     }
-  }, [roomState.phase, bgmMuted]);
+  }, [
+    roomState.phase,
+    roomState.gameType,
+    roomState.quizTitle,
+    roomState.teamScore,
+    roomState.studentScores,
+    roomState.students,
+    roomState.questions,
+    roomState.mistakeStats,
+    bgmMuted,
+  ]);
 
   // 아케이드 게임 실시간 1초 타이머 틱
   useEffect(() => {
@@ -450,7 +597,40 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
 
   const handleStartGame = () => {
     triggerCurtainAndBgm(selectedGame);
-    setRoomState((prev) => startGame(prev));
+    setRoomState((prev) => startGame(prev, roomOptions));
+  };
+
+  const handleTogglePause = () => {
+    setRoomState((prev) => togglePause(prev));
+  };
+
+  const handleToggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // 브라우저 전체화면 권한 거부 시 무시
+    }
+  };
+
+  const handleSaveFixedCode = () => {
+    const cleaned = fixedCodeInput.replace(/\D/g, '').slice(0, 4);
+    if (cleaned.length !== 4) return;
+    saveFixedRoomCode(cleaned);
+    setFixedCode(cleaned);
+    setRoomCode(cleaned);
+    setEditingFixedCode(false);
+  };
+
+  const handleClearFixedCode = () => {
+    saveFixedRoomCode(null);
+    setFixedCode(null);
+    setFixedCodeInput('');
+    setRoomCode(generateRoomCode());
+    setEditingFixedCode(false);
   };
 
   const handleReveal = () => {
@@ -481,7 +661,9 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
   const handleQuickSwitchGame = (gameType: GameType) => {
     setSelectedGame(gameType);
     triggerCurtainAndBgm(gameType);
-    setRoomState((prev) => startGame(resetGame(prev, gameType, activeQuizSet)));
+    setRoomState((prev) =>
+      startGame(resetGame(prev, gameType, activeQuizSet), roomOptions),
+    );
   };
 
   const openSimulatorTab = (studentId: StudentProfile['id']) => {
@@ -552,6 +734,23 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
 
                 <button
                   type="button"
+                  onClick={handleTogglePause}
+                  className={`inline-flex h-10 items-center gap-1.5 rounded border px-3 text-xs font-extrabold transition-colors ${
+                    roomState.paused
+                      ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                      : 'border-[#18181B] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
+                  }`}
+                >
+                  {roomState.paused ? (
+                    <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                  ) : (
+                    <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>{roomState.paused ? '계속하기' : '일시정지'}</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={handleReturnLobby}
                   className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
                 >
@@ -560,6 +759,57 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
                 </button>
               </>
             )}
+
+            {/* 볼륨 조절 팝오버 */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setVolumeOpen((prev) => !prev)}
+                aria-label="볼륨 조절"
+                className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
+              >
+                <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden lg:inline">볼륨</span>
+              </button>
+
+              {volumeOpen && (
+                <div className="absolute top-12 right-0 z-30 w-60 space-y-3 rounded border border-[#18181B] bg-[var(--surface)] p-4">
+                  <div className="flex items-center justify-between text-xs font-extrabold">
+                    <span className="text-[var(--text)]">BGM 볼륨</span>
+                    <span className="tabular-nums text-[var(--accent)]">{bgmVol}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={bgmVol}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setBgmVol(v);
+                      setBgmVolume(v / 100);
+                    }}
+                    className="h-2 w-full accent-[var(--accent)]"
+                  />
+
+                  <div className="flex items-center justify-between text-xs font-extrabold">
+                    <span className="text-[var(--text)]">효과음 볼륨</span>
+                    <span className="tabular-nums text-[var(--accent)]">{sfxVol}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={sfxVol}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setSfxVol(v);
+                      setSfxVolume(v / 100);
+                    }}
+                    className="h-2 w-full accent-[var(--accent)]"
+                  />
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
@@ -590,6 +840,19 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
               )}
               <span className="hidden sm:inline">{muted ? '효과음 끔' : '효과음 켬'}</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => void handleToggleFullscreen()}
+              aria-label={isFullscreen ? '전체화면 나가기' : '전체화면'}
+              className="inline-flex h-10 w-10 items-center justify-center rounded border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
+            >
+              {isFullscreen ? (
+                <Minimize2 className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Maximize2 className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
           </div>
         </div>
       </header>
@@ -606,15 +869,83 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
                 </p>
                 <div className="mt-3 flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <p className="text-xs font-semibold text-[var(--muted)]">
-                      방 코드 4자리
-                    </p>
+                    <div className="flex items-center gap-2">
+                      <p className="text-xs font-semibold text-[var(--muted)]">
+                        방 코드 4자리
+                      </p>
+                      {fixedCode && (
+                        <span className="inline-flex items-center gap-1 rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-extrabold text-[var(--accent)]">
+                          <Pin className="h-3 w-3" aria-hidden="true" />
+                          우리반 고정
+                        </span>
+                      )}
+                    </div>
                     <p className="mt-1 text-5xl font-extrabold tracking-[0.16em] tabular-nums text-[var(--text)]">
                       {roomCode}
                     </p>
                     <p className="mt-2 text-xs text-[var(--muted)]">
                       태블릿으로 QR을 찍거나 방 코드를 입력하세요.
                     </p>
+
+                    {/* 고정 학급 방 코드 인라인 설정/해제 */}
+                    <div className="mt-3">
+                      {!editingFixedCode ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFixedCodeInput(fixedCode ?? roomCode);
+                              setEditingFixedCode(true);
+                            }}
+                            className="inline-flex items-center gap-1 rounded border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
+                          >
+                            <Pin className="h-3 w-3 text-[var(--accent)]" aria-hidden="true" />
+                            <span>{fixedCode ? '고정 코드 변경' : '고정 코드 설정'}</span>
+                          </button>
+                          {fixedCode && (
+                            <button
+                              type="button"
+                              onClick={handleClearFixedCode}
+                              className="text-xs font-bold text-[var(--muted)] underline underline-offset-4 hover:text-[var(--accent)]"
+                            >
+                              고정 해제
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={4}
+                            value={fixedCodeInput}
+                            onChange={(e) =>
+                              setFixedCodeInput(
+                                e.target.value.replace(/\D/g, '').slice(0, 4),
+                              )
+                            }
+                            placeholder="4자리 숫자"
+                            aria-label="우리반 고정 방 코드"
+                            className="h-8 w-24 rounded border border-[#18181B] bg-[var(--bg)] px-2 text-center text-sm font-extrabold tabular-nums"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleSaveFixedCode}
+                            disabled={fixedCodeInput.length !== 4}
+                            className="h-8 rounded border border-[var(--accent)] bg-[var(--accent)] px-2.5 text-xs font-extrabold text-white disabled:opacity-40"
+                          >
+                            저장
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingFixedCode(false)}
+                            className="h-8 rounded border border-[var(--border)] bg-[var(--surface)] px-2 text-xs font-bold text-[var(--muted)]"
+                          >
+                            취소
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   {qrDataUrl ? (
@@ -841,6 +1172,111 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
                     선택된 세트: {activeQuizSet.title} · 총 {activeQuizSet.questions.length}문항
                   </p>
                 </div>
+
+                {/* 3. 수업 옵션 설정 바 */}
+                <div className="space-y-3 rounded border border-[var(--border)] bg-[var(--bg)] p-4">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
+                    3. 수업 옵션 (느린 학습자 · 시간 · 읽기 지원)
+                  </h3>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {/* 아케이드 제한 시간 */}
+                    <div>
+                      <p className="mb-1.5 text-xs font-bold text-[var(--text)]">
+                        아케이드 제한 시간
+                      </p>
+                      <div className="grid grid-cols-4 gap-1">
+                        {[60, 120, 180, 300].map((sec) => (
+                          <button
+                            key={sec}
+                            type="button"
+                            onClick={() =>
+                              setRoomOptions((prev) => ({
+                                ...prev,
+                                arcadeDurationSec: sec,
+                              }))
+                            }
+                            className={`h-8 rounded border text-xs font-extrabold tabular-nums ${
+                              roomOptions.arcadeDurationSec === sec
+                                ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                                : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)]'
+                            }`}
+                          >
+                            {sec}초
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* ZEP 이동 시간 */}
+                    <div>
+                      <p className="mb-1.5 text-xs font-bold text-[var(--text)]">
+                        ZEP 이동 시간
+                      </p>
+                      <div className="grid grid-cols-3 gap-1">
+                        {[10, 15, 20].map((sec) => (
+                          <button
+                            key={sec}
+                            type="button"
+                            onClick={() =>
+                              setRoomOptions((prev) => ({
+                                ...prev,
+                                zepRoundDurationSec: sec,
+                              }))
+                            }
+                            className={`h-8 rounded border text-xs font-extrabold tabular-nums ${
+                              roomOptions.zepRoundDurationSec === sec
+                                ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                                : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)]'
+                            }`}
+                          >
+                            {sec}초
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 토글 3종 */}
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {(
+                      [
+                        { key: 'shuffleQuestions', label: '문제 순서 섞기' },
+                        { key: 'untimedMode', label: '시간 제한 없음' },
+                        { key: 'autoReadTts', label: '문제 자동 읽어주기 (TTS)' },
+                      ] as const
+                    ).map((item) => {
+                      const active = roomOptions[item.key];
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() =>
+                            setRoomOptions((prev) => ({
+                              ...prev,
+                              [item.key]: !prev[item.key],
+                            }))
+                          }
+                          className={`inline-flex min-h-[36px] items-center gap-1.5 rounded border px-3 py-1.5 text-xs font-extrabold transition-colors ${
+                            active
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                              : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)]'
+                          }`}
+                        >
+                          <span
+                            className={`h-2.5 w-2.5 rounded-full border ${
+                              active
+                                ? 'border-[var(--accent)] bg-[var(--accent)]'
+                                : 'border-[var(--border)] bg-transparent'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span>{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
 
               {/* 시작 CTA */}
@@ -866,10 +1302,45 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
           currentQuestion && (
             <div
               key={curtainKey > 0 ? `stage-${curtainKey}` : 'stage'}
-              className={`flex flex-col gap-5 ${
+              className={`flex flex-col gap-5 rounded ${
                 curtainKey > 0 ? 'animate-stage-zoom-enter' : ''
+              } ${
+                roomState.feverActive
+                  ? 'ring-2 ring-[var(--accent)] ring-offset-4 ring-offset-[var(--bg)]'
+                  : ''
               }`}
             >
+              {/* 수업 일시정지 배너 */}
+              {roomState.paused && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded border-2 border-[#18181B] bg-[#18181B] px-5 py-3.5 text-white">
+                  <div className="flex items-center gap-2.5">
+                    <Pause className="h-5 w-5 text-[var(--accent)]" aria-hidden="true" />
+                    <span className="text-sm font-extrabold sm:text-base">
+                      수업 일시정지 — 아이들 태블릿 잠금됨
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleTogglePause}
+                    className="rounded border border-[var(--accent)] bg-[var(--accent)] px-4 py-1.5 text-xs font-extrabold text-white"
+                  >
+                    수업 계속하기
+                  </button>
+                </div>
+              )}
+
+              {/* 피버 타임 배지 */}
+              {roomState.feverActive && !roomState.paused && (
+                <div className="animate-action-pulse flex items-center justify-between rounded border-2 border-[var(--accent)] bg-[var(--accent)] px-4 py-2 text-white">
+                  <div className="flex items-center gap-2">
+                    <Flame className="h-5 w-5" aria-hidden="true" />
+                    <span className="text-sm font-extrabold tracking-wider">
+                      FEVER TIME! 연속 정답 폭발로 음악과 점수가 신나게 빨라져요!
+                    </span>
+                  </div>
+                  <span className="text-xs font-extrabold">TEMPO UP</span>
+                </div>
+              )}
               {/* 자기주도 아케이드(gold-quest, fishing, sky-jump): 상단 타이머 바 + 즉시 종료 버튼 */}
               {isSelfPacedArcade(roomState.gameType) ? (
                 <section className="flex flex-wrap items-center justify-between gap-3 rounded border border-[var(--border)] bg-[var(--surface)] px-5 py-3.5">
@@ -942,9 +1413,20 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
                     }`}
                   >
                     <div className="space-y-4">
-                      <h2 className="text-2xl font-extrabold leading-snug tracking-tight text-[var(--text)] sm:text-3xl lg:text-4xl">
-                        {currentQuestion.prompt}
-                      </h2>
+                      <div className="flex items-start justify-between gap-3">
+                        <h2 className="text-2xl font-extrabold leading-snug tracking-tight text-[var(--text)] sm:text-3xl lg:text-4xl">
+                          {currentQuestion.prompt}
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={() => speakKorean(currentQuestion.prompt)}
+                          aria-label="문제 읽어주기"
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs font-extrabold text-[var(--text)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+                        >
+                          <Volume2 className="h-4 w-4" aria-hidden="true" />
+                          <span className="hidden sm:inline">읽어주기</span>
+                        </button>
+                      </div>
 
                       {/* 객관식 / 그림 문제일 때 보기 목록 (ZEP OX는 운동장 구역에 크게 표시되므로 중복 생략) */}
                       {roomState.gameType !== 'zep-ox' &&
@@ -1155,11 +1637,19 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
                 {getGameTitle(roomState.gameType)} · {roomState.quizTitle} 완료
               </p>
 
-              <div className="mt-5 inline-flex items-baseline gap-2 rounded border border-[#18181B] bg-[var(--bg)] px-6 py-3">
-                <span className="text-xs font-bold text-[var(--muted)]">우리반 협동 점수</span>
-                <span className="text-3xl font-extrabold tabular-nums text-[var(--accent)]">
-                  {roomState.teamScore}점
-                </span>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                <div className="inline-flex items-baseline gap-2 rounded border border-[#18181B] bg-[var(--bg)] px-6 py-3">
+                  <span className="text-xs font-bold text-[var(--muted)]">우리반 협동 점수</span>
+                  <span className="text-3xl font-extrabold tabular-nums text-[var(--accent)]">
+                    {roomState.teamScore}점
+                  </span>
+                </div>
+                <div className="inline-flex items-baseline gap-2 rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-5 py-3">
+                  <span className="text-xs font-bold text-[var(--accent)]">우리반 칭찬 별 +1</span>
+                  <span className="text-2xl font-extrabold tabular-nums text-[var(--text)]">
+                    {praiseStars.count} / {praiseStars.goal}
+                  </span>
+                </div>
               </div>
 
               {/* 3명 모두를 칭찬하는 시상대 */}
@@ -1193,6 +1683,53 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
                   );
                 })}
               </div>
+
+              {/* 오늘 함께 다시 볼 문제 (오답 1회 이상 문항 모음) */}
+              {(() => {
+                const stats = roomState.mistakeStats ?? {};
+                const reviewItems = roomState.questions
+                  .map((q) => ({
+                    question: q,
+                    wrongCount: stats[q.id]?.wrong ?? 0,
+                  }))
+                  .filter((item) => item.wrongCount > 0)
+                  .sort((a, b) => b.wrongCount - a.wrongCount);
+
+                if (reviewItems.length === 0) return null;
+
+                return (
+                  <div className="mt-7 rounded border border-[var(--border)] bg-[var(--bg)] p-5 text-left">
+                    <div className="mb-3 flex items-center justify-between">
+                      <h3 className="text-sm font-extrabold text-[var(--text)]">
+                        오늘 함께 다시 볼 문제 ({reviewItems.length}문항)
+                      </h3>
+                      <span className="text-xs font-bold text-[var(--muted)]">
+                        선생님과 함께 한 번 더 확인해요
+                      </span>
+                    </div>
+                    <ul className="divide-y divide-[var(--border)]">
+                      {reviewItems.map(({ question, wrongCount }) => (
+                        <li
+                          key={question.id}
+                          className="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-[var(--text)]">
+                              {question.prompt}
+                            </p>
+                            <p className="mt-0.5 text-xs font-extrabold text-[var(--accent)]">
+                              정답: {formatQuestionCorrectAnswer(question)}
+                            </p>
+                          </div>
+                          <span className="shrink-0 self-start rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-extrabold tabular-nums text-[var(--accent)] sm:self-center">
+                            오답 {wrongCount}회
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })()}
 
               {/* 다시 하기 & 다른 게임으로 바로 이어하기 */}
               <div className="mt-8 border-t border-[var(--border)] pt-6 text-left">

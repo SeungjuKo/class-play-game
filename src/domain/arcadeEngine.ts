@@ -183,12 +183,15 @@ function createSkyPlatforms(): SkyPlatform[] {
 export function createInitialArcadeState(
   questions: QuestionItem[],
   durationSec = 180,
+  zepRoundDuration = DEFAULT_ZEP_ROUND_DURATION,
 ): ArcadeState {
+  const safeDuration = Math.max(30, Math.floor(durationSec));
+  const safeZepDuration = Math.max(5, Math.floor(zepRoundDuration));
   const { zones, correctZoneIndex } = buildZepZonesForQuestion(questions[0]);
 
   return {
-    timeLeftSec: durationSec,
-    durationSec,
+    timeLeftSec: safeDuration,
+    durationSec: safeDuration,
     goldQuest: {
       gold: { s1: 0, s2: 0, s3: 0 },
       questionIndex: { s1: 0, s2: 0, s3: 0 },
@@ -220,8 +223,8 @@ export function createInitialArcadeState(
       },
       zones,
       correctZoneIndex,
-      roundSecondsLeft: DEFAULT_ZEP_ROUND_DURATION,
-      roundDuration: DEFAULT_ZEP_ROUND_DURATION,
+      roundSecondsLeft: safeZepDuration,
+      roundDuration: safeZepDuration,
       eliminatedIds: [],
       roundSolved: false,
     },
@@ -264,6 +267,45 @@ function generateThreeGoldChests(): GoldChestOption[] {
   }));
 }
 
+function updateStatsAndCombo(
+  state: RoomState,
+  questionId: string,
+  studentId: StudentId,
+  isCorrect: boolean,
+): {
+  mistakeStats: Record<string, { wrong: number; right: number }>;
+  studentCombos: Record<StudentId, number>;
+  feverActive: boolean;
+} {
+  const prevStats = state.mistakeStats ?? {};
+  const prevEntry = prevStats[questionId] ?? { right: 0, wrong: 0 };
+  const mistakeStats: Record<string, { wrong: number; right: number }> = {
+    ...prevStats,
+    [questionId]: {
+      right: prevEntry.right + (isCorrect ? 1 : 0),
+      wrong: prevEntry.wrong + (isCorrect ? 0 : 1),
+    },
+  };
+
+  const prevCombos = state.studentCombos ?? { s1: 0, s2: 0, s3: 0 };
+  const studentCombos: Record<StudentId, number> = {
+    ...prevCombos,
+    [studentId]: isCorrect ? prevCombos[studentId] + 1 : 0,
+  };
+
+  const hasThreeCombo = ALL_STUDENT_IDS.some((id) => studentCombos[id] >= 3);
+  const lowTimeFever =
+    isSelfPacedArcade(state.gameType) &&
+    !state.options?.untimedMode &&
+    state.gameState.arcade.timeLeftSec <= 30;
+
+  return {
+    mistakeStats,
+    studentCombos,
+    feverActive: hasThreeCombo || lowTimeFever,
+  };
+}
+
 /**
  * 자기주도 아케이드 3종(gold-quest, fishing, sky-jump)의 개인 문항 제출 처리
  */
@@ -272,7 +314,7 @@ export function handleArcadeAnswer(
   studentId: StudentId,
   value: string,
 ): RoomState {
-  if (state.phase !== 'question' || state.questions.length === 0) {
+  if (state.phase !== 'question' || state.paused || state.questions.length === 0) {
     return state;
   }
 
@@ -288,6 +330,7 @@ export function handleArcadeAnswer(
     const question = state.questions[currentIdx];
     const isCorrect = isAnswerCorrect(question, value);
     const nextIdx = (currentIdx + 1) % state.questions.length;
+    const statsUpdate = updateStatsAndCombo(state, question.id, studentId, isCorrect);
 
     const nextPendingChests = { ...arcade.goldQuest.pendingChests };
     if (isCorrect) {
@@ -296,6 +339,7 @@ export function handleArcadeAnswer(
 
     return {
       ...state,
+      ...statsUpdate,
       gameState: {
         ...state.gameState,
         arcade: {
@@ -319,9 +363,11 @@ export function handleArcadeAnswer(
     const question = state.questions[currentIdx];
     const isCorrect = isAnswerCorrect(question, value);
     const nextIdx = (currentIdx + 1) % state.questions.length;
+    const statsUpdate = updateStatsAndCombo(state, question.id, studentId, isCorrect);
 
     return {
       ...state,
+      ...statsUpdate,
       gameState: {
         ...state.gameState,
         arcade: {
@@ -348,9 +394,11 @@ export function handleArcadeAnswer(
     const question = state.questions[currentIdx];
     const isCorrect = isAnswerCorrect(question, value);
     const nextIdx = (currentIdx + 1) % state.questions.length;
+    const statsUpdate = updateStatsAndCombo(state, question.id, studentId, isCorrect);
 
     return {
       ...state,
+      ...statsUpdate,
       gameState: {
         ...state.gameState,
         arcade: {
@@ -759,9 +807,13 @@ export function resolveZepOxRound(state: RoomState): RoomState {
     state.connectedStudentIds.length > 0 ? state.connectedStudentIds : ALL_STUDENT_IDS;
 
   const nextScores: Record<StudentId, number> = { ...state.studentScores };
+  const nextCombos: Record<StudentId, number> = {
+    ...(state.studentCombos ?? { s1: 0, s2: 0, s3: 0 }),
+  };
   let nextTeamScore = state.teamScore;
   const eliminatedIds: StudentId[] = [];
   let correctCount = 0;
+  let wrongCount = 0;
 
   for (const id of activeIds) {
     const pos = zepOx.positions[id];
@@ -769,17 +821,37 @@ export function resolveZepOxRound(state: RoomState): RoomState {
     if (zoneIndex === zepOx.correctZoneIndex) {
       nextScores[id] += 20;
       nextTeamScore += 20;
+      nextCombos[id] += 1;
       correctCount += 1;
     } else {
+      nextCombos[id] = 0;
       eliminatedIds.push(id);
+      wrongCount += 1;
     }
   }
+
+  const currentQ = state.questions[state.currentQuestionIndex];
+  const prevStats = state.mistakeStats ?? {};
+  const nextMistakeStats = currentQ
+    ? {
+        ...prevStats,
+        [currentQ.id]: {
+          right: (prevStats[currentQ.id]?.right ?? 0) + correctCount,
+          wrong: (prevStats[currentQ.id]?.wrong ?? 0) + wrongCount,
+        },
+      }
+    : prevStats;
+
+  const hasThreeCombo = ALL_STUDENT_IDS.some((id) => nextCombos[id] >= 3);
 
   return {
     ...state,
     phase: 'reveal',
     studentScores: nextScores,
     teamScore: nextTeamScore,
+    studentCombos: nextCombos,
+    feverActive: hasThreeCombo,
+    mistakeStats: nextMistakeStats,
     gameState: {
       ...state.gameState,
       arcade: {
@@ -798,9 +870,10 @@ export function resolveZepOxRound(state: RoomState): RoomState {
 
 /**
  * 1초마다 호출되는 아케이드 타이머 틱 처리
+ * 일시정지 상태이거나 무제한 시간(untimedMode) 옵션이면 시간을 감소시키지 않는다.
  */
 export function tickArcadeTimer(state: RoomState): RoomState {
-  if (state.phase !== 'question') {
+  if (state.phase !== 'question' || state.paused || state.options?.untimedMode) {
     return state;
   }
 
@@ -830,6 +903,7 @@ export function tickArcadeTimer(state: RoomState): RoomState {
       return {
         ...state,
         phase: 'finished',
+        feverActive: false,
         gameState: {
           ...state.gameState,
           arcade: {
@@ -841,8 +915,12 @@ export function tickArcadeTimer(state: RoomState): RoomState {
       };
     }
 
+    const nextCombos = state.studentCombos ?? { s1: 0, s2: 0, s3: 0 };
+    const hasThreeCombo = ALL_STUDENT_IDS.some((id) => nextCombos[id] >= 3);
+
     return {
       ...state,
+      feverActive: nextTimeLeft <= 30 || hasThreeCombo,
       gameState: {
         ...state.gameState,
         arcade: {

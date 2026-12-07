@@ -7,7 +7,9 @@ import {
   BatteryCharging,
   Delete,
   Fish,
+  Volume2,
 } from 'lucide-react';
+import { speakKorean } from '../domain/tts';
 import type {
   ClientMessage,
   QuestionItem,
@@ -74,9 +76,20 @@ function PersonalQuestionPad({
           </span>
         </div>
 
-        <h2 className="text-lg font-extrabold leading-snug tracking-tight text-[var(--text)] sm:text-xl">
-          {question.prompt}
-        </h2>
+        <div className="flex items-start justify-between gap-2">
+          <h2 className="text-lg font-extrabold leading-snug tracking-tight text-[var(--text)] sm:text-xl">
+            {question.prompt}
+          </h2>
+          <button
+            type="button"
+            onClick={() => speakKorean(question.prompt)}
+            aria-label="문제 읽어주기"
+            className="inline-flex shrink-0 items-center gap-1 rounded border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs font-extrabold text-[var(--text)] active:scale-95 hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+          >
+            <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>듣기</span>
+          </button>
+        </div>
 
         {question.imageDataUrl && (
           <div className="flex items-center justify-center overflow-hidden rounded border border-[var(--border)] bg-[var(--bg)] p-2">
@@ -641,9 +654,20 @@ export function ArcadeTabletController({
         </div>
 
         {currentQuestion && (
-          <h2 className="mt-2.5 text-lg font-extrabold leading-snug text-[var(--text)]">
-            {currentQuestion.prompt}
-          </h2>
+          <div className="mt-2.5 flex items-start justify-between gap-2">
+            <h2 className="text-lg font-extrabold leading-snug text-[var(--text)]">
+              {currentQuestion.prompt}
+            </h2>
+            <button
+              type="button"
+              onClick={() => speakKorean(currentQuestion.prompt)}
+              aria-label="문제 읽어주기"
+              className="inline-flex shrink-0 items-center gap-1 rounded border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs font-extrabold text-[var(--text)] active:scale-95 hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+            >
+              <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>듣기</span>
+            </button>
+          </div>
         )}
       </section>
 

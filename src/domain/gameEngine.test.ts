@@ -4,13 +4,24 @@ import {
   checkAnswer,
   connectStudent,
   createInitialRoomState,
+  DEFAULT_ROOM_OPTIONS,
   nextQuestion,
   resetGame,
   revealQuestion,
   startGame,
   submitStudentAnswer,
+  togglePause,
   triggerStudentAction,
 } from './gameEngine';
+import { handleArcadeAnswer, tickArcadeTimer } from './arcadeEngine';
+import {
+  getBgmVolume,
+  getSfxVolume,
+  setBgmTempoMultiplier,
+  setBgmVolume,
+  setSfxVolume,
+} from './sound';
+import { isTtsSupported, speakKorean, stopSpeaking } from './tts';
 import { DEFAULT_QUIZ_SETS } from './sampleQuizzes';
 import type { QuestionItem, QuizSet, StudentProfile } from './types';
 
@@ -404,5 +415,128 @@ describe('4) 점프 풍선 터뜨리기 (jump)', () => {
     // 이미 reveal 상태이거나 정답 제출 후 재제출은 무시
     const afterDuplicate = submitStudentAnswer(state, 's1', 'O');
     expect(afterDuplicate.studentScores.s1).toBe(10);
+  });
+});
+
+describe('스프린트 1: 옵션·일시정지·오답통계·콤보/피버·볼륨·TTS', () => {
+  it('startGame 옵션(시간·ZEP 라운드 시간·셔플 원본 불변)이 정확히 반영된다', () => {
+    const originalIds = DEFAULT_QUIZ_SETS[0].questions.map((q) => q.id);
+    const initial = createInitialRoomState({
+      roomCode: '8001',
+      gameType: 'gold-quest',
+      students: SAMPLE_STUDENTS,
+      quizSet: DEFAULT_QUIZ_SETS[0],
+    });
+
+    const started = startGame(initial, {
+      arcadeDurationSec: 240,
+      zepRoundDurationSec: 18,
+      shuffleQuestions: true,
+      untimedMode: true,
+      autoReadTts: true,
+    });
+
+    expect(started.options).toEqual({
+      ...DEFAULT_ROOM_OPTIONS,
+      arcadeDurationSec: 240,
+      zepRoundDurationSec: 18,
+      shuffleQuestions: true,
+      untimedMode: true,
+      autoReadTts: true,
+    });
+    expect(started.gameState.arcade.durationSec).toBe(240);
+    expect(started.gameState.arcade.timeLeftSec).toBe(240);
+    expect(started.gameState.arcade.zepOx.roundDuration).toBe(18);
+    expect(started.gameState.arcade.zepOx.roundSecondsLeft).toBe(18);
+    // 원본 퀴즈 배열은 변하지 않아야 한다
+    expect(DEFAULT_QUIZ_SETS[0].questions.map((q) => q.id)).toEqual(originalIds);
+    expect(started.questions).toHaveLength(originalIds.length);
+  });
+
+  it('togglePause 및 untimedMode에서는 타이머가 감소하지 않고 일시정지 중 답안 제출이 무시된다', () => {
+    let state = createInitialRoomState({
+      roomCode: '8002',
+      gameType: 'fishing',
+      students: SAMPLE_STUDENTS,
+      quizSet: createShortQuizSet(),
+    });
+    state = startGame(state, { arcadeDurationSec: 60 });
+
+    state = togglePause(state);
+    expect(state.paused).toBe(true);
+    expect(tickArcadeTimer(state).gameState.arcade.timeLeftSec).toBe(60);
+    expect(handleArcadeAnswer(state, 's1', 'O')).toBe(state);
+
+    state = togglePause(state);
+    expect(state.paused).toBe(false);
+    expect(tickArcadeTimer(state).gameState.arcade.timeLeftSec).toBe(59);
+
+    // untimedMode에서는 타이머가 줄지 않는다
+    const untimed = startGame(state, { arcadeDurationSec: 60, untimedMode: true });
+    expect(tickArcadeTimer(untimed).gameState.arcade.timeLeftSec).toBe(60);
+  });
+
+  it('오답 통계(mistakeStats)가 문항별로 누적되고, 3콤보 또는 남은 시간 30초 이하에서 feverActive가 켜진다', () => {
+    let state = createInitialRoomState({
+      roomCode: '8003',
+      gameType: 'fishing',
+      students: SAMPLE_STUDENTS,
+      quizSet: createShortQuizSet(),
+    });
+    state = startGame(state, { arcadeDurationSec: 60 });
+
+    // s1 3연속 정답 → 3콤보 & feverActive = true
+    state = handleArcadeAnswer(state, 's1', 'O'); // q1 정답
+    state = handleArcadeAnswer(state, 's1', '1'); // q2 정답
+    expect(state.studentCombos?.s1).toBe(2);
+    expect(state.feverActive).toBe(false);
+
+    state = handleArcadeAnswer(state, 's1', 'O'); // q1 정답 (3콤보!)
+    expect(state.studentCombos?.s1).toBe(3);
+    expect(state.feverActive).toBe(true);
+    expect(state.mistakeStats?.q1).toEqual({ right: 2, wrong: 0 });
+    expect(state.mistakeStats?.q2).toEqual({ right: 1, wrong: 0 });
+
+    // s1 오답 → 콤보 0으로 초기화, feverActive 해제
+    state = handleArcadeAnswer(state, 's1', '0'); // q2 오답
+    expect(state.studentCombos?.s1).toBe(0);
+    expect(state.feverActive).toBe(false);
+    expect(state.mistakeStats?.q2).toEqual({ right: 1, wrong: 1 });
+
+    // 남은 시간 31초 → 1초 틱 → 30초 되며 feverActive = true
+    const nearFever = {
+      ...state,
+      gameState: {
+        ...state.gameState,
+        arcade: {
+          ...state.gameState.arcade,
+          timeLeftSec: 31,
+        },
+      },
+    };
+    const afterTick = tickArcadeTimer(nearFever);
+    expect(afterTick.gameState.arcade.timeLeftSec).toBe(30);
+    expect(afterTick.feverActive).toBe(true);
+  });
+
+  it('볼륨 클램핑, 템포 배율, TTS 유틸이 브라우저 미지원 환경에서도 안전하게 동작한다', () => {
+    setBgmVolume(1.5);
+    expect(getBgmVolume()).toBe(1);
+    setBgmVolume(-0.3);
+    expect(getBgmVolume()).toBe(0);
+    setBgmVolume(0.7);
+    expect(getBgmVolume()).toBe(0.7);
+
+    setSfxVolume(0.5);
+    expect(getSfxVolume()).toBe(0.5);
+    setSfxVolume(0.85);
+    expect(getSfxVolume()).toBe(0.85);
+
+    expect(() => setBgmTempoMultiplier(1.18)).not.toThrow();
+    expect(() => setBgmTempoMultiplier(1.0)).not.toThrow();
+
+    expect(typeof isTtsSupported()).toBe('boolean');
+    expect(() => speakKorean('3 더하기 4는 얼마일까요?')).not.toThrow();
+    expect(() => stopSpeaking()).not.toThrow();
   });
 });

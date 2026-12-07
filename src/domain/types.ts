@@ -6,11 +6,33 @@ export type QuestionType = 'ox' | 'multiple' | 'image' | 'number';
 
 export type StudentId = 's1' | 's2' | 's3';
 
+export type StudentHat = 'none' | 'crown' | 'cat' | 'glasses' | 'wizard' | 'ribbon';
+
 export interface StudentProfile {
   id: StudentId;
   name: string;
   photoDataUrl: string | null;
   shirtColor: string;
+  hat?: StudentHat;
+}
+
+export interface RoomOptions {
+  arcadeDurationSec: number;
+  zepRoundDurationSec: number;
+  shuffleQuestions: boolean;
+  untimedMode: boolean;
+  autoReadTts: boolean;
+}
+
+export interface PlayHistoryEntry {
+  id: string;
+  playedAt: number;
+  gameType: GameType;
+  quizTitle: string;
+  teamScore: number;
+  studentScores: Record<StudentId, number>;
+  studentNames: Record<StudentId, string>;
+  mistakes: Array<{ prompt: string; wrongCount: number }>;
 }
 
 export interface QuestionItem {
@@ -210,6 +232,8 @@ export interface RoomState {
   roomCode: string;
   gameType: GameType;
   phase: RoomPhase;
+  paused?: boolean;
+  options?: RoomOptions;
   students: StudentProfile[];
   connectedStudentIds: StudentId[];
   quizSetId: string;
@@ -219,6 +243,9 @@ export interface RoomState {
   answers: Partial<Record<StudentId, StudentAnswer>>;
   teamScore: number;
   studentScores: Record<StudentId, number>;
+  studentCombos?: Record<StudentId, number>;
+  feverActive?: boolean;
+  mistakeStats?: Record<string, { wrong: number; right: number }>;
   gameState: GameState;
   soundEvent: { type: SoundEffectType; seq: number } | null;
 }
