@@ -423,6 +423,54 @@ const BGM_PATTERNS: Record<BgmMode, BgmPattern> = {
       NOTE.G3, null, NOTE.A3, null,
     ],
   },
+  // 동물 카페 (120 BPM, 경쾌하고 아기자기한 카페 왈츠)
+  cafe: {
+    bpm: 120,
+    melody: [
+      NOTE.E5, null, NOTE.G5, NOTE.E5,
+      NOTE.D5, null, NOTE.C5, null,
+      NOTE.A4, NOTE.C5, NOTE.D5, NOTE.E5,
+      NOTE.G5, null, NOTE.E5, null,
+    ],
+    bass: [
+      NOTE.C3, null, NOTE.G3, NOTE.E3,
+      NOTE.F3, null, NOTE.C4, NOTE.A3,
+      NOTE.D3, null, NOTE.G3, null,
+      NOTE.C3, null, NOTE.G3, null,
+    ],
+  },
+  // 타워 디펜스 (132 BPM, 신나고 용감한 수호 행진)
+  'tower-defense': {
+    bpm: 132,
+    melody: [
+      NOTE.C5, NOTE.C5, NOTE.G5, null,
+      NOTE.E5, NOTE.F5, NOTE.G5, null,
+      NOTE.A5, NOTE.G5, NOTE.F5, NOTE.E5,
+      NOTE.D5, NOTE.G5, NOTE.C5, null,
+    ],
+    bass: [
+      NOTE.C3, null, NOTE.G3, null,
+      NOTE.C3, null, NOTE.E3, null,
+      NOTE.F3, null, NOTE.D3, null,
+      NOTE.G3, null, NOTE.C3, null,
+    ],
+  },
+  // 무궁화 꽃이 피었습니다 (128 BPM, 긴장감 있고 귀여운 숨바꼭질 리듬)
+  'red-light': {
+    bpm: 128,
+    melody: [
+      NOTE.E5, null, NOTE.E5, null,
+      NOTE.G5, NOTE.E5, NOTE.D5, null,
+      NOTE.C5, null, NOTE.D5, NOTE.E5,
+      NOTE.G5, null, null, null,
+    ],
+    bass: [
+      NOTE.A3, null, NOTE.E3, null,
+      NOTE.A3, null, NOTE.G3, null,
+      NOTE.F3, null, NOTE.G3, null,
+      NOTE.A3, null, NOTE.E3, null,
+    ],
+  },
 };
 
 let bgmActive = false;

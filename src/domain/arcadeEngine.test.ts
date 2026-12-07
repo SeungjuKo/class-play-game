@@ -3,9 +3,12 @@ import {
   buildZepZonesForQuestion,
   createInitialArcadeState,
   handleArcadeAnswer,
+  handleCafeServe,
   handleFishCatch,
   handleGoldPickChest,
+  handleRedLightStep,
   handleSkyJump,
+  handleTowerAction,
   handleZepMove,
   isArcadeGameType,
   isSelfPacedArcade,
@@ -51,7 +54,16 @@ const ARCADE_QUIZ: QuizSet = {
   ],
 };
 
-function startArcadeRoom(gameType: 'gold-quest' | 'fishing' | 'sky-jump' | 'zep-ox'): RoomState {
+function startArcadeRoom(
+  gameType:
+    | 'gold-quest'
+    | 'fishing'
+    | 'sky-jump'
+    | 'zep-ox'
+    | 'cafe'
+    | 'tower-defense'
+    | 'red-light',
+): RoomState {
   const initial = createInitialRoomState({
     roomCode: '9999',
     gameType,
@@ -317,5 +329,116 @@ describe('4) ZEP OX 서바이벌 (zep-ox) 및 타이머', () => {
     expect(state.phase).toBe('finished');
     expect(state.gameState.arcade.timeLeftSec).toBe(0);
     expect(state.soundEvent?.type).toBe('finish');
+  });
+});
+
+describe('5) 동물 카페 서빙 (cafe)', () => {
+  it('정답으로 재료를 충전하고 서빙하면 주문 순환·점수·서빙 수가 올라간다', () => {
+    let state = startArcadeRoom('cafe');
+    expect(isArcadeGameType('cafe')).toBe(true);
+    expect(isSelfPacedArcade('cafe')).toBe(true);
+
+    // 재료 0일 때 서빙 시도 → 무시
+    expect(handleCafeServe(state, 's1')).toBe(state);
+
+    // 정답 → 재료 +2
+    state = handleArcadeAnswer(state, 's1', 'O');
+    expect(state.gameState.arcade.cafe.stock.s1).toBe(2);
+
+    // 1회 서빙 (bread → juice)
+    state = handleCafeServe(state, 's1');
+    expect(state.gameState.arcade.cafe.stock.s1).toBe(1);
+    expect(state.gameState.arcade.cafe.served.s1).toBe(1);
+    expect(state.gameState.arcade.cafe.customerOrder.s1).toBe('juice');
+    expect(state.studentScores.s1).toBe(15);
+    expect(state.teamScore).toBe(15);
+    expect(state.soundEvent?.type).toBe('pop');
+
+    // 2회 서빙 (juice → icecream)
+    state = handleCafeServe(state, 's1');
+    expect(state.gameState.arcade.cafe.customerOrder.s1).toBe('icecream');
+    expect(state.studentScores.s1).toBe(30);
+  });
+});
+
+describe('6) 타워 디펜스 (tower-defense)', () => {
+  it('정답으로 에너지를 모아 타워 건설·별빛 빔 공격·웨이브 클리어·3초마다 슬라임 공격이 동작한다', () => {
+    let state = startArcadeRoom('tower-defense');
+    expect(handleTowerAction(state, 's1', 'build')).toBe(state); // 에너지 0 무시
+
+    // 3문제 정답 → 에너지 6
+    state = handleArcadeAnswer(state, 's1', 'O');
+    state = handleArcadeAnswer(state, 's1', '2');
+    state = handleArcadeAnswer(state, 's1', '1');
+    expect(state.gameState.arcade.towerDefense.energy.s1).toBe(6);
+
+    // 타워 건설: towers 1 -> 2, 점수 +15
+    state = handleTowerAction(state, 's1', 'build');
+    expect(state.gameState.arcade.towerDefense.towers).toBe(2);
+    expect(state.soundEvent?.type).toBe('cake');
+    expect(state.studentScores.s1).toBe(15);
+
+    // 별빛 빔 공격 (damage = 15 + 2*4 = 23): slimeHp 60 -> 37 -> 14 -> 웨이브 2 클리어!
+    state = handleTowerAction(state, 's1', 'beam');
+    expect(state.gameState.arcade.towerDefense.slimeHp).toBe(37);
+    expect(state.soundEvent?.type).toBe('pop');
+
+    state = handleTowerAction(state, 's1', 'beam');
+    expect(state.gameState.arcade.towerDefense.slimeHp).toBe(14);
+
+    state = handleTowerAction(state, 's1', 'beam');
+    expect(state.gameState.arcade.towerDefense.wave).toBe(2);
+    expect(state.gameState.arcade.towerDefense.maxSlimeHp).toBe(80);
+    expect(state.gameState.arcade.towerDefense.slimeHp).toBe(80);
+    expect(state.soundEvent?.type).toBe('boost');
+
+    // 3초마다(timeLeftSec % 3 === 0) 슬라임 성벽 공격
+    state = {
+      ...state,
+      gameState: {
+        ...state.gameState,
+        arcade: {
+          ...state.gameState.arcade,
+          timeLeftSec: 178, // 틱 후 177 (3의 배수)
+        },
+      },
+    };
+    state = tickArcadeTimer(state);
+    expect(state.gameState.arcade.towerDefense.castleHp).toBe(96); // 100 - max(2, 6 - 2) = 96
+  });
+});
+
+describe('7) 무궁화 꽃이 피었습니다 (red-light)', () => {
+  it('초록불 전진, 타이머 신호 전환, 빨간불 들킴(얼음), 퀴즈 정답으로 얼음 해제 및 보너스 전진이 동작한다', () => {
+    let state = startArcadeRoom('red-light');
+
+    // 초록불 전진 (+6)
+    state = handleRedLightStep(state, 's1');
+    expect(state.gameState.arcade.redLight.progress.s1).toBe(6);
+    expect(state.studentScores.s1).toBe(6);
+    expect(state.soundEvent?.type).toBe('pop');
+
+    // 4초 틱 → 빨간불 전환 (switchInSec: 3)
+    state = tickArcadeTimer(state);
+    state = tickArcadeTimer(state);
+    state = tickArcadeTimer(state);
+    state = tickArcadeTimer(state);
+    expect(state.gameState.arcade.redLight.light).toBe('red');
+    expect(state.gameState.arcade.redLight.switchInSec).toBe(3);
+
+    // 빨간불에 움직임 → 들킴! (-10 → 0 클램핑, frozen = true)
+    state = handleRedLightStep(state, 's1');
+    expect(state.gameState.arcade.redLight.progress.s1).toBe(0);
+    expect(state.gameState.arcade.redLight.frozen.s1).toBe(true);
+    expect(state.soundEvent?.type).toBe('wrong');
+
+    // 얼음 상태에서는 이동 무시
+    expect(handleRedLightStep(state, 's1')).toBe(state);
+
+    // 퀴즈 정답 → 얼음 해제 + 보너스 전진 (+12)
+    state = handleArcadeAnswer(state, 's1', 'O');
+    expect(state.gameState.arcade.redLight.frozen.s1).toBe(false);
+    expect(state.gameState.arcade.redLight.progress.s1).toBe(12);
+    expect(state.studentScores.s1).toBe(12);
   });
 });

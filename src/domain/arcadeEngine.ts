@@ -1,6 +1,7 @@
 import type {
   ArcadeGameType,
   ArcadeState,
+  CafeFoodKind,
   FishCatchRecord,
   FishRarity,
   GameType,
@@ -24,12 +25,22 @@ export function isArcadeGameType(gameType: GameType): gameType is ArcadeGameType
     gameType === 'gold-quest' ||
     gameType === 'fishing' ||
     gameType === 'sky-jump' ||
-    gameType === 'zep-ox'
+    gameType === 'zep-ox' ||
+    gameType === 'cafe' ||
+    gameType === 'tower-defense' ||
+    gameType === 'red-light'
   );
 }
 
 export function isSelfPacedArcade(gameType: GameType): boolean {
-  return gameType === 'gold-quest' || gameType === 'fishing' || gameType === 'sky-jump';
+  return (
+    gameType === 'gold-quest' ||
+    gameType === 'fishing' ||
+    gameType === 'sky-jump' ||
+    gameType === 'cafe' ||
+    gameType === 'tower-defense' ||
+    gameType === 'red-light'
+  );
 }
 
 function nextSoundEvent(
@@ -228,6 +239,32 @@ export function createInitialArcadeState(
       eliminatedIds: [],
       roundSolved: false,
     },
+    cafe: {
+      served: { s1: 0, s2: 0, s3: 0 },
+      stock: { s1: 0, s2: 0, s3: 0 },
+      questionIndex: { s1: 0, s2: 0, s3: 0 },
+      customerOrder: { s1: 'bread', s2: 'juice', s3: 'icecream' },
+      lastEvent: null,
+    },
+    towerDefense: {
+      wave: 1,
+      castleHp: 100,
+      maxCastleHp: 100,
+      slimeHp: 60,
+      maxSlimeHp: 60,
+      towers: 1,
+      energy: { s1: 0, s2: 0, s3: 0 },
+      questionIndex: { s1: 0, s2: 0, s3: 0 },
+      lastAction: null,
+    },
+    redLight: {
+      progress: { s1: 0, s2: 0, s3: 0 },
+      light: 'green',
+      switchInSec: 4,
+      frozen: { s1: false, s2: false, s3: false },
+      questionIndex: { s1: 0, s2: 0, s3: 0 },
+      lastEvent: null,
+    },
   };
 }
 
@@ -413,6 +450,112 @@ export function handleArcadeAnswer(
               ...arcade.skyJump.energy,
               [studentId]: arcade.skyJump.energy[studentId] + (isCorrect ? 3 : 0),
             },
+          },
+        },
+      },
+      soundEvent: nextSoundEvent(state.soundEvent, isCorrect ? 'correct' : 'wrong'),
+    };
+  }
+
+  if (state.gameType === 'cafe') {
+    const currentIdx = arcade.cafe.questionIndex[studentId] % state.questions.length;
+    const question = state.questions[currentIdx];
+    const isCorrect = isAnswerCorrect(question, value);
+    const nextIdx = (currentIdx + 1) % state.questions.length;
+    const statsUpdate = updateStatsAndCombo(state, question.id, studentId, isCorrect);
+
+    return {
+      ...state,
+      ...statsUpdate,
+      gameState: {
+        ...state.gameState,
+        arcade: {
+          ...arcade,
+          cafe: {
+            ...arcade.cafe,
+            questionIndex: {
+              ...arcade.cafe.questionIndex,
+              [studentId]: nextIdx,
+            },
+            stock: {
+              ...arcade.cafe.stock,
+              [studentId]: arcade.cafe.stock[studentId] + (isCorrect ? 2 : 0),
+            },
+          },
+        },
+      },
+      soundEvent: nextSoundEvent(state.soundEvent, isCorrect ? 'correct' : 'wrong'),
+    };
+  }
+
+  if (state.gameType === 'tower-defense') {
+    const currentIdx = arcade.towerDefense.questionIndex[studentId] % state.questions.length;
+    const question = state.questions[currentIdx];
+    const isCorrect = isAnswerCorrect(question, value);
+    const nextIdx = (currentIdx + 1) % state.questions.length;
+    const statsUpdate = updateStatsAndCombo(state, question.id, studentId, isCorrect);
+
+    return {
+      ...state,
+      ...statsUpdate,
+      gameState: {
+        ...state.gameState,
+        arcade: {
+          ...arcade,
+          towerDefense: {
+            ...arcade.towerDefense,
+            questionIndex: {
+              ...arcade.towerDefense.questionIndex,
+              [studentId]: nextIdx,
+            },
+            energy: {
+              ...arcade.towerDefense.energy,
+              [studentId]: arcade.towerDefense.energy[studentId] + (isCorrect ? 2 : 0),
+            },
+          },
+        },
+      },
+      soundEvent: nextSoundEvent(state.soundEvent, isCorrect ? 'correct' : 'wrong'),
+    };
+  }
+
+  if (state.gameType === 'red-light') {
+    const currentIdx = arcade.redLight.questionIndex[studentId] % state.questions.length;
+    const question = state.questions[currentIdx];
+    const isCorrect = isAnswerCorrect(question, value);
+    const nextIdx = (currentIdx + 1) % state.questions.length;
+    const statsUpdate = updateStatsAndCombo(state, question.id, studentId, isCorrect);
+
+    const nextProgress: Record<StudentId, number> = {
+      ...arcade.redLight.progress,
+      [studentId]: isCorrect
+        ? Math.min(100, arcade.redLight.progress[studentId] + 12)
+        : arcade.redLight.progress[studentId],
+    };
+    const nextFrozen: Record<StudentId, boolean> = {
+      ...arcade.redLight.frozen,
+      [studentId]: isCorrect ? false : arcade.redLight.frozen[studentId],
+    };
+    const nextScores: Record<StudentId, number> = { ...nextProgress };
+    const nextTeamScore = nextScores.s1 + nextScores.s2 + nextScores.s3;
+
+    return {
+      ...state,
+      ...statsUpdate,
+      studentScores: nextScores,
+      teamScore: nextTeamScore,
+      gameState: {
+        ...state.gameState,
+        arcade: {
+          ...arcade,
+          redLight: {
+            ...arcade.redLight,
+            questionIndex: {
+              ...arcade.redLight.questionIndex,
+              [studentId]: nextIdx,
+            },
+            progress: nextProgress,
+            frozen: nextFrozen,
           },
         },
       },
@@ -868,6 +1011,290 @@ export function resolveZepOxRound(state: RoomState): RoomState {
   };
 }
 
+const CAFE_ORDER_CYCLE: Record<CafeFoodKind, CafeFoodKind> = {
+  bread: 'juice',
+  juice: 'icecream',
+  icecream: 'bread',
+};
+
+const CAFE_FOOD_LABELS: Record<CafeFoodKind, string> = {
+  bread: '따끈한 빵',
+  juice: '달콤한 주스',
+  icecream: '시원한 아이스크림',
+};
+
+/**
+ * 동물 카페 서빙 아케이드: 재료 1개 소모하여 손님에게 간식 서빙
+ */
+export function handleCafeServe(state: RoomState, studentId: StudentId): RoomState {
+  if (state.phase !== 'question' || state.paused || state.gameType !== 'cafe') {
+    return state;
+  }
+
+  const cafe = state.gameState.arcade.cafe;
+  if (cafe.stock[studentId] <= 0) {
+    return state;
+  }
+
+  const servedFood = cafe.customerOrder[studentId];
+  const nextOrder = CAFE_ORDER_CYCLE[servedFood];
+  const playerName = getStudentName(state, studentId);
+  const nextEventId = (cafe.lastEvent?.id ?? 0) + 1;
+
+  const nextScores: Record<StudentId, number> = {
+    ...state.studentScores,
+    [studentId]: state.studentScores[studentId] + 15,
+  };
+  const nextTeamScore = state.teamScore + 15;
+
+  return {
+    ...state,
+    studentScores: nextScores,
+    teamScore: nextTeamScore,
+    gameState: {
+      ...state.gameState,
+      arcade: {
+        ...state.gameState.arcade,
+        cafe: {
+          ...cafe,
+          stock: {
+            ...cafe.stock,
+            [studentId]: cafe.stock[studentId] - 1,
+          },
+          served: {
+            ...cafe.served,
+            [studentId]: cafe.served[studentId] + 1,
+          },
+          customerOrder: {
+            ...cafe.customerOrder,
+            [studentId]: nextOrder,
+          },
+          lastEvent: {
+            id: nextEventId,
+            studentId,
+            text: `${playerName} 친구가 ${CAFE_FOOD_LABELS[servedFood]}을(를) 맛있게 서빙했어요! (+15점)`,
+          },
+        },
+      },
+    },
+    soundEvent: nextSoundEvent(state.soundEvent, 'pop'),
+  };
+}
+
+/**
+ * 타워 디펜스 아케이드: 별 에너지 1 소모하여 타워 건설('build') 또는 별빛 빔 공격('beam')
+ */
+export function handleTowerAction(
+  state: RoomState,
+  studentId: StudentId,
+  action: 'build' | 'beam',
+): RoomState {
+  if (state.phase !== 'question' || state.paused || state.gameType !== 'tower-defense') {
+    return state;
+  }
+
+  const td = state.gameState.arcade.towerDefense;
+  if (td.energy[studentId] <= 0) {
+    return state;
+  }
+
+  const playerName = getStudentName(state, studentId);
+  const nextActionId = (td.lastAction?.id ?? 0) + 1;
+  const nextEnergy: Record<StudentId, number> = {
+    ...td.energy,
+    [studentId]: td.energy[studentId] - 1,
+  };
+
+  if (action === 'build') {
+    const nextTowers = Math.min(8, td.towers + 1);
+    const nextCastleHp = Math.min(td.maxCastleHp, td.castleHp + 5);
+    const nextScores: Record<StudentId, number> = {
+      ...state.studentScores,
+      [studentId]: state.studentScores[studentId] + 15,
+    };
+
+    return {
+      ...state,
+      studentScores: nextScores,
+      teamScore: state.teamScore + 15,
+      gameState: {
+        ...state.gameState,
+        arcade: {
+          ...state.gameState.arcade,
+          towerDefense: {
+            ...td,
+            towers: nextTowers,
+            castleHp: nextCastleHp,
+            energy: nextEnergy,
+            lastAction: {
+              id: nextActionId,
+              studentId,
+              text: `${playerName} 친구가 별빛 타워를 세웠어요! (타워 ${nextTowers}개, 성벽 +5)`,
+            },
+          },
+        },
+      },
+      soundEvent: nextSoundEvent(state.soundEvent, 'cake'),
+    };
+  }
+
+  // 'beam': 별빛 빔 공격
+  const damage = 15 + td.towers * 4;
+  const remainingSlimeHp = td.slimeHp - damage;
+
+  if (remainingSlimeHp <= 0) {
+    const nextWave = td.wave + 1;
+    const nextMaxSlimeHp = 60 + (nextWave - 1) * 20;
+    const nextScores: Record<StudentId, number> = {
+      ...state.studentScores,
+      [studentId]: state.studentScores[studentId] + 30,
+    };
+
+    return {
+      ...state,
+      studentScores: nextScores,
+      teamScore: state.teamScore + 30,
+      gameState: {
+        ...state.gameState,
+        arcade: {
+          ...state.gameState.arcade,
+          towerDefense: {
+            ...td,
+            wave: nextWave,
+            slimeHp: nextMaxSlimeHp,
+            maxSlimeHp: nextMaxSlimeHp,
+            energy: nextEnergy,
+            lastAction: {
+              id: nextActionId,
+              studentId,
+              text: `${playerName} 친구가 슬라임을 물리쳤어요! 웨이브 ${nextWave} 시작! (+30점)`,
+              highlight: true,
+            },
+          },
+        },
+      },
+      soundEvent: nextSoundEvent(state.soundEvent, 'boost'),
+    };
+  }
+
+  const nextScores: Record<StudentId, number> = {
+    ...state.studentScores,
+    [studentId]: state.studentScores[studentId] + 15,
+  };
+
+  return {
+    ...state,
+    studentScores: nextScores,
+    teamScore: state.teamScore + 15,
+    gameState: {
+      ...state.gameState,
+      arcade: {
+        ...state.gameState.arcade,
+        towerDefense: {
+          ...td,
+          slimeHp: remainingSlimeHp,
+          energy: nextEnergy,
+          lastAction: {
+            id: nextActionId,
+            studentId,
+            text: `${playerName} 친구의 별빛 빔! 슬라임에게 ${damage} 데미지!`,
+          },
+        },
+      },
+    },
+    soundEvent: nextSoundEvent(state.soundEvent, 'pop'),
+  };
+}
+
+/**
+ * 무궁화 꽃이 피었습니다 아케이드: 초록불에 한 걸음 전진, 빨간불에 움직이면 얼음!
+ */
+export function handleRedLightStep(state: RoomState, studentId: StudentId): RoomState {
+  if (state.phase !== 'question' || state.paused || state.gameType !== 'red-light') {
+    return state;
+  }
+
+  const rl = state.gameState.arcade.redLight;
+  if (rl.frozen[studentId]) {
+    return state;
+  }
+
+  const playerName = getStudentName(state, studentId);
+  const nextEventId = (rl.lastEvent?.id ?? 0) + 1;
+
+  if (rl.light === 'green') {
+    const nextVal = Math.min(100, rl.progress[studentId] + 6);
+    const nextProgress: Record<StudentId, number> = {
+      ...rl.progress,
+      [studentId]: nextVal,
+    };
+    const nextScores: Record<StudentId, number> = { ...nextProgress };
+    const nextTeamScore = nextScores.s1 + nextScores.s2 + nextScores.s3;
+    const reachedGoal = nextVal >= 100;
+
+    return {
+      ...state,
+      studentScores: nextScores,
+      teamScore: nextTeamScore,
+      gameState: {
+        ...state.gameState,
+        arcade: {
+          ...state.gameState.arcade,
+          redLight: {
+            ...rl,
+            progress: nextProgress,
+            lastEvent: reachedGoal
+              ? {
+                  id: nextEventId,
+                  studentId,
+                  text: `${playerName}이(가) 결승선 도착!`,
+                  highlight: true,
+                }
+              : rl.lastEvent,
+          },
+        },
+      },
+      soundEvent: nextSoundEvent(state.soundEvent, reachedGoal ? 'boost' : 'pop'),
+    };
+  }
+
+  // light === 'red': 빨간불에 움직여서 들킴!
+  const nextVal = Math.max(0, rl.progress[studentId] - 10);
+  const nextProgress: Record<StudentId, number> = {
+    ...rl.progress,
+    [studentId]: nextVal,
+  };
+  const nextScores: Record<StudentId, number> = { ...nextProgress };
+  const nextTeamScore = nextScores.s1 + nextScores.s2 + nextScores.s3;
+
+  return {
+    ...state,
+    studentScores: nextScores,
+    teamScore: nextTeamScore,
+    gameState: {
+      ...state.gameState,
+      arcade: {
+        ...state.gameState.arcade,
+        redLight: {
+          ...rl,
+          progress: nextProgress,
+          frozen: {
+            ...rl.frozen,
+            [studentId]: true,
+          },
+          lastEvent: {
+            id: nextEventId,
+            studentId,
+            text: `${playerName}이(가) 들켰어요! 문제를 맞혀 얼음을 풀어요!`,
+            highlight: true,
+          },
+        },
+      },
+    },
+    soundEvent: nextSoundEvent(state.soundEvent, 'wrong'),
+  };
+}
+
 /**
  * 1초마다 호출되는 아케이드 타이머 틱 처리
  * 일시정지 상태이거나 무제한 시간(untimedMode) 옵션이면 시간을 감소시키지 않는다.
@@ -918,15 +1345,53 @@ export function tickArcadeTimer(state: RoomState): RoomState {
     const nextCombos = state.studentCombos ?? { s1: 0, s2: 0, s3: 0 };
     const hasThreeCombo = ALL_STUDENT_IDS.some((id) => nextCombos[id] >= 3);
 
+    let nextArcade = {
+      ...state.gameState.arcade,
+      timeLeftSec: nextTimeLeft,
+    };
+
+    if (state.gameType === 'red-light') {
+      const rl = nextArcade.redLight;
+      const nextSwitch = rl.switchInSec - 1;
+      if (nextSwitch <= 0) {
+        const nextLight: 'green' | 'red' = rl.light === 'green' ? 'red' : 'green';
+        nextArcade = {
+          ...nextArcade,
+          redLight: {
+            ...rl,
+            light: nextLight,
+            switchInSec: nextLight === 'green' ? 4 : 3,
+          },
+        };
+      } else {
+        nextArcade = {
+          ...nextArcade,
+          redLight: {
+            ...rl,
+            switchInSec: nextSwitch,
+          },
+        };
+      }
+    }
+
+    if (state.gameType === 'tower-defense' && nextTimeLeft % 3 === 0) {
+      const td = nextArcade.towerDefense;
+      const slimeDmg = Math.max(2, 6 - td.towers);
+      nextArcade = {
+        ...nextArcade,
+        towerDefense: {
+          ...td,
+          castleHp: Math.max(10, td.castleHp - slimeDmg),
+        },
+      };
+    }
+
     return {
       ...state,
       feverActive: nextTimeLeft <= 30 || hasThreeCombo,
       gameState: {
         ...state.gameState,
-        arcade: {
-          ...state.gameState.arcade,
-          timeLeftSec: nextTimeLeft,
-        },
+        arcade: nextArcade,
       },
     };
   }

@@ -7,7 +7,11 @@ import {
   BatteryCharging,
   Delete,
   Fish,
+  Footprints,
+  Shield,
+  UtensilsCrossed,
   Volume2,
+  Zap,
 } from 'lucide-react';
 import { speakKorean } from '../domain/tts';
 import type {
@@ -18,6 +22,7 @@ import type {
   StudentProfile,
 } from '../domain/types';
 import { ConfettiBurst } from './ConfettiBurst';
+import { CafeFoodSvg } from './games/CafeStage';
 import { ShapeMarker } from './ShapeMarker';
 import { StudentAvatar } from './StudentAvatar';
 
@@ -300,6 +305,8 @@ export function ArcadeTabletController({
 }: ArcadeTabletControllerProps) {
   const { arcade } = roomState.gameState;
   const [skyQuizMode, setSkyQuizMode] = useState<boolean>(false);
+  const [cafeQuizMode, setCafeQuizMode] = useState<boolean>(false);
+  const [towerQuizMode, setTowerQuizMode] = useState<boolean>(false);
   const holdTimerRef = useRef<number | null>(null);
   const localZepPosRef = useRef<{ x: number; y: number }>(
     arcade.zepOx.positions[studentId] ?? { x: 50, y: 50 },
@@ -579,6 +586,231 @@ export function ArcadeTabletController({
             />
           </div>
         ) : null}
+      </div>
+    );
+  }
+
+  /* ======================== 5. CAFE SERVING ======================== */
+  if (roomState.gameType === 'cafe') {
+    const { cafe } = arcade;
+    const myServed = cafe.served[studentId] ?? 0;
+    const myStock = cafe.stock[studentId] ?? 0;
+    const myOrder = cafe.customerOrder[studentId] ?? 'bread';
+    const myIdx = (cafe.questionIndex[studentId] ?? 0) % totalQuestions;
+    const myQuestion = roomState.questions[myIdx];
+    const showServe = myStock > 0 && !cafeQuizMode;
+
+    return (
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center justify-between rounded border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-extrabold">
+          <span className="tabular-nums text-[var(--accent)]">
+            서빙 {myServed}회 · 재료 {myStock}개
+          </span>
+          <span className="tabular-nums text-[var(--muted)]">
+            {formatTimer(arcade.timeLeftSec)}
+          </span>
+        </div>
+
+        {showServe ? (
+          <section className="animate-stage-enter flex flex-col items-center gap-4 rounded border-2 border-[var(--accent)] bg-[var(--surface)] p-5 text-center">
+            <div className="flex flex-col items-center gap-1 rounded border border-[var(--border)] bg-[var(--bg)] px-6 py-4">
+              <CafeFoodSvg food={myOrder} size={56} />
+              <p className="text-sm font-extrabold text-[var(--text)]">
+                손님 주문 도착!
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onSend({ type: 'CAFE_SERVE', studentId })}
+              className="animate-action-pulse inline-flex min-h-[96px] w-full items-center justify-center gap-3 rounded border-2 border-[var(--accent)] bg-[var(--accent)] px-6 py-5 text-2xl font-extrabold text-white transition-transform active:scale-95"
+            >
+              <UtensilsCrossed className="h-7 w-7" aria-hidden="true" />
+              <span>서빙하기! (재료 {myStock}개)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCafeQuizMode(true)}
+              className="min-h-[46px] w-full rounded border border-[var(--border)] bg-[var(--bg)] text-sm font-bold text-[var(--text)]"
+            >
+              문제 풀고 재료 더 채우기
+            </button>
+          </section>
+        ) : myQuestion ? (
+          <div className="space-y-3">
+            {myStock > 0 && (
+              <button
+                type="button"
+                onClick={() => setCafeQuizMode(false)}
+                className="min-h-[48px] w-full rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-4 text-sm font-extrabold text-[var(--accent)]"
+              >
+                서빙 화면으로 돌아가기 (재료 {myStock}개)
+              </button>
+            )}
+            <PersonalQuestionPad
+              question={myQuestion}
+              questionNumber={myIdx + 1}
+              totalQuestions={totalQuestions}
+              goalText="맞히면 카페 재료 +2 충전!"
+              onSubmit={(value) => {
+                onSend({ type: 'ARCADE_ANSWER', studentId, value });
+                setCafeQuizMode(false);
+              }}
+            />
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  /* ======================== 6. TOWER DEFENSE ======================== */
+  if (roomState.gameType === 'tower-defense') {
+    const { towerDefense } = arcade;
+    const myEnergy = towerDefense.energy[studentId] ?? 0;
+    const myIdx = (towerDefense.questionIndex[studentId] ?? 0) % totalQuestions;
+    const myQuestion = roomState.questions[myIdx];
+    const showAction = myEnergy > 0 && !towerQuizMode;
+
+    return (
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center justify-between rounded border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-extrabold">
+          <span className="tabular-nums text-[var(--accent)]">
+            WAVE {towerDefense.wave} · 에너지 {myEnergy}
+          </span>
+          <span className="tabular-nums text-[var(--muted)]">
+            {formatTimer(arcade.timeLeftSec)}
+          </span>
+        </div>
+
+        {showAction ? (
+          <section className="animate-stage-enter flex flex-col gap-4 rounded border-2 border-[var(--accent)] bg-[var(--surface)] p-5 text-center">
+            <h2 className="text-xl font-extrabold text-[var(--text)]">
+              성벽을 지킬 행동을 골라요! (에너지 {myEnergy})
+            </h2>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() =>
+                  onSend({ type: 'TOWER_ACTION', studentId, action: 'build' })
+                }
+                className="flex min-h-[104px] flex-col items-center justify-center gap-2 rounded border-2 border-[#18181B] bg-[var(--bg)] p-4 text-lg font-extrabold text-[var(--text)] transition-transform active:scale-95 hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
+              >
+                <Shield className="h-7 w-7 text-[var(--accent)]" aria-hidden="true" />
+                <span>타워 짓기 (+성벽)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onSend({ type: 'TOWER_ACTION', studentId, action: 'beam' })
+                }
+                className="flex min-h-[104px] flex-col items-center justify-center gap-2 rounded border-2 border-[var(--accent)] bg-[var(--accent)] p-4 text-lg font-extrabold text-white transition-transform active:scale-95"
+              >
+                <Zap className="h-7 w-7" aria-hidden="true" />
+                <span>슬라임 빔 발사!</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setTowerQuizMode(true)}
+              className="min-h-[46px] w-full rounded border border-[var(--border)] bg-[var(--bg)] text-sm font-bold text-[var(--text)]"
+            >
+              문제 풀고 에너지 더 충전하기
+            </button>
+          </section>
+        ) : myQuestion ? (
+          <div className="space-y-3">
+            {myEnergy > 0 && (
+              <button
+                type="button"
+                onClick={() => setTowerQuizMode(false)}
+                className="min-h-[48px] w-full rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-4 text-sm font-extrabold text-[var(--accent)]"
+              >
+                방어 액션 화면으로 돌아가기 (에너지 {myEnergy})
+              </button>
+            )}
+            <PersonalQuestionPad
+              question={myQuestion}
+              questionNumber={myIdx + 1}
+              totalQuestions={totalQuestions}
+              goalText="맞히면 수호 에너지 +2!"
+              onSubmit={(value) => {
+                onSend({ type: 'ARCADE_ANSWER', studentId, value });
+                setTowerQuizMode(false);
+              }}
+            />
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  /* ======================== 7. RED LIGHT GREEN LIGHT ======================== */
+  if (roomState.gameType === 'red-light') {
+    const { redLight } = arcade;
+    const isRed = redLight.light === 'red';
+    const isFrozen = Boolean(redLight.frozen[studentId]);
+    const myProgress = redLight.progress[studentId] ?? 0;
+    const myIdx = (redLight.questionIndex[studentId] ?? 0) % totalQuestions;
+    const myQuestion = roomState.questions[myIdx];
+
+    return (
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center justify-between rounded border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-extrabold">
+          <span className="tabular-nums text-[var(--accent)]">
+            달리기 {myProgress}%
+          </span>
+          <span className="tabular-nums text-[var(--muted)]">
+            {formatTimer(arcade.timeLeftSec)}
+          </span>
+        </div>
+
+        {isFrozen && myQuestion ? (
+          <div className="space-y-3">
+            <div className="rounded border-2 border-[#2563EB] bg-[#DBEAFE] px-4 py-3 text-center text-sm font-extrabold text-[#1E3A8A]">
+              얼음이 되었어요! 문제를 맞히면 얼음이 바로 풀려요!
+            </div>
+            <PersonalQuestionPad
+              question={myQuestion}
+              questionNumber={myIdx + 1}
+              totalQuestions={totalQuestions}
+              goalText="맞히면 얼음 해제!"
+              onSubmit={(value) =>
+                onSend({ type: 'ARCADE_ANSWER', studentId, value })
+              }
+            />
+          </div>
+        ) : (
+          <section className="animate-stage-enter flex flex-col gap-5 rounded border border-[var(--border)] bg-[var(--surface)] p-5 text-center">
+            <div
+              className={`rounded border-2 px-4 py-4 text-xl font-extrabold ${
+                isRed
+                  ? 'animate-action-pulse border-[var(--accent)] bg-[var(--accent)] text-white'
+                  : 'border-[#16A34A] bg-[#DCFCE7] text-[#18181B]'
+              }`}
+            >
+              {isRed
+                ? `빨간불! 멈춰요! (${redLight.switchInSec}초)`
+                : `초록불! 지금 달려요! (${redLight.switchInSec}초)`}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onSend({ type: 'RED_LIGHT_STEP', studentId })}
+              className={`inline-flex min-h-[120px] w-full items-center justify-center gap-3 rounded border-2 border-[#18181B] px-6 py-6 text-2xl font-extrabold transition-transform active:scale-95 ${
+                isRed
+                  ? 'bg-[var(--surface-subtle)] text-[var(--muted)]'
+                  : 'bg-[var(--accent)] text-white'
+              }`}
+            >
+              <Footprints className="h-8 w-8" aria-hidden="true" />
+              <span>앞으로 달리기!</span>
+            </button>
+          </section>
+        )}
       </div>
     );
   }

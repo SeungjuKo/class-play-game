@@ -20,9 +20,12 @@ import {
 } from 'lucide-react';
 import {
   handleArcadeAnswer,
+  handleCafeServe,
   handleFishCatch,
   handleGoldPickChest,
+  handleRedLightStep,
   handleSkyJump,
+  handleTowerAction,
   handleZepMove,
   isArcadeGameType,
   isSelfPacedArcade,
@@ -81,12 +84,15 @@ import { ShapeMarker } from '../components/ShapeMarker';
 import { StageCurtainTransition } from '../components/StageCurtainTransition';
 import { StudentAvatar } from '../components/StudentAvatar';
 import { BoardStage } from '../components/games/BoardStage';
+import { CafeStage } from '../components/games/CafeStage';
 import { CakeStage } from '../components/games/CakeStage';
 import { FishingStage } from '../components/games/FishingStage';
 import { GoldQuestStage } from '../components/games/GoldQuestStage';
 import { JumpStage } from '../components/games/JumpStage';
+import { RedLightStage } from '../components/games/RedLightStage';
 import { RocketStage } from '../components/games/RocketStage';
 import { SkyJumpStage } from '../components/games/SkyJumpStage';
+import { TowerDefenseStage } from '../components/games/TowerDefenseStage';
 import { ZepOxStage } from '../components/games/ZepOxStage';
 
 interface HostPageProps {
@@ -124,6 +130,24 @@ const ARCADE_GAME_OPTIONS: {
     num: 'A4',
     title: 'ZEP Quiz 운동장 달리기',
     summary: 'ZEP 스타일 · 방향 패드로 정답 구역 달리기',
+  },
+  {
+    type: 'cafe',
+    num: 'A5',
+    title: '우리반 카페 서빙',
+    summary: '동물 손님 주문 보고 재료 채워 서빙하기',
+  },
+  {
+    type: 'tower-defense',
+    num: 'A6',
+    title: '협동 타워 디펜스',
+    summary: '타워 짓고 빔 쏘아 거대 슬라임 막아내기',
+  },
+  {
+    type: 'red-light',
+    num: 'A7',
+    title: '무궁화 꽃이 피었습니다',
+    summary: '초록불에 달리고 빨간불에 멈추기 · 얼음 퀴즈',
   },
 ];
 
@@ -208,7 +232,13 @@ function buildLightweightSyncState(state: RoomState): RoomState {
         ? arcade.goldQuest.questionIndex
         : state.gameType === 'fishing'
           ? arcade.fishing.questionIndex
-          : arcade.skyJump.questionIndex;
+          : state.gameType === 'sky-jump'
+            ? arcade.skyJump.questionIndex
+            : state.gameType === 'cafe'
+              ? arcade.cafe.questionIndex
+              : state.gameType === 'tower-defense'
+                ? arcade.towerDefense.questionIndex
+                : arcade.redLight.questionIndex;
     keepIndices.add(indexMap.s1 % total);
     keepIndices.add(indexMap.s2 % total);
     keepIndices.add(indexMap.s3 % total);
@@ -395,6 +425,23 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
 
       if (msg.type === 'ZEP_MOVE') {
         setRoomState((prev) => handleZepMove(prev, msg.studentId, msg.x, msg.y));
+        return;
+      }
+
+      if (msg.type === 'CAFE_SERVE') {
+        setRoomState((prev) => handleCafeServe(prev, msg.studentId));
+        return;
+      }
+
+      if (msg.type === 'TOWER_ACTION') {
+        setRoomState((prev) =>
+          handleTowerAction(prev, msg.studentId, msg.action),
+        );
+        return;
+      }
+
+      if (msg.type === 'RED_LIGHT_STEP') {
+        setRoomState((prev) => handleRedLightStep(prev, msg.studentId));
       }
     };
 
@@ -1043,7 +1090,7 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
                         1. 실시간 아케이드 (김킷 · 블루킷 · ZEP 스타일)
                       </h2>
                       <span className="rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-extrabold text-[var(--accent)]">
-                        추천 4종
+                        인기 7종
                       </span>
                     </div>
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -1501,11 +1548,14 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
                 </section>
               )}
 
-              {/* 중앙 8종 게임 무대 */}
+              {/* 중앙 11종 게임 무대 */}
               {roomState.gameType === 'gold-quest' && <GoldQuestStage state={roomState} />}
               {roomState.gameType === 'fishing' && <FishingStage state={roomState} />}
               {roomState.gameType === 'sky-jump' && <SkyJumpStage state={roomState} />}
               {roomState.gameType === 'zep-ox' && <ZepOxStage state={roomState} />}
+              {roomState.gameType === 'cafe' && <CafeStage state={roomState} />}
+              {roomState.gameType === 'tower-defense' && <TowerDefenseStage state={roomState} />}
+              {roomState.gameType === 'red-light' && <RedLightStage state={roomState} />}
               {roomState.gameType === 'rocket' && <RocketStage state={roomState} />}
               {roomState.gameType === 'board' && <BoardStage state={roomState} />}
               {roomState.gameType === 'cake' && <CakeStage state={roomState} />}

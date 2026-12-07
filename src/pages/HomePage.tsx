@@ -9,6 +9,7 @@ import {
   Plus,
   RotateCcw,
   Settings2,
+  SplitSquareHorizontal,
   Tablet,
   Type,
   Wrench,
@@ -453,6 +454,27 @@ export function HomePage({ students, quizSets, onNavigate }: HomePageProps) {
 
           {/* 교실 도구함 & 3분할 그림 보드 진입 카드 */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1">
+            <button
+              type="button"
+              onClick={() => onNavigate('/local-play')}
+              className="flex items-center justify-between gap-4 rounded border border-[var(--border)] bg-[var(--surface)] p-5 text-left transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]/50"
+            >
+              <div className="flex items-start gap-3">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded border border-[#18181B] bg-[var(--bg)] text-[var(--accent)]">
+                  <SplitSquareHorizontal className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-base font-extrabold text-[var(--text)]">
+                    전자칠판 3분할 오프라인 터치 모드
+                  </p>
+                  <p className="mt-0.5 text-xs text-[var(--muted)]">
+                    태블릿 없이 전자칠판 한 화면에서 3명이 직접 터치로 함께 풀기
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="h-5 w-5 shrink-0 text-[var(--muted)]" aria-hidden="true" />
+            </button>
+
             <button
               type="button"
               onClick={() => onNavigate('/tools')}

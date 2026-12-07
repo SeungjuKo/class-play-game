@@ -115,6 +115,15 @@ function isClientMessage(value: unknown): value is ClientMessage {
         typeof value.y === 'number' &&
         Number.isFinite(value.y)
       );
+    case 'CAFE_SERVE':
+      return isValidStudentId(value.studentId);
+    case 'TOWER_ACTION':
+      return (
+        isValidStudentId(value.studentId) &&
+        (value.action === 'build' || value.action === 'beam')
+      );
+    case 'RED_LIGHT_STEP':
+      return isValidStudentId(value.studentId);
     case 'REQUEST_STATE':
       return value.studentId === undefined || isValidStudentId(value.studentId);
     default:

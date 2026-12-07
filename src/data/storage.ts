@@ -44,6 +44,9 @@ const VALID_GAME_TYPES: readonly GameType[] = [
   'fishing',
   'sky-jump',
   'zep-ox',
+  'cafe',
+  'tower-defense',
+  'red-light',
 ];
 const VALID_QUESTION_TYPES: readonly QuestionType[] = [
   'ox',

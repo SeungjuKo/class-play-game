@@ -1,5 +1,12 @@
 export type ClassicGameType = 'rocket' | 'board' | 'cake' | 'jump';
-export type ArcadeGameType = 'gold-quest' | 'fishing' | 'sky-jump' | 'zep-ox';
+export type ArcadeGameType =
+  | 'gold-quest'
+  | 'fishing'
+  | 'sky-jump'
+  | 'zep-ox'
+  | 'cafe'
+  | 'tower-defense'
+  | 'red-light';
 export type GameType = ClassicGameType | ArcadeGameType;
 
 export type QuestionType = 'ox' | 'multiple' | 'image' | 'number';
@@ -201,6 +208,37 @@ export interface ZepOxGameState {
   roundSolved: boolean;
 }
 
+export type CafeFoodKind = 'bread' | 'juice' | 'icecream';
+
+export interface CafeGameState {
+  served: Record<StudentId, number>;
+  stock: Record<StudentId, number>;
+  questionIndex: Record<StudentId, number>;
+  customerOrder: Record<StudentId, CafeFoodKind>;
+  lastEvent: ArcadeEventBanner | null;
+}
+
+export interface TowerDefenseGameState {
+  wave: number;
+  castleHp: number;
+  maxCastleHp: number;
+  slimeHp: number;
+  maxSlimeHp: number;
+  towers: number;
+  energy: Record<StudentId, number>;
+  questionIndex: Record<StudentId, number>;
+  lastAction: ArcadeEventBanner | null;
+}
+
+export interface RedLightGameState {
+  progress: Record<StudentId, number>;
+  light: 'green' | 'red';
+  switchInSec: number;
+  frozen: Record<StudentId, boolean>;
+  questionIndex: Record<StudentId, number>;
+  lastEvent: ArcadeEventBanner | null;
+}
+
 export interface ArcadeState {
   /** 아케이드 게임 전체 남은 시간 (초), zep-ox는 문항 기반 */
   timeLeftSec: number;
@@ -209,6 +247,9 @@ export interface ArcadeState {
   fishing: FishingGameState;
   skyJump: SkyJumpGameState;
   zepOx: ZepOxGameState;
+  cafe: CafeGameState;
+  towerDefense: TowerDefenseGameState;
+  redLight: RedLightGameState;
 }
 
 export interface GameState {
@@ -259,6 +300,9 @@ export type ClientMessage =
   | { type: 'FISH_CATCH'; studentId: StudentId; timingBonus: boolean }
   | { type: 'SKY_JUMP'; studentId: StudentId; lane: 0 | 1 | 2 }
   | { type: 'ZEP_MOVE'; studentId: StudentId; x: number; y: number }
+  | { type: 'CAFE_SERVE'; studentId: StudentId }
+  | { type: 'TOWER_ACTION'; studentId: StudentId; action: 'build' | 'beam' }
+  | { type: 'RED_LIGHT_STEP'; studentId: StudentId }
   | { type: 'REQUEST_STATE'; studentId?: StudentId };
 
 export type HostMessage = {

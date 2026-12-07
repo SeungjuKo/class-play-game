@@ -9,6 +9,7 @@ import {
 } from './data/storage';
 import { HomePage } from './pages/HomePage';
 import { HostPage } from './pages/HostPage';
+import { LocalSplitPlayPage } from './pages/LocalSplitPlayPage';
 import { StudentPage } from './pages/StudentPage';
 import { TeacherPage } from './pages/TeacherPage';
 import { ToolsPage } from './pages/ToolsPage';
@@ -120,6 +121,16 @@ export function App() {
 
   if (route.pathname === '/whiteboard') {
     return <WhiteboardPage students={students} onNavigate={navigate} />;
+  }
+
+  if (route.pathname === '/local-play') {
+    return (
+      <LocalSplitPlayPage
+        students={students}
+        quizSets={quizSets}
+        onNavigate={navigate}
+      />
+    );
   }
 
   return (
