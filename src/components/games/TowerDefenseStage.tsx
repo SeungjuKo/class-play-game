@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RoomState, StudentId } from '../../domain/types';
 import { ConfettiBurst } from '../ConfettiBurst';
-import { StudentAvatar } from '../StudentAvatar';
+import { NeonNameTag, StudentAvatar } from '../StudentAvatar';
 
 interface TowerDefenseStageProps {
   state: RoomState;
@@ -177,16 +177,14 @@ export function TowerDefenseStage({ state }: TowerDefenseStageProps) {
               const energy = towerDefense.energy[student.id] ?? 0;
               const isActing = recentHeroId === student.id;
               return (
-                <div key={student.id} className="flex flex-col items-center gap-1 text-center">
+                <div key={student.id} className="flex flex-col items-center gap-1.5 text-center">
                   <StudentAvatar
                     student={student}
-                    size={46}
+                    size={76}
                     mood={isActing ? 'excited' : energy > 0 ? 'happy' : 'idle'}
                     highlighted={isActing || energy > 0}
                   />
-                  <span className="truncate text-xs font-extrabold text-[var(--text)]">
-                    {student.name}
-                  </span>
+                  <NeonNameTag student={student} size="sm" />
                   <span className="text-[11px] font-bold tabular-nums text-[var(--accent)]">
                     에너지 {energy}
                   </span>

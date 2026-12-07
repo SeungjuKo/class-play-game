@@ -82,7 +82,7 @@ import {
 import { ConfettiBurst } from '../components/ConfettiBurst';
 import { ShapeMarker } from '../components/ShapeMarker';
 import { StageCurtainTransition } from '../components/StageCurtainTransition';
-import { StudentAvatar } from '../components/StudentAvatar';
+import { NeonNameTag, StudentAvatar } from '../components/StudentAvatar';
 import { BoardStage } from '../components/games/BoardStage';
 import { CafeStage } from '../components/games/CafeStage';
 import { CakeStage } from '../components/games/CakeStage';
@@ -1036,12 +1036,10 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
                       >
                         <StudentAvatar
                           student={student}
-                          size={52}
+                          size={76}
                           highlighted={isJoined}
                         />
-                        <p className="truncate text-sm font-bold text-[var(--text)]">
-                          {student.name}
-                        </p>
+                        <NeonNameTag student={student} size="md" />
                         <span
                           className={`text-xs font-bold ${
                             isJoined ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
@@ -1607,7 +1605,7 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
                         >
                           <StudentAvatar
                             student={student}
-                            size={42}
+                            size={60}
                             mood={
                               showResult && highlight
                                 ? 'excited'
@@ -1621,9 +1619,7 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
                           />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between gap-1">
-                              <p className="truncate text-sm font-extrabold text-[var(--text)]">
-                                {student.name}
-                              </p>
+                              <NeonNameTag student={student} size="sm" />
                               <span className="text-xs font-bold tabular-nums text-[var(--muted)]">
                                 {score}점
                               </span>
@@ -1717,14 +1713,12 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
                       </span>
                       <StudentAvatar
                         student={student}
-                        size={76}
+                        size={118}
                         mood="excited"
                         highlighted
                       />
-                      <div>
-                        <p className="text-lg font-extrabold text-[var(--text)]">
-                          {student.name}
-                        </p>
+                      <div className="flex flex-col items-center gap-1">
+                        <NeonNameTag student={student} size="lg" />
                         <p className="mt-0.5 text-sm font-bold tabular-nums text-[var(--muted)]">
                           개인 점수 {score}점
                         </p>

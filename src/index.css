@@ -70,18 +70,52 @@ html[data-high-contrast="true"] {
    (그라데이션·글로우 금지, 단색·기하·스쿼시&스트레치 중심)
    ========================================================= */
 
-/* 1. 캐릭터 기본 숨쉬기/까딱임 */
+/* 1. 캐릭터 기본 다이나믹 숨쉬기 + 기울이며 통통 튀기 (누끼 스티커용) */
+@keyframes cutout-bounce-sway {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(-2deg) scale(1, 1);
+  }
+  25% {
+    transform: translateY(-6px) rotate(2.5deg) scale(0.97, 1.04);
+  }
+  50% {
+    transform: translateY(1px) rotate(1deg) scale(1.04, 0.96);
+  }
+  75% {
+    transform: translateY(-4px) rotate(-2.8deg) scale(0.98, 1.03);
+  }
+}
+
+/* 1-b. 기존 idle-bob 호환 유지 */
 @keyframes idle-bob {
   0%,
   100% {
-    transform: translateY(0px) rotate(0deg);
+    transform: translateY(0px) rotate(-2deg) scale(1, 1);
   }
-  35% {
-    transform: translateY(-3px) rotate(-1.5deg);
+  30% {
+    transform: translateY(-6px) rotate(2.4deg) scale(0.97, 1.04);
   }
-  70% {
-    transform: translateY(-1.5px) rotate(1.5deg);
+  65% {
+    transform: translateY(1px) rotate(-1.5deg) scale(1.04, 0.96);
   }
+}
+
+/* 투명 누끼 미리보기 체크무늬 패턴 */
+.checkerboard-bg {
+  background-color: #FFFFFF;
+  background-image:
+    linear-gradient(45deg, #E5E7EB 25%, transparent 25%),
+    linear-gradient(-45deg, #E5E7EB 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #E5E7EB 75%),
+    linear-gradient(-45deg, transparent 75%, #E5E7EB 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+}
+
+.animate-cutout-bounce-sway {
+  transform-origin: center bottom;
+  animation: cutout-bounce-sway 2.3s cubic-bezier(0.35, 0, 0.25, 1) infinite;
 }
 
 /* 2. 신나는 축하 점프 + 좌우 흔들림 */

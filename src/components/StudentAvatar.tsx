@@ -1,4 +1,4 @@
-import type { StudentProfile } from '../domain/types';
+import type { StudentId, StudentProfile } from '../domain/types';
 
 export type AvatarCostume = 'none' | 'astronaut' | 'chef' | 'board' | 'jump';
 export type AvatarMood = 'idle' | 'happy' | 'excited' | 'oops' | 'jumping';
@@ -9,13 +9,36 @@ interface StudentAvatarProps {
   costume?: AvatarCostume;
   mood?: AvatarMood;
   highlighted?: boolean;
+  showName?: boolean;
+  nameSize?: 'sm' | 'md' | 'lg';
   className?: string;
 }
 
-const IDLE_DELAY_BY_STUDENT: Record<StudentProfile['id'], string> = {
+const IDLE_DELAY_BY_STUDENT: Record<StudentId, string> = {
   s1: '0ms',
-  s2: '380ms',
-  s3: '760ms',
+  s2: '340ms',
+  s3: '680ms',
+};
+
+const NEON_THEMES: Record<
+  StudentId,
+  { color: string; glow: string; border: string }
+> = {
+  s1: {
+    color: '#00F0FF',
+    glow: '#00C8FF',
+    border: '#00C8FF',
+  },
+  s2: {
+    color: '#39FF88',
+    glow: '#00E676',
+    border: '#00E676',
+  },
+  s3: {
+    color: '#FF4DF0',
+    glow: '#FF1FD6',
+    border: '#FF1FD6',
+  },
 };
 
 function getMoodAnimationClass(mood: AvatarMood): string {
@@ -29,33 +52,78 @@ function getMoodAnimationClass(mood: AvatarMood): string {
       return 'animate-jump-hop';
     case 'idle':
     default:
-      return 'animate-idle-bob';
+      return 'animate-cutout-bounce-sway';
   }
 }
 
 /**
- * 학생 얼굴 사진이 있으면 원형 크롭으로 표시하고,
- * 없으면 깔끔한 기하학 SVG 기본 얼굴을 표시한다.
- * - costume: 우주 헬멧, 요리사 모자, 보드게임 받침, 점프 밴드
- * - mood: 평상시 숨쉬기(idle), 신나는 점프(happy/excited), 오답 도리도리(oops), 높이 도약(jumping)
+ * 개성 만점 네온 사인 이름표 (대표님 명시 요청)
+ * - s1: 일렉트릭 시안 / s2: 네온 민트·라임 / s3: 네온 핫핑크·마젠타
+ * - 짙은 다크 네온 필(#12141C) 위 다중 text-shadow 발광 + 네온 테두리
+ */
+export function NeonNameTag({
+  student,
+  size = 'md',
+  className = '',
+}: {
+  student: Pick<StudentProfile, 'id' | 'name'>;
+  size?: 'sm' | 'md' | 'lg';
+  className?: string;
+}) {
+  const theme = NEON_THEMES[student.id] ?? NEON_THEMES.s1;
+  const sizeClass =
+    size === 'sm'
+      ? 'px-2 py-0.5 text-[11px] tracking-tight'
+      : size === 'lg'
+        ? 'px-3.5 py-1 text-base tracking-wide'
+        : 'px-2.5 py-0.5 text-xs sm:text-sm tracking-normal';
+
+  return (
+    <span
+      className={`inline-flex max-w-full items-center justify-center truncate rounded bg-[#12141C] font-extrabold select-none ${sizeClass} ${className}`}
+      style={{
+        color: theme.color,
+        border: `1.5px solid ${theme.border}`,
+        textShadow: `0 0 4px ${theme.glow}, 0 0 10px ${theme.glow}`,
+        boxShadow: `0 0 6px ${theme.glow}66, inset 0 0 6px ${theme.glow}28`,
+      }}
+    >
+      {student.name}
+    </span>
+  );
+}
+
+/**
+ * 학생 얼굴 누끼 스티커 캐릭터
+ * - 동그라미 클리핑/프레임 없이 투명 PNG 누끼 얼굴 윤곽 그대로 크게 렌더링
+ * - 다이컷 흰색 스티커 테두리 + 그림자 drop-shadow 적용
+ * - costume(우주 헬멧, 요리사 모자 등) + hat(왕관, 고양이 귀, 안경, 마법사, 리본) 결합
  */
 export function StudentAvatar({
   student,
-  size = 64,
+  size = 76,
   costume = 'none',
   mood = 'idle',
   highlighted = false,
+  showName = false,
+  nameSize = 'md',
   className = '',
 }: StudentAvatarProps) {
   const initial = student.name.trim().slice(0, 1) || '?';
-  const borderColor = highlighted ? 'var(--accent)' : 'var(--border)';
   const moodClass = getMoodAnimationClass(mood);
   const idleDelay =
     mood === 'idle' ? IDLE_DELAY_BY_STUDENT[student.id] ?? '0ms' : undefined;
+  const neonTheme = NEON_THEMES[student.id] ?? NEON_THEMES.s1;
 
-  return (
+  const stickerFilter = highlighted
+    ? `drop-shadow(0 0 2.5px #FFFFFF) drop-shadow(0 0 2.5px #FFFFFF) drop-shadow(0 0 7px ${neonTheme.glow}99) drop-shadow(0 6px 8px rgba(24,24,27,0.26))`
+    : 'drop-shadow(0 0 2.5px #FFFFFF) drop-shadow(0 0 2.5px #FFFFFF) drop-shadow(0 5px 8px rgba(24,24,27,0.24))';
+
+  const avatarVisual = (
     <div
-      className={`relative inline-flex shrink-0 items-center justify-center select-none ${moodClass} ${className}`}
+      className={`relative inline-flex shrink-0 items-center justify-center overflow-visible select-none ${moodClass} ${
+        showName ? '' : className
+      }`}
       style={{
         width: size,
         height: size,
@@ -63,14 +131,14 @@ export function StudentAvatar({
       }}
       aria-label={`${student.name} 캐릭터`}
     >
-      {/* 요리사 모자 코스튬 (케이크 쌓기) */}
+      {/* 요리사 모자 코스튬 (케이크 쌓기 / 카페) */}
       {costume === 'chef' && (
         <svg
           viewBox="0 0 64 34"
           className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2"
           style={{
-            width: Math.round(size * 0.86),
-            height: Math.round(size * 0.45),
+            width: Math.round(size * 0.84),
+            height: Math.round(size * 0.44),
             top: -Math.round(size * 0.34),
           }}
           aria-hidden="true"
@@ -95,14 +163,14 @@ export function StudentAvatar({
         </svg>
       )}
 
-      {/* 학생 개인 꾸미기 코스튬 (요리사 모자 미착용 시 또는 안경은 상시 표시) */}
+      {/* 학생 개인 꾸미기 코스튬 */}
       {student.hat === 'crown' && costume !== 'chef' && (
         <svg
           viewBox="0 0 56 32"
           className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2"
           style={{
-            width: Math.round(size * 0.72),
-            height: Math.round(size * 0.4),
+            width: Math.round(size * 0.68),
+            height: Math.round(size * 0.38),
             top: -Math.round(size * 0.28),
           }}
           aria-hidden="true"
@@ -132,13 +200,12 @@ export function StudentAvatar({
           viewBox="0 0 64 30"
           className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2"
           style={{
-            width: Math.round(size * 0.92),
-            height: Math.round(size * 0.42),
-            top: -Math.round(size * 0.22),
+            width: Math.round(size * 0.88),
+            height: Math.round(size * 0.4),
+            top: -Math.round(size * 0.2),
           }}
           aria-hidden="true"
         >
-          {/* 왼쪽 고양이 귀 */}
           <polygon
             points="8,26 14,4 28,18"
             fill="#18181B"
@@ -147,7 +214,6 @@ export function StudentAvatar({
             strokeLinejoin="round"
           />
           <polygon points="13,22 16,10 23,18" fill="#FBEAE5" />
-          {/* 오른쪽 고양이 귀 */}
           <polygon
             points="56,26 50,4 36,18"
             fill="#18181B"
@@ -164,9 +230,9 @@ export function StudentAvatar({
           viewBox="0 0 64 40"
           className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2"
           style={{
-            width: Math.round(size * 0.92),
-            height: Math.round(size * 0.56),
-            top: -Math.round(size * 0.42),
+            width: Math.round(size * 0.88),
+            height: Math.round(size * 0.54),
+            top: -Math.round(size * 0.4),
           }}
           aria-hidden="true"
         >
@@ -200,9 +266,9 @@ export function StudentAvatar({
           viewBox="0 0 56 28"
           className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2"
           style={{
-            width: Math.round(size * 0.72),
-            height: Math.round(size * 0.36),
-            top: -Math.round(size * 0.18),
+            width: Math.round(size * 0.68),
+            height: Math.round(size * 0.34),
+            top: -Math.round(size * 0.16),
           }}
           aria-hidden="true"
         >
@@ -229,9 +295,9 @@ export function StudentAvatar({
           viewBox="0 0 64 26"
           className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2"
           style={{
-            width: Math.round(size * 0.78),
-            height: Math.round(size * 0.32),
-            top: Math.round(size * 0.27),
+            width: Math.round(size * 0.72),
+            height: Math.round(size * 0.3),
+            top: Math.round(size * 0.28),
           }}
           aria-hidden="true"
         >
@@ -257,24 +323,24 @@ export function StudentAvatar({
         </svg>
       )}
 
-      {/* 우주 헬멧 외곽 링 (우주 로켓) */}
+      {/* 우주 헬멧 유리 돔 (우주 로켓 전용, 누끼 얼굴 위 투명 링) */}
       {costume === 'astronaut' && (
         <div
-          className="pointer-events-none absolute rounded-full border-2"
+          className="pointer-events-none absolute z-10 rounded-full border-2"
           style={{
-            inset: -4,
+            inset: -3,
             borderColor: highlighted ? 'var(--accent)' : '#18181B',
-            backgroundColor: 'rgba(255, 255, 255, 0.35)',
+            backgroundColor: 'rgba(255, 255, 255, 0.12)',
           }}
           aria-hidden="true"
         />
       )}
 
-      {/* excited / happy 기하 반짝임 마크 (이모지 대신 깔끔한 SVG 선) */}
+      {/* excited 반짝임 마크 */}
       {mood === 'excited' && (
         <svg
           viewBox="0 0 24 24"
-          className="pointer-events-none absolute -top-2.5 -right-2.5 h-5 w-5"
+          className="pointer-events-none absolute -top-2.5 -right-2 z-20 h-5 w-5"
           aria-hidden="true"
         >
           <path
@@ -287,97 +353,90 @@ export function StudentAvatar({
         </svg>
       )}
 
-      {/* 얼굴 원형 프레임 */}
+      {/* 누끼 얼굴 이미지 또는 투명 배경 기본 SVG 실루엣 (동그라미 프레임 완전 제거!) */}
       <div
-        className="relative h-full w-full overflow-hidden rounded-full border-2 bg-[var(--surface)]"
-        style={{
-          borderColor,
-        }}
+        className="relative flex h-full w-full items-center justify-center overflow-visible"
+        style={{ filter: stickerFilter }}
       >
         {student.photoDataUrl ? (
           <img
             src={student.photoDataUrl}
             alt={`${student.name} 얼굴`}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-contain"
             draggable={false}
           />
         ) : (
           <svg
-            viewBox="0 0 80 80"
-            className="h-full w-full"
+            viewBox="0 0 88 88"
+            className="h-full w-full overflow-visible"
             role="img"
             aria-label={`${student.name} 기본 얼굴`}
           >
-            <rect width="80" height="80" fill="#EFECE4" />
+            {/* 목 & 어깨 실루엣 (배경 박스 없음!) */}
             <path
-              d="M14 82 C16 61 28 54 40 54 C52 54 64 61 66 82 Z"
+              d="M16 84 C19 62 30 56 44 56 C58 56 69 62 72 84 Z"
               fill={student.shirtColor || '#18181B'}
-            />
-            <circle
-              cx="40"
-              cy="34"
-              r="18"
-              fill="#FFFFFF"
               stroke="#18181B"
               strokeWidth="2.4"
+              strokeLinejoin="round"
             />
+            {/* 귀 */}
+            <circle cx="21" cy="36" r="5" fill="#FFFFFF" stroke="#18181B" strokeWidth="2.2" />
+            <circle cx="67" cy="36" r="5" fill="#FFFFFF" stroke="#18181B" strokeWidth="2.2" />
+            {/* 얼굴 윤곽 */}
+            <circle
+              cx="44"
+              cy="35"
+              r="22"
+              fill="#FFFFFF"
+              stroke="#18181B"
+              strokeWidth="2.6"
+            />
+            {/* 머리카락 */}
             <path
-              d="M23 30 C25 18 33 14 40 14 C48 14 55 19 57 30 C52 24 46 22 40 22 C33 22 27 24 23 30 Z"
+              d="M23 31 C25 16 35 11 44 11 C54 11 63 17 65 31 C59 24 52 21 44 21 C36 21 29 24 23 31 Z"
               fill="#18181B"
             />
+            {/* 표정 */}
             {mood === 'oops' ? (
               <>
-                <path d="M31 32 L36 36 M36 32 L31 36" stroke="#18181B" strokeWidth="2" strokeLinecap="round" />
-                <path d="M44 32 L49 36 M49 32 L44 36" stroke="#18181B" strokeWidth="2" strokeLinecap="round" />
-                <circle cx="40" cy="43" r="3" fill="none" stroke="#18181B" strokeWidth="2" />
+                <path d="M33 33 L39 38 M39 33 L33 38" stroke="#18181B" strokeWidth="2.2" strokeLinecap="round" />
+                <path d="M49 33 L55 38 M55 33 L49 38" stroke="#18181B" strokeWidth="2.2" strokeLinecap="round" />
+                <circle cx="44" cy="46" r="3.4" fill="none" stroke="#18181B" strokeWidth="2.2" />
               </>
             ) : mood === 'happy' || mood === 'excited' ? (
               <>
-                <path d="M31 34 Q34 30 37 34" fill="none" stroke="#18181B" strokeWidth="2.2" strokeLinecap="round" />
-                <path d="M43 34 Q46 30 49 34" fill="none" stroke="#18181B" strokeWidth="2.2" strokeLinecap="round" />
-                <path d="M33 40 Q40 48 47 40" fill="none" stroke="#D94826" strokeWidth="2.4" strokeLinecap="round" />
+                <path d="M33 35 Q36.5 30 40 35" fill="none" stroke="#18181B" strokeWidth="2.4" strokeLinecap="round" />
+                <path d="M48 35 Q51.5 30 55 35" fill="none" stroke="#18181B" strokeWidth="2.4" strokeLinecap="round" />
+                <path d="M35 43 Q44 52 53 43" fill="none" stroke="#D94826" strokeWidth="2.6" strokeLinecap="round" />
               </>
             ) : (
               <>
-                <circle cx="34" cy="34" r="2.2" fill="#18181B" />
-                <circle cx="46" cy="34" r="2.2" fill="#18181B" />
+                <circle cx="36.5" cy="35" r="2.6" fill="#18181B" />
+                <circle cx="51.5" cy="35" r="2.6" fill="#18181B" />
                 <path
-                  d="M34 41 Q40 46 46 41"
+                  d="M36 44 Q44 50 52 44"
                   fill="none"
                   stroke="#18181B"
-                  strokeWidth="2.2"
+                  strokeWidth="2.4"
                   strokeLinecap="round"
                 />
               </>
             )}
+            {/* 볼터치 */}
+            <ellipse cx="30" cy="41" rx="3.4" ry="2" fill="#D94826" opacity="0.35" />
+            <ellipse cx="58" cy="41" rx="3.4" ry="2" fill="#D94826" opacity="0.35" />
+            {/* 상의 이니셜 */}
             <text
-              x="40"
-              y="72"
+              x="44"
+              y="76"
               textAnchor="middle"
               fill="#FFFFFF"
-              fontSize="13"
-              fontWeight="700"
+              fontSize="14"
+              fontWeight="800"
             >
               {initial}
             </text>
-          </svg>
-        )}
-
-        {/* 우주 헬멧 바이저 반사선 */}
-        {costume === 'astronaut' && (
-          <svg
-            viewBox="0 0 80 80"
-            className="pointer-events-none absolute inset-0 h-full w-full"
-            aria-hidden="true"
-          >
-            <path
-              d="M18 28 A26 26 0 0 1 32 14"
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth="3.5"
-              strokeLinecap="round"
-              opacity="0.75"
-            />
           </svg>
         )}
       </div>
@@ -385,7 +444,7 @@ export function StudentAvatar({
       {/* 보드게임 말 받침 */}
       {costume === 'board' && (
         <span
-          className="pointer-events-none absolute -bottom-1.5 left-1/2 h-2 w-8 -translate-x-1/2 rounded border border-[#18181B] bg-[var(--surface)]"
+          className="pointer-events-none absolute -bottom-1 left-1/2 h-2 w-10 -translate-x-1/2 rounded border border-[#18181B] bg-[var(--surface)]"
           aria-hidden="true"
         />
       )}
@@ -393,10 +452,21 @@ export function StudentAvatar({
       {/* 점프 헤드밴드 */}
       {costume === 'jump' && (
         <span
-          className="pointer-events-none absolute -top-1 left-1/2 h-1.5 w-7 -translate-x-1/2 rounded bg-[var(--accent)]"
+          className="pointer-events-none absolute -top-1 left-1/2 z-20 h-1.5 w-8 -translate-x-1/2 rounded bg-[var(--accent)]"
           aria-hidden="true"
         />
       )}
+    </div>
+  );
+
+  if (!showName) {
+    return avatarVisual;
+  }
+
+  return (
+    <div className={`inline-flex flex-col items-center gap-1.5 ${className}`}>
+      {avatarVisual}
+      <NeonNameTag student={student} size={nameSize} />
     </div>
   );
 }

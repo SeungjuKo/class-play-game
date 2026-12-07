@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { RoomState } from '../../domain/types';
 import { ConfettiBurst } from '../ConfettiBurst';
 import { ShapeMarker } from '../ShapeMarker';
-import { StudentAvatar } from '../StudentAvatar';
+import { NeonNameTag, StudentAvatar } from '../StudentAvatar';
 
 interface ZepOxStageProps {
   state: RoomState;
@@ -158,13 +158,11 @@ export function ZepOxStage({ state }: ZepOxStageProps) {
                 >
                   <StudentAvatar
                     student={student}
-                    size={54}
+                    size={84}
                     mood={isSurvivor ? 'excited' : isEliminated ? 'oops' : 'idle'}
                     highlighted={isSurvivor}
                   />
-                  <span className="rounded border border-[#18181B] bg-[var(--surface)] px-2 py-0.5 text-xs font-extrabold text-[var(--text)]">
-                    {student.name}
-                  </span>
+                  <NeonNameTag student={student} size="md" />
                 </div>
               </div>
             );

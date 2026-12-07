@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { QuestionItem, RoomState, StudentId } from '../../domain/types';
 import { ConfettiBurst } from '../ConfettiBurst';
 import { ShapeMarker } from '../ShapeMarker';
-import { StudentAvatar } from '../StudentAvatar';
+import { NeonNameTag, StudentAvatar } from '../StudentAvatar';
 
 interface JumpStageProps {
   state: RoomState;
@@ -379,16 +379,14 @@ export function JumpStage({ state }: JumpStageProps) {
                 >
                   <StudentAvatar
                     student={student}
-                    size={58}
+                    size={90}
                     costume="jump"
                     mood={mood}
                     highlighted={isCorrect || isLeaping}
                   />
                 </div>
-                <div className="rounded border border-[var(--border)] bg-[var(--surface)]/95 px-2.5 py-1 text-center">
-                  <p className="text-sm font-extrabold text-[var(--text)]">
-                    {student.name}
-                  </p>
+                <div className="flex flex-col items-center gap-1 text-center">
+                  <NeonNameTag student={student} size="md" />
                   <p
                     className={`text-xs font-bold ${
                       isCorrect ? 'text-[var(--accent)]' : 'text-[var(--muted)]'

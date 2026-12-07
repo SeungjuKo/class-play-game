@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RoomState } from '../../domain/types';
 import { ConfettiBurst } from '../ConfettiBurst';
-import { StudentAvatar } from '../StudentAvatar';
+import { NeonNameTag, StudentAvatar } from '../StudentAvatar';
 
 interface RocketStageProps {
   state: RoomState;
@@ -362,14 +362,12 @@ export function RocketStage({ state }: RocketStageProps) {
                       <div key={student.id} className="flex flex-col items-center gap-1.5">
                         <StudentAvatar
                           student={student}
-                          size={56}
+                          size={86}
                           costume="astronaut"
                           mood={mood}
                           highlighted={isCorrect}
                         />
-                        <span className="text-xs font-extrabold text-[var(--text)]">
-                          {student.name}
-                        </span>
+                        <NeonNameTag student={student} size="sm" />
                       </div>
                     );
                   })}

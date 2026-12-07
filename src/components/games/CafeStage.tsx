@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CafeFoodKind, RoomState, StudentId } from '../../domain/types';
 import { ConfettiBurst } from '../ConfettiBurst';
-import { StudentAvatar } from '../StudentAvatar';
+import { NeonNameTag, StudentAvatar } from '../StudentAvatar';
 
 interface CafeStageProps {
   state: RoomState;
@@ -198,17 +198,15 @@ export function CafeStage({ state }: CafeStageProps) {
               }`}
             >
               {/* 카운터 뒤 얼굴 바리스타 */}
-              <div className="flex flex-col items-center pt-4">
+              <div className="flex flex-col items-center gap-2 pt-5">
                 <StudentAvatar
                   student={student}
-                  size={60}
+                  size={92}
                   costume="chef"
                   mood={isServing ? 'excited' : stockCount > 0 ? 'happy' : 'idle'}
                   highlighted={isServing || stockCount > 0}
                 />
-                <p className="mt-2 text-sm font-extrabold text-[var(--text)]">
-                  {student.name} 바리스타
-                </p>
+                <NeonNameTag student={student} size="md" />
               </div>
 
               {/* 카페 나무 카운터 선반 */}

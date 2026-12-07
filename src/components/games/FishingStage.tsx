@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FishCatchRecord, RoomState, StudentId } from '../../domain/types';
 import { ConfettiBurst } from '../ConfettiBurst';
-import { StudentAvatar } from '../StudentAvatar';
+import { NeonNameTag, StudentAvatar } from '../StudentAvatar';
 
 interface FishingStageProps {
   state: RoomState;
@@ -268,7 +268,7 @@ export function FishingStage({ state }: FishingStageProps) {
 
                     <StudentAvatar
                       student={student}
-                      size={56}
+                      size={88}
                       mood={mood}
                       highlighted={isCatching || hasCastReady}
                     />
@@ -340,9 +340,7 @@ export function FishingStage({ state }: FishingStageProps) {
               }`}
             >
               <div className="flex items-center justify-between gap-1">
-                <span className="truncate text-sm font-extrabold text-[var(--text)]">
-                  {student.name}
-                </span>
+                <NeonNameTag student={student} size="sm" />
                 <span className="shrink-0 rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums text-[var(--muted)]">
                   낚싯대 Lv.{rod}
                 </span>

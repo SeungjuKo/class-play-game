@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BOARD_TILES } from '../../domain/gameEngine';
 import type { RoomState, StudentId } from '../../domain/types';
 import { ConfettiBurst } from '../ConfettiBurst';
-import { StudentAvatar } from '../StudentAvatar';
+import { NeonNameTag, StudentAvatar } from '../StudentAvatar';
 import { BoardTileIllustration } from './BoardTileIllustration';
 
 interface BoardStageProps {
@@ -300,7 +300,7 @@ export function BoardStage({ state }: BoardStageProps) {
                           >
                             <StudentAvatar
                               student={student}
-                              size={38}
+                              size={60}
                               costume="board"
                               mood={mood}
                               highlighted={
@@ -365,9 +365,7 @@ export function BoardStage({ state }: BoardStageProps) {
                   : 'border-[var(--border)] bg-[var(--bg)]'
               }`}
             >
-              <span className="truncate font-bold text-[var(--text)]">
-                {student.name}
-              </span>
+              <NeonNameTag student={student} size="sm" />
               <span className="shrink-0 font-semibold tabular-nums text-[var(--muted)]">
                 {pos + 1}칸 ({tileLabel})
               </span>

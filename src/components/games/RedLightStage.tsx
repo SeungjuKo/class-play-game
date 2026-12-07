@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RoomState } from '../../domain/types';
 import { ConfettiBurst } from '../ConfettiBurst';
-import { StudentAvatar } from '../StudentAvatar';
+import { NeonNameTag, StudentAvatar } from '../StudentAvatar';
 
 interface RedLightStageProps {
   state: RoomState;
@@ -82,7 +82,7 @@ export function RedLightStage({ state }: RedLightStageProps) {
             return (
               <div key={student.id} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs font-extrabold">
-                  <span className="text-[var(--text)]">{student.name}</span>
+                  <NeonNameTag student={student} size="sm" />
                   <span
                     className={`tabular-nums ${
                       isFrozen
@@ -101,7 +101,7 @@ export function RedLightStage({ state }: RedLightStageProps) {
                 </div>
 
                 {/* 레인 트랙 */}
-                <div className="relative h-16 w-full rounded border border-[var(--border)] bg-[var(--surface)] px-4">
+                <div className="relative h-22 w-full rounded border border-[var(--border)] bg-[var(--surface)] px-4">
                   {/* 중앙 점선 트랙 */}
                   <div className="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 border-t-2 border-dashed border-[var(--border)]" />
 
@@ -113,30 +113,30 @@ export function RedLightStage({ state }: RedLightStageProps) {
                     <div className="relative">
                       <StudentAvatar
                         student={student}
-                        size={48}
+                        size={72}
                         mood={isFrozen ? 'oops' : arrived ? 'excited' : 'idle'}
                         highlighted={arrived}
                       />
                       {/* 얼음 틀 SVG 오버레이 */}
                       {isFrozen && (
                         <svg
-                          viewBox="0 0 56 56"
-                          className="pointer-events-none absolute -inset-1 h-14 w-14"
+                          viewBox="0 0 76 76"
+                          className="pointer-events-none absolute -inset-1 h-[80px] w-[80px]"
                           aria-label="얼음 상태"
                         >
                           <rect
                             x="3"
                             y="3"
-                            width="50"
-                            height="50"
+                            width="70"
+                            height="70"
                             rx="6"
                             fill="#93C5FD"
                             fillOpacity="0.45"
                             stroke="#2563EB"
-                            strokeWidth="2.6"
+                            strokeWidth="2.8"
                           />
-                          <line x1="12" y1="10" x2="22" y2="20" stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" />
-                          <line x1="36" y1="34" x2="44" y2="42" stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" />
+                          <line x1="14" y1="12" x2="28" y2="26" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" />
+                          <line x1="48" y1="46" x2="60" y2="58" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" />
                         </svg>
                       )}
                     </div>

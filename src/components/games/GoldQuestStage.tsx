@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RoomState, StudentId } from '../../domain/types';
 import { ConfettiBurst } from '../ConfettiBurst';
-import { StudentAvatar } from '../StudentAvatar';
+import { NeonNameTag, StudentAvatar } from '../StudentAvatar';
 
 interface GoldQuestStageProps {
   state: RoomState;
@@ -181,7 +181,7 @@ export function GoldQuestStage({ state }: GoldQuestStageProps) {
               {/* 학생 얼굴 아바타 */}
               <StudentAvatar
                 student={student}
-                size={60}
+                size={96}
                 mood={mood}
                 highlighted={isLeader || isPickingChest || isRecent}
               />
@@ -225,10 +225,8 @@ export function GoldQuestStage({ state }: GoldQuestStageProps) {
                     : 'border-[var(--border)] bg-[var(--surface)]'
                 }`}
               >
-                <p className="truncate text-sm font-extrabold text-[var(--text)]">
-                  {student.name}
-                </p>
-                <p className="mt-0.5 text-lg font-extrabold tabular-nums text-[var(--accent)]">
+                <NeonNameTag student={student} size="md" />
+                <p className="mt-1 text-lg font-extrabold tabular-nums text-[var(--accent)]">
                   {gold}
                   <span className="ml-0.5 text-xs font-bold text-[var(--muted)]">
                     금화

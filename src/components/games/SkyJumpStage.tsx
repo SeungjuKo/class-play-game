@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RoomState, SkyPlatform, StudentId } from '../../domain/types';
 import { ConfettiBurst } from '../ConfettiBurst';
-import { StudentAvatar } from '../StudentAvatar';
+import { NeonNameTag, StudentAvatar } from '../StudentAvatar';
 
 interface SkyJumpStageProps {
   state: RoomState;
@@ -234,7 +234,7 @@ export function SkyJumpStage({ state }: SkyJumpStageProps) {
                               <StudentAvatar
                                 key={`${student.id}-${level}`}
                                 student={student}
-                                size={42}
+                                size={64}
                                 costume="jump"
                                 mood={mood}
                                 highlighted={act === 'spring' || level >= skyJump.targetHeight}
@@ -274,7 +274,7 @@ export function SkyJumpStage({ state }: SkyJumpStageProps) {
               return (
                 <div key={student.id} className="space-y-1">
                   <div className="flex items-center justify-between text-xs font-bold">
-                    <span className="truncate text-[var(--text)]">{student.name}</span>
+                    <NeonNameTag student={student} size="sm" />
                     <span className="tabular-nums text-[var(--accent)]">{h}층</span>
                   </div>
                   <div className="h-2.5 w-full overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)]">

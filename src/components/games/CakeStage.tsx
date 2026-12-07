@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RoomState } from '../../domain/types';
 import { ConfettiBurst } from '../ConfettiBurst';
-import { StudentAvatar } from '../StudentAvatar';
+import { NeonNameTag, StudentAvatar } from '../StudentAvatar';
 
 interface CakeStageProps {
   state: RoomState;
@@ -392,16 +392,14 @@ export function CakeStage({ state }: CakeStageProps) {
                 >
                   <StudentAvatar
                     student={student}
-                    size={48}
+                    size={80}
                     costume="chef"
                     mood={mood}
                     highlighted={isPending || isLast || completed}
                   />
                   <div className="min-w-0 text-center md:text-left">
-                    <p className="truncate text-sm font-bold text-[var(--text)]">
-                      {student.name}
-                    </p>
-                    <p className="text-xs font-semibold text-[var(--muted)]">
+                    <NeonNameTag student={student} size="sm" />
+                    <p className="mt-1 text-xs font-semibold text-[var(--muted)]">
                       {completed
                         ? '완성 축하!'
                         : isJumping
