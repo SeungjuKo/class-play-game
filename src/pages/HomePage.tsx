@@ -9,11 +9,13 @@ import {
   Plus,
   RotateCcw,
   Settings2,
+  ShoppingBag,
   SplitSquareHorizontal,
   Tablet,
   Type,
   Wrench,
 } from 'lucide-react';
+import { getStudentCoins } from '../domain/shopCatalog';
 import {
   resumeBgmIfSuspended,
   setBgmMuted,
@@ -23,7 +25,8 @@ import {
 import { loadPraiseStars, savePraiseStars } from '../data/storage';
 import type { QuizSet, StudentProfile } from '../domain/types';
 import { ConfettiBurst } from '../components/ConfettiBurst';
-import { StudentAvatar } from '../components/StudentAvatar';
+import { CoinSvg } from '../components/ShopItemArt';
+import { NeonNameTag, StudentAvatar } from '../components/StudentAvatar';
 
 interface HomePageProps {
   students: StudentProfile[];
@@ -249,9 +252,11 @@ export function HomePage({ students, quizSets, onNavigate }: HomePageProps) {
                       key={student.id}
                       className="flex flex-col items-center gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-2 py-3 text-center"
                     >
-                      <StudentAvatar student={student} size={52} />
-                      <span className="truncate text-sm font-bold text-[var(--text)]">
-                        {student.name}
+                      <StudentAvatar student={student} size={64} />
+                      <NeonNameTag student={student} size="sm" />
+                      <span className="inline-flex items-center gap-1 text-xs font-extrabold tabular-nums text-[var(--muted)]">
+                        <CoinSvg size={13} />
+                        <span>{getStudentCoins(student)}</span>
                       </span>
                     </div>
                   ))}
@@ -452,8 +457,29 @@ export function HomePage({ students, quizSets, onNavigate }: HomePageProps) {
             </div>
           </section>
 
-          {/* 교실 도구함 & 3분할 그림 보드 진입 카드 */}
+          {/* 교실 도구함 & 상점 & 3분할 그림 보드 진입 카드 */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1">
+            <button
+              type="button"
+              onClick={() => onNavigate('/shop')}
+              className="flex items-center justify-between gap-4 rounded border-2 border-[var(--accent)] bg-[var(--accent-soft)] p-5 text-left transition-colors hover:bg-[var(--accent)] hover:text-white"
+            >
+              <div className="flex items-start gap-3">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded border border-[#18181B] bg-[var(--surface)] text-[var(--accent)]">
+                  <ShoppingBag className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-base font-extrabold">
+                    우리반 아바타 상점 (39종 아이템)
+                  </p>
+                  <p className="mt-0.5 text-xs opacity-85">
+                    모은 코인으로 모자·옷·검·방패 사고 나만의 캐릭터 꾸미기
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="h-5 w-5 shrink-0" aria-hidden="true" />
+            </button>
+
             <button
               type="button"
               onClick={() => onNavigate('/local-play')}

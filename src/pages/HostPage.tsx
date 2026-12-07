@@ -14,10 +14,16 @@ import {
   Pin,
   Play,
   RotateCcw,
+  ShoppingBag,
   SlidersHorizontal,
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import {
+  applyCoinRewardsToStudents,
+  calculateCoinRewards,
+  getStudentCoins,
+} from '../domain/shopCatalog';
 import {
   handleArcadeAnswer,
   handleCafeServe,
@@ -81,6 +87,7 @@ import {
 } from '../transport/roomTransport';
 import { ConfettiBurst } from '../components/ConfettiBurst';
 import { ShapeMarker } from '../components/ShapeMarker';
+import { CoinSvg } from '../components/ShopItemArt';
 import { StageCurtainTransition } from '../components/StageCurtainTransition';
 import { NeonNameTag, StudentAvatar } from '../components/StudentAvatar';
 import { BoardStage } from '../components/games/BoardStage';
@@ -98,6 +105,7 @@ import { ZepOxStage } from '../components/games/ZepOxStage';
 interface HostPageProps {
   students: StudentProfile[];
   quizSets: QuizSet[];
+  onUpdateStudents: (next: StudentProfile[]) => void;
   onNavigate: (path: string) => void;
 }
 
@@ -261,7 +269,12 @@ function buildLightweightSyncState(state: RoomState): RoomState {
 /**
  * 교실 앞 전자칠판 호스트 화면 (/host)
  */
-export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
+export function HostPage({
+  students,
+  quizSets,
+  onUpdateStudents,
+  onNavigate,
+}: HostPageProps) {
   const [fixedCode, setFixedCode] = useState<string | null>(() => loadFixedRoomCode());
   const [roomCode, setRoomCode] = useState<string>(
     () => loadFixedRoomCode() ?? generateRoomCode(),
@@ -290,6 +303,9 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
   const [praiseStars, setPraiseStars] = useState<{ count: number; goal: number }>(() =>
     loadPraiseStars(),
   );
+  const [earnedRewards, setEarnedRewards] = useState<
+    Record<'s1' | 's2' | 's3', { coins: number; rank: 1 | 2 | 3 }> | null
+  >(null);
   const prevPhaseRef = useRef<RoomState['phase']>('lobby');
   const historySavedForFinishRef = useRef<boolean>(false);
 
@@ -571,14 +587,21 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
           };
           savePraiseStars(nextStars);
           setPraiseStars(nextStars);
+
+          // 등수별 차등 코인 보상 계산 및 학생 프로필에 자동 적립
+          const rewards = calculateCoinRewards(roomState.studentScores);
+          setEarnedRewards(rewards);
+          onUpdateStudents(applyCoinRewardsToStudents(students, rewards));
         }
       } else if (roomState.phase === 'lobby') {
         historySavedForFinishRef.current = false;
+        setEarnedRewards(null);
         setBgmTempoMultiplier(1.0);
         stopSpeaking();
         startBgm('lobby', bgmMuted);
       } else if (roomState.phase === 'question') {
         historySavedForFinishRef.current = false;
+        setEarnedRewards(null);
       }
       prevPhaseRef.current = roomState.phase;
     }
@@ -591,6 +614,8 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
     roomState.students,
     roomState.questions,
     roomState.mistakeStats,
+    students,
+    onUpdateStudents,
     bgmMuted,
   ]);
 
@@ -1703,13 +1728,16 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
                 {roomState.students.map((student, idx) => {
                   const score = roomState.studentScores[student.id] ?? 0;
                   const awards = ['협동 리더상', '반짝 도전상', '최고 집중상'];
+                  const reward = earnedRewards?.[student.id];
+                  const totalCoins = getStudentCoins(student);
+
                   return (
                     <div
                       key={student.id}
                       className="flex flex-col items-center gap-3 rounded border border-[var(--border)] bg-[var(--bg)] p-5"
                     >
                       <span className="rounded border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-xs font-bold text-[var(--accent)]">
-                        {awards[idx % awards.length]}
+                        {reward ? `${reward.rank}등 · ${awards[idx % awards.length]}` : awards[idx % awards.length]}
                       </span>
                       <StudentAvatar
                         student={student}
@@ -1717,15 +1745,38 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
                         mood="excited"
                         highlighted
                       />
-                      <div className="flex flex-col items-center gap-1">
+                      <div className="flex flex-col items-center gap-1.5">
                         <NeonNameTag student={student} size="lg" />
-                        <p className="mt-0.5 text-sm font-bold tabular-nums text-[var(--muted)]">
+                        <p className="text-sm font-bold tabular-nums text-[var(--muted)]">
                           개인 점수 {score}점
+                        </p>
+                        {reward && (
+                          <span className="inline-flex items-center gap-1 rounded border border-[var(--accent)] bg-[var(--accent)] px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-white">
+                            <CoinSvg size={14} />
+                            <span>+{reward.coins} 코인 획득!</span>
+                          </span>
+                        )}
+                        <p className="inline-flex items-center gap-1 text-xs font-extrabold tabular-nums text-[var(--text)]">
+                          <CoinSvg size={13} />
+                          <span>총 보유 {totalCoins} 코인</span>
                         </p>
                       </div>
                     </div>
                   );
                 })}
+              </div>
+
+              {/* 우리반 아바타 상점 바로 가기 CTA */}
+              <div className="mt-6 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/shop')}
+                  className="inline-flex min-h-[56px] items-center justify-center gap-2.5 rounded border-2 border-[#18181B] bg-[#18181B] px-7 py-3 text-base font-extrabold text-white transition-transform active:scale-95 hover:opacity-90"
+                >
+                  <ShoppingBag className="h-5 w-5 text-[#FACC15]" aria-hidden="true" />
+                  <span>모은 코인으로 우리반 아바타 상점 가기</span>
+                  <ArrowRight className="h-5 w-5" aria-hidden="true" />
+                </button>
               </div>
 
               {/* 오늘 함께 다시 볼 문제 (오답 1회 이상 문항 모음) */}

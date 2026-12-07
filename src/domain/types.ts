@@ -13,7 +13,37 @@ export type QuestionType = 'ox' | 'multiple' | 'image' | 'number';
 
 export type StudentId = 's1' | 's2' | 's3';
 
-export type StudentHat = 'none' | 'crown' | 'cat' | 'glasses' | 'wizard' | 'ribbon';
+export type StudentHat =
+  | 'none'
+  | 'crown'
+  | 'cat'
+  | 'glasses'
+  | 'wizard'
+  | 'ribbon'
+  | 'pirate'
+  | 'astronaut-helmet'
+  | 'dino';
+
+export type ShopSlot = 'hat' | 'top' | 'bottom' | 'rightHand' | 'leftHand';
+
+export interface AvatarEquipment {
+  hat: string;
+  top: string;
+  bottom: string;
+  rightHand: string;
+  leftHand: string;
+}
+
+export interface ShopItem {
+  id: string;
+  slot: ShopSlot;
+  name: string;
+  description: string;
+  price: number;
+  rarity: 'basic' | 'cute' | 'hero' | 'legend';
+  primaryColor: string;
+  secondaryColor?: string;
+}
 
 export interface StudentProfile {
   id: StudentId;
@@ -21,6 +51,9 @@ export interface StudentProfile {
   photoDataUrl: string | null;
   shirtColor: string;
   hat?: StudentHat;
+  coins?: number;
+  ownedItemIds?: string[];
+  equipment?: AvatarEquipment;
 }
 
 export interface RoomOptions {

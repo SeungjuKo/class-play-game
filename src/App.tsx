@@ -10,6 +10,7 @@ import {
 import { HomePage } from './pages/HomePage';
 import { HostPage } from './pages/HostPage';
 import { LocalSplitPlayPage } from './pages/LocalSplitPlayPage';
+import { ShopPage } from './pages/ShopPage';
 import { StudentPage } from './pages/StudentPage';
 import { TeacherPage } from './pages/TeacherPage';
 import { ToolsPage } from './pages/ToolsPage';
@@ -83,6 +84,17 @@ export function App() {
       <HostPage
         students={students}
         quizSets={quizSets}
+        onUpdateStudents={handleUpdateStudents}
+        onNavigate={navigate}
+      />
+    );
+  }
+
+  if (route.pathname === '/shop') {
+    return (
+      <ShopPage
+        students={students}
+        onUpdateStudents={handleUpdateStudents}
         onNavigate={navigate}
       />
     );

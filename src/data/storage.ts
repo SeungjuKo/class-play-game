@@ -1,4 +1,5 @@
 import type {
+  AvatarEquipment,
   GameType,
   PlayHistoryEntry,
   QuestionItem,
@@ -25,6 +26,14 @@ const PRAISE_STARS_STORAGE_KEY = 'classplay.praiseStars.v1';
 const ROOM_CODE_REGEX = /^\d{4}$/;
 const MAX_PLAY_HISTORY_ENTRIES = 30;
 const DEFAULT_PRAISE_STARS = { count: 0, goal: 20 } as const;
+const DEFAULT_STARTING_COINS = 30;
+const DEFAULT_OWNED_ITEM_IDS: readonly string[] = [
+  'hat-none',
+  'top-hoodie',
+  'bottom-shorts',
+  'rh-none',
+  'lh-none',
+];
 
 const STUDENT_IDS: readonly StudentId[] = ['s1', 's2', 's3'];
 const VALID_STUDENT_HATS: readonly StudentHat[] = [
@@ -34,6 +43,9 @@ const VALID_STUDENT_HATS: readonly StudentHat[] = [
   'glasses',
   'wizard',
   'ribbon',
+  'pirate',
+  'astronaut-helmet',
+  'dino',
 ];
 const VALID_GAME_TYPES: readonly GameType[] = [
   'rocket',
@@ -113,8 +125,60 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function createDefaultEquipment(hat?: StudentHat): AvatarEquipment {
+  return {
+    hat: hat ? `hat-${hat}` : 'hat-none',
+    top: 'top-hoodie',
+    bottom: 'bottom-shorts',
+    rightHand: 'rh-none',
+    leftHand: 'lh-none',
+  };
+}
+
+function normalizeEquipment(
+  raw: unknown,
+  legacyHat?: StudentHat,
+): AvatarEquipment {
+  const fallback = createDefaultEquipment(legacyHat);
+  if (!isPlainObject(raw)) {
+    return fallback;
+  }
+
+  const pick = (key: keyof AvatarEquipment): string => {
+    const val = raw[key];
+    return typeof val === 'string' && val.trim().length > 0
+      ? val.trim()
+      : fallback[key];
+  };
+
+  return {
+    hat: pick('hat'),
+    top: pick('top'),
+    bottom: pick('bottom'),
+    rightHand: pick('rightHand'),
+    leftHand: pick('leftHand'),
+  };
+}
+
+function normalizeOwnedItemIds(raw: unknown): string[] {
+  const base = new Set<string>(DEFAULT_OWNED_ITEM_IDS);
+  if (Array.isArray(raw)) {
+    for (const id of raw) {
+      if (typeof id === 'string' && id.trim().length > 0) {
+        base.add(id.trim());
+      }
+    }
+  }
+  return Array.from(base);
+}
+
 function cloneDefaultStudents(): StudentProfile[] {
-  return DEFAULT_STUDENTS.map((student) => ({ ...student }));
+  return DEFAULT_STUDENTS.map((student) => ({
+    ...student,
+    coins: DEFAULT_STARTING_COINS,
+    ownedItemIds: [...DEFAULT_OWNED_ITEM_IDS],
+    equipment: createDefaultEquipment(student.hat),
+  }));
 }
 
 function cloneQuizSets(sets: QuizSet[]): QuizSet[] {
@@ -176,6 +240,14 @@ export function loadStudents(): StudentProfile[] {
         VALID_STUDENT_HATS.includes(item.hat as StudentHat)
           ? (item.hat as StudentHat)
           : undefined;
+      const coins =
+        typeof item.coins === 'number' &&
+        Number.isFinite(item.coins) &&
+        item.coins >= 0
+          ? Math.floor(item.coins)
+          : DEFAULT_STARTING_COINS;
+      const ownedItemIds = normalizeOwnedItemIds(item.ownedItemIds);
+      const equipment = normalizeEquipment(item.equipment, hat);
 
       byId.set(id as StudentId, {
         id: id as StudentId,
@@ -183,12 +255,31 @@ export function loadStudents(): StudentProfile[] {
         photoDataUrl,
         shirtColor,
         ...(hat !== undefined ? { hat } : {}),
+        coins,
+        ownedItemIds,
+        equipment,
       });
     }
 
     return DEFAULT_STUDENTS.map((fallback) => {
       const saved = byId.get(fallback.id);
-      return saved ? { ...saved } : { ...fallback };
+      if (saved) {
+        return {
+          ...saved,
+          ownedItemIds: saved.ownedItemIds
+            ? [...saved.ownedItemIds]
+            : [...DEFAULT_OWNED_ITEM_IDS],
+          equipment: saved.equipment
+            ? { ...saved.equipment }
+            : createDefaultEquipment(saved.hat),
+        };
+      }
+      return {
+        ...fallback,
+        coins: DEFAULT_STARTING_COINS,
+        ownedItemIds: [...DEFAULT_OWNED_ITEM_IDS],
+        equipment: createDefaultEquipment(fallback.hat),
+      };
     });
   } catch {
     return cloneDefaultStudents();
