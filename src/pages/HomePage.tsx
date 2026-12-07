@@ -1,5 +1,11 @@
-import { useState } from 'react';
-import { ArrowRight, Monitor, Settings2, Tablet } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowRight, Monitor, Music, Settings2, Tablet } from 'lucide-react';
+import {
+  resumeBgmIfSuspended,
+  setBgmMuted,
+  startBgm,
+  stopBgm,
+} from '../domain/sound';
 import type { QuizSet, StudentProfile } from '../domain/types';
 import { StudentAvatar } from '../components/StudentAvatar';
 
@@ -25,6 +31,34 @@ const GAME_PREVIEWS = [
 export function HomePage({ students, quizSets, onNavigate }: HomePageProps) {
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
+  const [bgmMuted, setBgmMutedState] = useState<boolean>(false);
+
+  // 홈 대기화면 진입 시 평화로운 대기 BGM 재생 + 첫 클릭/터치 시 자동 resume
+  useEffect(() => {
+    startBgm('lobby', false);
+
+    const handleFirstInteraction = () => {
+      resumeBgmIfSuspended();
+    };
+    window.addEventListener('pointerdown', handleFirstInteraction, { once: true });
+
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstInteraction);
+      stopBgm();
+    };
+  }, []);
+
+  const handleToggleBgm = () => {
+    setBgmMutedState((prev) => {
+      const next = !prev;
+      setBgmMuted(next);
+      if (!next) {
+        startBgm('lobby', false);
+        resumeBgmIfSuspended();
+      }
+      return next;
+    });
+  };
 
   const totalQuestions = quizSets.reduce((sum, s) => sum + s.questions.length, 0);
   const photoCount = students.filter((s) => Boolean(s.photoDataUrl)).length;
@@ -59,14 +93,32 @@ export function HomePage({ students, quizSets, onNavigate }: HomePageProps) {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onNavigate('/teacher')}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)] sm:text-sm"
-          >
-            <Settings2 className="h-4 w-4" aria-hidden="true" />
-            <span>선생님 준비실</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleToggleBgm}
+              aria-label={bgmMuted ? '대기 음악 켜기' : '대기 음악 끄기'}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded border px-3 py-2 text-xs font-bold transition-colors hover:bg-[var(--surface-subtle)] sm:text-sm ${
+                bgmMuted
+                  ? 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)]'
+                  : 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+              }`}
+            >
+              <Music className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">
+                {bgmMuted ? '대기 음악 꺼짐' : '대기 음악 켜짐'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('/teacher')}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)] sm:text-sm"
+            >
+              <Settings2 className="h-4 w-4" aria-hidden="true" />
+              <span>선생님 준비실</span>
+            </button>
+          </div>
         </div>
       </header>
 

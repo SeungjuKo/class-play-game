@@ -36,6 +36,7 @@ import {
 import {
   playCurtainSound,
   playSoundEffect,
+  resumeBgmIfSuspended,
   setBgmMuted,
   startBgm,
   stopBgm,
@@ -368,7 +369,23 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
     playSoundEffect(evt.type, muted);
   }, [roomState.soundEvent, muted]);
 
-  // 정답 공개 / 종료 시상대 진입 시 컨페티 폭발 및 종료/로비 시 BGM 정지
+  // 호스트 로비 진입 시 평화로운 'lobby' BGM 재생 + 첫 클릭 시 자동 resume + 언마운트 시 정리
+  useEffect(() => {
+    startBgm('lobby', bgmMuted);
+
+    const handleFirstInteraction = () => {
+      resumeBgmIfSuspended();
+    };
+    window.addEventListener('pointerdown', handleFirstInteraction, { once: true });
+
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstInteraction);
+      stopBgm();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 정답 공개 / 종료 시상대 / 로비 전환 시 컨페티 및 BGM 전환
   useEffect(() => {
     if (roomState.phase !== prevPhaseRef.current) {
       if (roomState.phase === 'reveal') {
@@ -377,11 +394,11 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
         setFinishBurstKey((k) => k + 1);
         stopBgm();
       } else if (roomState.phase === 'lobby') {
-        stopBgm();
+        startBgm('lobby', bgmMuted);
       }
       prevPhaseRef.current = roomState.phase;
     }
-  }, [roomState.phase]);
+  }, [roomState.phase, bgmMuted]);
 
   // 아케이드 게임 실시간 1초 타이머 틱
   useEffect(() => {
@@ -395,17 +412,17 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
     return () => window.clearInterval(intervalId);
   }, [roomState.phase, roomState.gameType]);
 
-  // 페이지 언마운트 시 BGM 깔끔히 정리
-  useEffect(() => {
-    return () => {
-      stopBgm();
-    };
-  }, []);
-
   const handleToggleBgm = () => {
     setBgmMutedState((prev) => {
       const next = !prev;
       setBgmMuted(next);
+      if (!next && roomState.phase !== 'finished') {
+        startBgm(
+          roomState.phase === 'lobby' ? 'lobby' : roomState.gameType,
+          false,
+        );
+        resumeBgmIfSuspended();
+      }
       return next;
     });
   };
@@ -457,7 +474,7 @@ export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
   };
 
   const handleReturnLobby = () => {
-    stopBgm();
+    startBgm('lobby', bgmMuted);
     setRoomState((prev) => resetGame(prev, selectedGame, activeQuizSet));
   };
 
