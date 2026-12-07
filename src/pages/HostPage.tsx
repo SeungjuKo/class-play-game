@@ -1,0 +1,864 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import QRCode from 'qrcode';
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  ExternalLink,
+  Eye,
+  Play,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import {
+  connectStudent,
+  createInitialRoomState,
+  nextQuestion,
+  resetGame,
+  revealQuestion,
+  startGame,
+  submitStudentAnswer,
+  triggerStudentAction,
+} from '../domain/gameEngine';
+import { playSoundEffect } from '../domain/sound';
+import type {
+  ClientMessage,
+  GameType,
+  QuizSet,
+  RoomState,
+  StudentProfile,
+  TransportStatus,
+} from '../domain/types';
+import {
+  createHostTransport,
+  generateRoomCode,
+  type HostTransport,
+} from '../transport/roomTransport';
+import { ShapeMarker } from '../components/ShapeMarker';
+import { StudentAvatar } from '../components/StudentAvatar';
+import { BoardStage } from '../components/games/BoardStage';
+import { CakeStage } from '../components/games/CakeStage';
+import { JumpStage } from '../components/games/JumpStage';
+import { RocketStage } from '../components/games/RocketStage';
+
+interface HostPageProps {
+  students: StudentProfile[];
+  quizSets: QuizSet[];
+  onNavigate: (path: string) => void;
+}
+
+const GAME_OPTIONS: { type: GameType; num: string; title: string; summary: string }[] = [
+  { type: 'rocket', num: '01', title: '우주 로켓 협동 탐험', summary: '전원 정답 시 슈퍼 부스터' },
+  { type: 'board', num: '02', title: '보물섬 얼굴 보드게임', summary: '정답 후 주사위 굴리기' },
+  { type: 'cake', num: '03', title: '얼굴 요리사 케이크 쌓기', summary: '정답 후 케이크 층 올리기' },
+  { type: 'jump', num: '04', title: '통통 점프 정답 잡기', summary: '풍선 팝 · 재도전 가능' },
+];
+
+function getTransportLabel(status: TransportStatus): string {
+  switch (status) {
+    case 'online':
+      return '실시간 연결됨';
+    case 'local-only':
+      return '같은 기기 모드';
+    case 'connecting':
+      return '연결 준비 중';
+    case 'error':
+      return '연결 확인 필요';
+    default:
+      return '대기 중';
+  }
+}
+
+function getGameTitle(gameType: GameType): string {
+  return GAME_OPTIONS.find((g) => g.type === gameType)?.title ?? '협동 게임';
+}
+
+function formatCorrectAnswer(state: RoomState): string {
+  const q = state.questions[state.currentQuestionIndex];
+  if (!q) return '';
+  if (q.type === 'ox') return q.correctAnswer;
+  if (q.type === 'number') return q.correctAnswer;
+  const idx = Number(q.correctAnswer);
+  if (Number.isInteger(idx) && q.options[idx] !== undefined) {
+    return `${idx + 1}번 · ${q.options[idx]}`;
+  }
+  return q.correctAnswer;
+}
+
+/**
+ * 교실 앞 전자칠판 호스트 화면 (/host)
+ */
+export function HostPage({ students, quizSets, onNavigate }: HostPageProps) {
+  const [roomCode] = useState<string>(() => generateRoomCode());
+  const [selectedGame, setSelectedGame] = useState<GameType>('rocket');
+  const [selectedQuizId, setSelectedQuizId] = useState<string>(
+    () => quizSets[0]?.id ?? '',
+  );
+  const [transportStatus, setTransportStatus] = useState<TransportStatus>('idle');
+  const [muted, setMuted] = useState<boolean>(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+
+  const activeQuizSet = useMemo<QuizSet>(() => {
+    return (
+      quizSets.find((s) => s.id === selectedQuizId) ??
+      quizSets[0] ?? {
+        id: 'empty',
+        title: '문제가 없습니다',
+        subject: '기본',
+        questions: [],
+        updatedAt: 0,
+      }
+    );
+  }, [quizSets, selectedQuizId]);
+
+  const [roomState, setRoomState] = useState<RoomState>(() =>
+    createInitialRoomState({
+      roomCode,
+      gameType: 'rocket',
+      students,
+      quizSet: activeQuizSet,
+    }),
+  );
+
+  const stateRef = useRef<RoomState>(roomState);
+  stateRef.current = roomState;
+
+  const transportRef = useRef<HostTransport | null>(null);
+  const lastSoundSeqRef = useRef<number>(0);
+
+  const joinUrl = useMemo(() => {
+    if (typeof window === 'undefined') return `/play?room=${roomCode}`;
+    return `${window.location.origin}/play?room=${roomCode}`;
+  }, [roomCode]);
+
+  // 학생 프로필이 준비실에서 변경되었을 때 호스트 상태에도 최신 반영
+  useEffect(() => {
+    setRoomState((prev) => ({
+      ...prev,
+      students,
+    }));
+  }, [students]);
+
+  // QR코드 생성
+  useEffect(() => {
+    let cancelled = false;
+    QRCode.toDataURL(joinUrl, {
+      width: 184,
+      margin: 1,
+      color: {
+        dark: '#18181B',
+        light: '#FFFFFF',
+      },
+    })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl('');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [joinUrl]);
+
+  // 실시간 호스트 전송 계층 연결
+  useEffect(() => {
+    const handleClientMessage = (msg: ClientMessage) => {
+      if (msg.type === 'REQUEST_STATE') {
+        if (msg.studentId) {
+          setRoomState((prev) => connectStudent(prev, msg.studentId!));
+        }
+        // 즉시 현재 상태 응답
+        transportRef.current?.broadcast({
+          type: 'STATE_SYNC',
+          state: stateRef.current,
+        });
+        return;
+      }
+
+      if (msg.type === 'JOIN') {
+        setRoomState((prev) => connectStudent(prev, msg.studentId));
+        return;
+      }
+
+      if (msg.type === 'SUBMIT_ANSWER') {
+        setRoomState((prev) => submitStudentAnswer(prev, msg.studentId, msg.value));
+        return;
+      }
+
+      if (msg.type === 'TRIGGER_ACTION') {
+        setRoomState((prev) =>
+          triggerStudentAction(prev, msg.studentId, msg.action),
+        );
+      }
+    };
+
+    const transport = createHostTransport(
+      roomCode,
+      handleClientMessage,
+      setTransportStatus,
+    );
+    transportRef.current = transport;
+
+    return () => {
+      transport.destroy();
+      transportRef.current = null;
+    };
+  }, [roomCode]);
+
+  // 방 상태 변경 시 모든 학생 태블릿으로 동기화
+  useEffect(() => {
+    transportRef.current?.broadcast({
+      type: 'STATE_SYNC',
+      state: roomState,
+    });
+  }, [roomState]);
+
+  // 효과음 이벤트 재생
+  useEffect(() => {
+    const evt = roomState.soundEvent;
+    if (!evt) return;
+    if (evt.seq === lastSoundSeqRef.current) return;
+    lastSoundSeqRef.current = evt.seq;
+    playSoundEffect(evt.type, muted);
+  }, [roomState.soundEvent, muted]);
+
+  const handleSelectGame = (gameType: GameType) => {
+    setSelectedGame(gameType);
+    setRoomState((prev) => resetGame(prev, gameType, activeQuizSet));
+  };
+
+  const handleSelectQuiz = (quizId: string) => {
+    setSelectedQuizId(quizId);
+    const nextQuiz = quizSets.find((s) => s.id === quizId);
+    if (nextQuiz) {
+      setRoomState((prev) => resetGame(prev, selectedGame, nextQuiz));
+    }
+  };
+
+  const handleStartGame = () => {
+    setRoomState((prev) => startGame(prev));
+  };
+
+  const handleReveal = () => {
+    setRoomState((prev) => revealQuestion(prev));
+  };
+
+  const handleNext = () => {
+    setRoomState((prev) => nextQuestion(prev));
+  };
+
+  const handleReturnLobby = () => {
+    setRoomState((prev) => resetGame(prev, selectedGame, activeQuizSet));
+  };
+
+  const handleQuickSwitchGame = (gameType: GameType) => {
+    setSelectedGame(gameType);
+    setRoomState((prev) => startGame(resetGame(prev, gameType, activeQuizSet)));
+  };
+
+  const openSimulatorTab = (studentId: StudentProfile['id']) => {
+    window.open(
+      `/play?room=${roomCode}&student=${studentId}`,
+      `_blank`,
+      'noopener,noreferrer',
+    );
+  };
+
+  const currentQuestion = roomState.questions[roomState.currentQuestionIndex];
+  const isLastQuestion =
+    roomState.currentQuestionIndex >= Math.max(0, roomState.questions.length - 1);
+
+  return (
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+      {/* 상단 고정 컨트롤 헤더 */}
+      <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[var(--surface)]">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onNavigate('/')}
+              className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>홈</span>
+            </button>
+
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-[var(--muted)]">방 코드</span>
+              <span className="rounded border border-[#18181B] bg-[var(--bg)] px-2.5 py-1 text-base font-extrabold tracking-[0.14em] tabular-nums text-[var(--text)]">
+                {roomCode}
+              </span>
+            </div>
+
+            <span className="hidden items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--muted)] sm:inline-flex">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  transportStatus === 'online'
+                    ? 'bg-[var(--accent)]'
+                    : 'bg-[var(--muted)]'
+                }`}
+                aria-hidden="true"
+              />
+              {getTransportLabel(transportStatus)}
+            </span>
+          </div>
+
+          {/* 진행 중 요약 지표 + 음소거/로비 버튼 */}
+          <div className="flex items-center gap-2 sm:gap-3">
+            {roomState.phase !== 'lobby' && (
+              <>
+                <div className="hidden items-center gap-3 rounded border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-bold md:flex">
+                  <span className="text-[var(--muted)]">
+                    {getGameTitle(roomState.gameType)}
+                  </span>
+                  <span className="h-3 w-px bg-[var(--border)]" aria-hidden="true" />
+                  <span className="tabular-nums text-[var(--text)]">
+                    문항 {Math.min(roomState.currentQuestionIndex + 1, roomState.questions.length)} /{' '}
+                    {roomState.questions.length}
+                  </span>
+                  <span className="h-3 w-px bg-[var(--border)]" aria-hidden="true" />
+                  <span className="tabular-nums text-[var(--accent)]">
+                    팀 점수 {roomState.teamScore}점
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleReturnLobby}
+                  className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>로비로</span>
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setMuted((prev) => !prev)}
+              aria-label={muted ? '효과음 켜기' : '효과음 끄기'}
+              className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
+            >
+              {muted ? (
+                <VolumeX className="h-4 w-4 text-[var(--muted)]" aria-hidden="true" />
+              ) : (
+                <Volume2 className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+              )}
+              <span className="hidden sm:inline">{muted ? '음소거' : '소리 켜짐'}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-6">
+        {/* ======================== 1. 로비 화면 ======================== */}
+        {roomState.phase === 'lobby' && (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[0.95fr_1.35fr]">
+            {/* 좌측: 방 코드 + QR + 학생 접속 상태 + 시뮬레이션 */}
+            <section className="flex flex-col gap-5 rounded border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+              <div className="border-b border-[var(--border)] pb-4">
+                <p className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                  학생 태블릿 입장 안내
+                </p>
+                <div className="mt-3 flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-xs font-semibold text-[var(--muted)]">
+                      방 코드 4자리
+                    </p>
+                    <p className="mt-1 text-5xl font-extrabold tracking-[0.16em] tabular-nums text-[var(--text)]">
+                      {roomCode}
+                    </p>
+                    <p className="mt-2 text-xs text-[var(--muted)]">
+                      태블릿으로 QR을 찍거나 방 코드를 입력하세요.
+                    </p>
+                  </div>
+
+                  {qrDataUrl ? (
+                    <div className="shrink-0 rounded border border-[var(--border)] bg-white p-2">
+                      <img
+                        src={qrDataUrl}
+                        alt={`방 코드 ${roomCode} 입장 QR코드`}
+                        className="h-32 w-32 sm:h-36 sm:w-36"
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex h-32 w-32 items-center justify-center rounded border border-[var(--border)] bg-[var(--bg)] text-xs text-[var(--muted)]">
+                      QR 생성 중
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* 학생 3명 접속 현황 */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-extrabold text-[var(--text)]">
+                    우리반 접속 상태
+                  </h2>
+                  <span className="text-xs font-bold tabular-nums text-[var(--accent)]">
+                    {roomState.connectedStudentIds.length} / {roomState.students.length}명 입장
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5">
+                  {roomState.students.map((student) => {
+                    const isJoined = roomState.connectedStudentIds.includes(student.id);
+                    return (
+                      <div
+                        key={student.id}
+                        className={`flex flex-col items-center gap-2 rounded border p-3 text-center ${
+                          isJoined
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                            : 'border-[var(--border)] bg-[var(--bg)]'
+                        }`}
+                      >
+                        <StudentAvatar
+                          student={student}
+                          size={52}
+                          highlighted={isJoined}
+                        />
+                        <p className="truncate text-sm font-bold text-[var(--text)]">
+                          {student.name}
+                        </p>
+                        <span
+                          className={`text-xs font-bold ${
+                            isJoined ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
+                          }`}
+                        >
+                          {isJoined ? '입장 완료' : '대기 중'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 수업 전 혼자 테스트용 태블릿 시뮬레이션 */}
+              <div className="rounded border border-[var(--border)] bg-[var(--surface-subtle)] p-4">
+                <p className="text-xs font-bold text-[var(--text)]">
+                  수업 전 혼자 테스트하기 (태블릿 시뮬레이션 새 탭)
+                </p>
+                <p className="mt-0.5 text-xs text-[var(--muted)]">
+                  같은 브라우저에서 학생 태블릿 화면을 바로 열어 동작을 확인할 수 있습니다.
+                </p>
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  {roomState.students.map((student) => (
+                    <button
+                      key={student.id}
+                      type="button"
+                      onClick={() => openSimulatorTab(student.id)}
+                      className="inline-flex min-h-[42px] items-center justify-center gap-1 rounded border border-[var(--border)] bg-[var(--surface)] px-2 py-2 text-xs font-bold text-[var(--text)] transition-colors hover:border-[#18181B] hover:bg-[var(--bg)]"
+                    >
+                      <span className="truncate">{student.name}</span>
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* 우측: 게임 선택 + 문제 세트 선택 + 게임 시작 CTA */}
+            <section className="flex flex-col justify-between gap-6 rounded border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+              <div className="space-y-6">
+                {/* 4가지 게임 선택 */}
+                <div>
+                  <div className="mb-3 flex items-center justify-between">
+                    <h2 className="text-base font-extrabold tracking-tight text-[var(--text)]">
+                      1. 진행할 게임 선택
+                    </h2>
+                    <span className="text-xs font-semibold tabular-nums text-[var(--muted)]">
+                      4종 중 택 1
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {GAME_OPTIONS.map((game) => {
+                      const active = selectedGame === game.type;
+                      return (
+                        <button
+                          key={game.type}
+                          type="button"
+                          onClick={() => handleSelectGame(game.type)}
+                          className={`flex min-h-[82px] flex-col items-start justify-between rounded border p-4 text-left transition-colors ${
+                            active
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                              : 'border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--surface-subtle)]'
+                          }`}
+                        >
+                          <div className="flex w-full items-center justify-between">
+                            <span
+                              className={`text-xs font-extrabold tabular-nums ${
+                                active ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
+                              }`}
+                            >
+                              GAME {game.num}
+                            </span>
+                            {active && (
+                              <span className="text-xs font-bold text-[var(--accent)]">
+                                선택됨
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1">
+                            <p className="text-sm font-extrabold text-[var(--text)]">
+                              {game.title}
+                            </p>
+                            <p className="mt-0.5 text-xs text-[var(--muted)]">
+                              {game.summary}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 문제 세트 선택 */}
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <label
+                      htmlFor="host-quiz-select"
+                      className="text-base font-extrabold tracking-tight text-[var(--text)]"
+                    >
+                      2. 문제 세트 선택
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/teacher')}
+                      className="text-xs font-bold text-[var(--accent)] underline underline-offset-4"
+                    >
+                      문제 편집하기
+                    </button>
+                  </div>
+
+                  <select
+                    id="host-quiz-select"
+                    value={activeQuizSet.id}
+                    onChange={(e) => handleSelectQuiz(e.target.value)}
+                    className="h-12 w-full rounded border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm font-bold text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+                  >
+                    {quizSets.map((set) => (
+                      <option key={set.id} value={set.id}>
+                        [{set.subject}] {set.title} ({set.questions.length}문항)
+                      </option>
+                    ))}
+                  </select>
+
+                  <p className="mt-2 text-xs tabular-nums text-[var(--muted)]">
+                    선택된 세트: {activeQuizSet.title} · 총 {activeQuizSet.questions.length}문항
+                  </p>
+                </div>
+              </div>
+
+              {/* 시작 CTA */}
+              <div className="border-t border-[var(--border)] pt-5">
+                <button
+                  type="button"
+                  onClick={handleStartGame}
+                  disabled={activeQuizSet.questions.length === 0}
+                  className="inline-flex min-h-[64px] w-full items-center justify-center gap-2.5 rounded border border-[var(--accent)] bg-[var(--accent)] px-6 py-4 text-lg font-extrabold text-[var(--accent-text)] transition-colors hover:opacity-95 disabled:opacity-40"
+                >
+                  <Play className="h-5 w-5 fill-current" aria-hidden="true" />
+                  <span>게임 시작하기</span>
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* ======================== 2. 게임 진행 화면 ======================== */}
+        {(roomState.phase === 'question' ||
+          roomState.phase === 'action' ||
+          roomState.phase === 'reveal') &&
+          currentQuestion && (
+            <div className="flex flex-col gap-5">
+              {/* 상단 문제 표시 영역 */}
+              <section className="rounded border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded border border-[#18181B] bg-[#18181B] px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-white">
+                      Q{roomState.currentQuestionIndex + 1} / {roomState.questions.length}
+                    </span>
+                    <span className="rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-0.5 text-xs font-bold text-[var(--muted)]">
+                      {currentQuestion.type === 'ox'
+                        ? 'O / X 퀴즈'
+                        : currentQuestion.type === 'number'
+                          ? '숫자 입력'
+                          : currentQuestion.type === 'image'
+                            ? '그림 퀴즈'
+                            : '객관식 퀴즈'}
+                    </span>
+                  </div>
+
+                  <span className="text-sm font-extrabold tabular-nums text-[var(--accent)] md:hidden">
+                    팀 점수 {roomState.teamScore}점
+                  </span>
+                </div>
+
+                {/* 문제 텍스트 + 첨부 이미지 */}
+                <div
+                  className={`grid grid-cols-1 gap-5 ${
+                    currentQuestion.imageDataUrl ? 'lg:grid-cols-[1.25fr_0.85fr] lg:items-center' : ''
+                  }`}
+                >
+                  <div className="space-y-4">
+                    <h2 className="text-2xl font-extrabold leading-snug tracking-tight text-[var(--text)] sm:text-3xl lg:text-4xl">
+                      {currentQuestion.prompt}
+                    </h2>
+
+                    {/* 객관식 / 그림 문제일 때 보기 목록 크게 표시 */}
+                    {(currentQuestion.type === 'multiple' ||
+                      currentQuestion.type === 'image') &&
+                      currentQuestion.options.length > 0 && (
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          {currentQuestion.options.map((opt, idx) => {
+                            const isCorrectOpt =
+                              roomState.phase === 'reveal' &&
+                              Number(currentQuestion.correctAnswer) === idx;
+                            return (
+                              <div
+                                key={idx}
+                                className={`flex items-center gap-3 rounded border px-4 py-3 text-base font-bold sm:text-lg ${
+                                  isCorrectOpt
+                                    ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-text)]'
+                                    : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text)]'
+                                }`}
+                              >
+                                <ShapeMarker
+                                  index={idx}
+                                  size={22}
+                                  active={isCorrectOpt}
+                                />
+                                <span className="min-w-0 flex-1">{opt}</span>
+                                {isCorrectOpt && (
+                                  <span className="shrink-0 text-xs font-extrabold">
+                                    정답
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                    {/* 정답 공개 배너 */}
+                    {roomState.phase === 'reveal' && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3">
+                        <div className="flex items-center gap-2 text-base font-extrabold text-[var(--accent)] sm:text-lg">
+                          <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                          <span>정답: {formatCorrectAnswer(roomState)}</span>
+                        </div>
+                        <span className="text-xs font-bold text-[var(--text)]">
+                          모두 멋지게 도전했어요!
+                        </span>
+                      </div>
+                    )}
+
+                    {/* 액션 대기 안내 */}
+                    {roomState.phase === 'action' && (
+                      <div className="rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3 text-sm font-extrabold text-[var(--accent)] sm:text-base">
+                        {roomState.gameType === 'board'
+                          ? '정답을 맞힌 친구가 태블릿에서 주사위 굴리기 버튼을 눌러 주세요!'
+                          : '정답을 맞힌 친구가 태블릿에서 케이크 층 올리기 버튼을 눌러 주세요!'}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 문제 첨부 그림 */}
+                  {currentQuestion.imageDataUrl && (
+                    <div className="flex items-center justify-center overflow-hidden rounded border border-[var(--border)] bg-[var(--bg)] p-3">
+                      <img
+                        src={currentQuestion.imageDataUrl}
+                        alt="문제 첨부 그림"
+                        className="max-h-60 w-auto object-contain sm:max-h-72"
+                      />
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              {/* 중앙 4종 게임 무대 */}
+              {roomState.gameType === 'rocket' && <RocketStage state={roomState} />}
+              {roomState.gameType === 'board' && <BoardStage state={roomState} />}
+              {roomState.gameType === 'cake' && <CakeStage state={roomState} />}
+              {roomState.gameType === 'jump' && <JumpStage state={roomState} />}
+
+              {/* 하단: 학생 3명 실시간 응답 상태 스트립 + 교사 컨트롤 */}
+              <section className="flex flex-col gap-4 rounded border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+                {/* 학생 3명 상태 */}
+                <div className="grid flex-1 grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  {roomState.students.map((student) => {
+                    const ans = roomState.answers[student.id];
+                    const score = roomState.studentScores[student.id] ?? 0;
+                    const showResult =
+                      roomState.phase === 'reveal' ||
+                      roomState.phase === 'action' ||
+                      roomState.gameType === 'jump';
+
+                    let statusText = '생각하는 중';
+                    let highlight = false;
+                    if (ans) {
+                      if (showResult) {
+                        statusText = ans.isCorrect ? '정답! (+10점)' : '아쉬워요, 다음엔 성공!';
+                        highlight = ans.isCorrect;
+                      } else {
+                        statusText = '응답 완료';
+                        highlight = true;
+                      }
+                    }
+
+                    return (
+                      <div
+                        key={student.id}
+                        className={`flex items-center gap-3 rounded border px-3 py-2.5 ${
+                          highlight
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                            : 'border-[var(--border)] bg-[var(--bg)]'
+                        }`}
+                      >
+                        <StudentAvatar
+                          student={student}
+                          size={42}
+                          highlighted={highlight}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <p className="truncate text-sm font-extrabold text-[var(--text)]">
+                              {student.name}
+                            </p>
+                            <span className="text-xs font-bold tabular-nums text-[var(--muted)]">
+                              {score}점
+                            </span>
+                          </div>
+                          <p
+                            className={`truncate text-xs font-semibold ${
+                              highlight ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
+                            }`}
+                          >
+                            {statusText}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* 교사 진행 컨트롤 */}
+                <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+                  {roomState.phase !== 'reveal' && (
+                    <button
+                      type="button"
+                      onClick={handleReveal}
+                      className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded border border-[#18181B] bg-[#18181B] px-5 py-3 text-sm font-extrabold text-white transition-colors hover:opacity-90 sm:flex-none"
+                    >
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                      <span>정답 공개</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleNext}
+                    className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded border border-[var(--accent)] bg-[var(--accent)] px-6 py-3 text-sm font-extrabold text-[var(--accent-text)] transition-colors hover:opacity-95 sm:flex-none"
+                  >
+                    <span>{isLastQuestion ? '결과 보기' : '다음 문제'}</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </section>
+            </div>
+          )}
+
+        {/* ======================== 3. 게임 종료 시상대 화면 ======================== */}
+        {roomState.phase === 'finished' && (
+          <div className="mx-auto max-w-4xl space-y-6">
+            <section className="rounded border border-[var(--border)] bg-[var(--surface)] p-6 text-center sm:p-8">
+              <span className="inline-flex rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-extrabold text-[var(--accent)]">
+                MISSION COMPLETE
+              </span>
+              <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-[var(--text)] sm:text-4xl">
+                우리반 모두 정말 잘했어요!
+              </h2>
+              <p className="mt-2 text-sm text-[var(--muted)] sm:text-base">
+                {getGameTitle(roomState.gameType)} · {roomState.quizTitle} 완료
+              </p>
+
+              <div className="mt-5 inline-flex items-baseline gap-2 rounded border border-[#18181B] bg-[var(--bg)] px-6 py-3">
+                <span className="text-xs font-bold text-[var(--muted)]">우리반 협동 점수</span>
+                <span className="text-3xl font-extrabold tabular-nums text-[var(--accent)]">
+                  {roomState.teamScore}점
+                </span>
+              </div>
+
+              {/* 3명 모두를 칭찬하는 시상대 */}
+              <div className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                {roomState.students.map((student, idx) => {
+                  const score = roomState.studentScores[student.id] ?? 0;
+                  const awards = ['협동 리더상', '반짝 도전상', '최고 집중상'];
+                  return (
+                    <div
+                      key={student.id}
+                      className="flex flex-col items-center gap-3 rounded border border-[var(--border)] bg-[var(--bg)] p-5"
+                    >
+                      <span className="rounded border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-xs font-bold text-[var(--accent)]">
+                        {awards[idx % awards.length]}
+                      </span>
+                      <StudentAvatar student={student} size={76} highlighted />
+                      <div>
+                        <p className="text-lg font-extrabold text-[var(--text)]">
+                          {student.name}
+                        </p>
+                        <p className="mt-0.5 text-sm font-bold tabular-nums text-[var(--muted)]">
+                          개인 점수 {score}점
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* 다시 하기 & 다른 게임으로 바로 이어하기 */}
+              <div className="mt-8 border-t border-[var(--border)] pt-6 text-left">
+                <p className="mb-3 text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                  다른 게임으로 바로 이어하기
+                </p>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                  {GAME_OPTIONS.map((game) => (
+                    <button
+                      key={game.type}
+                      type="button"
+                      onClick={() => handleQuickSwitchGame(game.type)}
+                      className={`flex min-h-[56px] flex-col items-start justify-center rounded border px-3.5 py-2.5 text-left transition-colors ${
+                        game.type === roomState.gameType
+                          ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-text)]'
+                          : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
+                      }`}
+                    >
+                      <span className="text-[11px] font-bold tabular-nums opacity-80">
+                        GAME {game.num}
+                      </span>
+                      <span className="text-xs font-extrabold">{game.title}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="mt-4 flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={handleReturnLobby}
+                    className="inline-flex min-h-[48px] items-center gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
+                  >
+                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                    <span>로비로 돌아가기</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

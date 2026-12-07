@@ -1,0 +1,124 @@
+import { useCallback, useEffect, useState } from 'react';
+import { DEFAULT_QUIZ_SETS } from './domain/sampleQuizzes';
+import type { QuizSet, StudentId, StudentProfile } from './domain/types';
+import {
+  loadQuizSets,
+  loadStudents,
+  saveQuizSets,
+  saveStudents,
+} from './data/storage';
+import { HomePage } from './pages/HomePage';
+import { HostPage } from './pages/HostPage';
+import { StudentPage } from './pages/StudentPage';
+import { TeacherPage } from './pages/TeacherPage';
+
+interface RouteLocation {
+  pathname: string;
+  search: string;
+}
+
+function readCurrentLocation(): RouteLocation {
+  if (typeof window === 'undefined') {
+    return { pathname: '/', search: '' };
+  }
+  return {
+    pathname: window.location.pathname || '/',
+    search: window.location.search || '',
+  };
+}
+
+function parseStudentId(raw: string | null): StudentId | null {
+  if (raw === 's1' || raw === 's2' || raw === 's3') {
+    return raw;
+  }
+  return null;
+}
+
+export function App() {
+  const [route, setRoute] = useState<RouteLocation>(readCurrentLocation);
+  const [students, setStudents] = useState<StudentProfile[]>(() => loadStudents());
+  const [quizSets, setQuizSets] = useState<QuizSet[]>(() =>
+    loadQuizSets(DEFAULT_QUIZ_SETS),
+  );
+
+  const navigate = useCallback((path: string) => {
+    if (typeof window === 'undefined') return;
+    window.history.pushState({}, '', path);
+    setRoute(readCurrentLocation());
+    window.scrollTo(0, 0);
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setRoute(readCurrentLocation());
+    };
+    const handleStorage = () => {
+      setStudents(loadStudents());
+      setQuizSets(loadQuizSets(DEFAULT_QUIZ_SETS));
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
+
+  const handleUpdateStudents = useCallback((next: StudentProfile[]) => {
+    setStudents(next);
+    saveStudents(next);
+  }, []);
+
+  const handleUpdateQuizSets = useCallback((next: QuizSet[]) => {
+    setQuizSets(next);
+    saveQuizSets(next);
+  }, []);
+
+  if (route.pathname === '/host') {
+    return (
+      <HostPage
+        students={students}
+        quizSets={quizSets}
+        onNavigate={navigate}
+      />
+    );
+  }
+
+  if (route.pathname === '/play') {
+    const params = new URLSearchParams(route.search);
+    const initialRoomCode = params.get('room') ?? '';
+    const initialStudentId = parseStudentId(params.get('student'));
+    return (
+      <StudentPage
+        key={`${initialRoomCode}-${initialStudentId ?? 'none'}`}
+        students={students}
+        initialRoomCode={initialRoomCode}
+        initialStudentId={initialStudentId}
+        onNavigate={navigate}
+      />
+    );
+  }
+
+  if (route.pathname === '/teacher') {
+    return (
+      <TeacherPage
+        students={students}
+        quizSets={quizSets}
+        onUpdateStudents={handleUpdateStudents}
+        onUpdateQuizSets={handleUpdateQuizSets}
+        onNavigate={navigate}
+      />
+    );
+  }
+
+  return (
+    <HomePage
+      students={students}
+      quizSets={quizSets}
+      onNavigate={navigate}
+    />
+  );
+}
+
+export default App;

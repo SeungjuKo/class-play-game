@@ -1,0 +1,943 @@
+import { useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  Check,
+  Download,
+  ImagePlus,
+  Plus,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import type {
+  QuestionItem,
+  QuestionType,
+  QuizSet,
+  StudentProfile,
+} from '../domain/types';
+import { compressFaceImage, compressQuestionImage } from '../data/imageUtils';
+import { exportQuizSetJson, importQuizSetJson } from '../data/storage';
+import { StudentAvatar } from '../components/StudentAvatar';
+
+interface TeacherPageProps {
+  students: StudentProfile[];
+  quizSets: QuizSet[];
+  onUpdateStudents: (next: StudentProfile[]) => void;
+  onUpdateQuizSets: (next: QuizSet[]) => void;
+  onNavigate: (path: string) => void;
+}
+
+type ActiveTab = 'students' | 'quizzes';
+
+const QUESTION_TYPE_OPTIONS: { value: QuestionType; label: string }[] = [
+  { value: 'ox', label: 'O / X' },
+  { value: 'multiple', label: '객관식' },
+  { value: 'image', label: '그림 첨부' },
+  { value: 'number', label: '숫자 패드' },
+];
+
+function createEmptyQuestion(index: number): QuestionItem {
+  return {
+    id: `q-${Date.now()}-${index}`,
+    type: 'multiple',
+    prompt: '새 문제를 입력해 주세요.',
+    options: ['보기 1', '보기 2', '보기 3', '보기 4'],
+    correctAnswer: '0',
+  };
+}
+
+/**
+ * 선생님 준비실 (/teacher)
+ * - 탭 1: 우리반 3명 얼굴 및 이름 관리
+ * - 탭 2: 문제 세트 편집기 (4가지 문제 유형 + 그림 첨부 + JSON 내보내기/불러오기)
+ */
+export function TeacherPage({
+  students,
+  quizSets,
+  onUpdateStudents,
+  onUpdateQuizSets,
+  onNavigate,
+}: TeacherPageProps) {
+  const [activeTab, setActiveTab] = useState<ActiveTab>('students');
+  const [selectedSetId, setSelectedSetId] = useState<string>(
+    () => quizSets[0]?.id ?? '',
+  );
+  const [selectedQuestionId, setSelectedQuestionId] = useState<string>(
+    () => quizSets[0]?.questions[0]?.id ?? '',
+  );
+  const [statusMessage, setStatusMessage] = useState<string>('자동 저장됨');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const jsonInputRef = useRef<HTMLInputElement | null>(null);
+
+  const activeSet =
+    quizSets.find((s) => s.id === selectedSetId) ?? quizSets[0] ?? null;
+  const activeQuestion =
+    activeSet?.questions.find((q) => q.id === selectedQuestionId) ??
+    activeSet?.questions[0] ??
+    null;
+
+  const markSaved = (msg = '변경 사항이 자동 저장되었습니다.') => {
+    setErrorMessage(null);
+    setStatusMessage(msg);
+  };
+
+  // ======================== 학생 얼굴 관리 핸들러 ========================
+  const handleStudentNameChange = (id: StudentProfile['id'], name: string) => {
+    const next = students.map((s) => (s.id === id ? { ...s, name } : s));
+    onUpdateStudents(next);
+    markSaved('학생 이름이 자동 저장되었습니다.');
+  };
+
+  const handleFaceUpload = async (
+    id: StudentProfile['id'],
+    file: File | undefined,
+  ) => {
+    if (!file) return;
+    try {
+      setStatusMessage('사진을 압축하고 있어요...');
+      const dataUrl = await compressFaceImage(file);
+      const next = students.map((s) =>
+        s.id === id ? { ...s, photoDataUrl: dataUrl } : s,
+      );
+      onUpdateStudents(next);
+      markSaved('얼굴 사진이 이 기기에 안전하게 저장되었습니다.');
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : '사진을 불러오지 못했습니다.',
+      );
+    }
+  };
+
+  const handleClearFace = (id: StudentProfile['id']) => {
+    const next = students.map((s) =>
+      s.id === id ? { ...s, photoDataUrl: null } : s,
+    );
+    onUpdateStudents(next);
+    markSaved('기본 캐릭터로 초기화되었습니다.');
+  };
+
+  // ======================== 문제 세트 편집기 핸들러 ========================
+  const updateActiveSet = (updater: (set: QuizSet) => QuizSet, note?: string) => {
+    if (!activeSet) return;
+    const next = quizSets.map((s) =>
+      s.id === activeSet.id ? { ...updater(s), updatedAt: Date.now() } : s,
+    );
+    onUpdateQuizSets(next);
+    markSaved(note);
+  };
+
+  const handleAddQuizSet = () => {
+    const newQuestion = createEmptyQuestion(1);
+    const newSet: QuizSet = {
+      id: `quiz-${Date.now()}`,
+      title: `새 수업 퀴즈 ${quizSets.length + 1}`,
+      subject: '수학 · 통합',
+      questions: [newQuestion],
+      updatedAt: Date.now(),
+    };
+    onUpdateQuizSets([...quizSets, newSet]);
+    setSelectedSetId(newSet.id);
+    setSelectedQuestionId(newQuestion.id);
+    markSaved('새 문제 세트를 만들었습니다.');
+  };
+
+  const handleDeleteQuizSet = () => {
+    if (!activeSet) return;
+    if (quizSets.length <= 1) {
+      setErrorMessage('최소 1개의 문제 세트는 유지되어야 합니다.');
+      return;
+    }
+    const next = quizSets.filter((s) => s.id !== activeSet.id);
+    onUpdateQuizSets(next);
+    setSelectedSetId(next[0].id);
+    setSelectedQuestionId(next[0].questions[0]?.id ?? '');
+    markSaved('문제 세트를 삭제했습니다.');
+  };
+
+  const handleExportJson = () => {
+    if (!activeSet) return;
+    const json = exportQuizSetJson(activeSet);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${activeSet.title.replace(/\s+/g, '_')}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    markSaved('JSON 파일로 내보냈습니다.');
+  };
+
+  const handleImportJson = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const imported = importQuizSetJson(text);
+      const uniqueSet: QuizSet = {
+        ...imported,
+        id: quizSets.some((s) => s.id === imported.id)
+          ? `${imported.id}-${Date.now()}`
+          : imported.id,
+      };
+      onUpdateQuizSets([...quizSets, uniqueSet]);
+      setSelectedSetId(uniqueSet.id);
+      setSelectedQuestionId(uniqueSet.questions[0]?.id ?? '');
+      markSaved(`"${uniqueSet.title}" 세트를 불러왔습니다.`);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'JSON 파일을 불러오지 못했습니다.',
+      );
+    } finally {
+      if (jsonInputRef.current) jsonInputRef.current.value = '';
+    }
+  };
+
+  const handleAddQuestion = () => {
+    if (!activeSet) return;
+    const newQ = createEmptyQuestion(activeSet.questions.length + 1);
+    updateActiveSet(
+      (set) => ({
+        ...set,
+        questions: [...set.questions, newQ],
+      }),
+      '새 문제를 추가했습니다.',
+    );
+    setSelectedQuestionId(newQ.id);
+  };
+
+  const handleDeleteQuestion = (questionId: string) => {
+    if (!activeSet) return;
+    if (activeSet.questions.length <= 1) {
+      setErrorMessage('문제 세트에는 최소 1개의 문제가 있어야 합니다.');
+      return;
+    }
+    const nextQuestions = activeSet.questions.filter((q) => q.id !== questionId);
+    updateActiveSet(
+      (set) => ({ ...set, questions: nextQuestions }),
+      '문제를 삭제했습니다.',
+    );
+    if (selectedQuestionId === questionId) {
+      setSelectedQuestionId(nextQuestions[0]?.id ?? '');
+    }
+  };
+
+  const handleMoveQuestion = (index: number, direction: -1 | 1) => {
+    if (!activeSet) return;
+    const target = index + direction;
+    if (target < 0 || target >= activeSet.questions.length) return;
+    const nextQuestions = [...activeSet.questions];
+    const [moved] = nextQuestions.splice(index, 1);
+    nextQuestions.splice(target, 0, moved);
+    updateActiveSet(
+      (set) => ({ ...set, questions: nextQuestions }),
+      '문제 순서를 변경했습니다.',
+    );
+  };
+
+  const updateActiveQuestion = (
+    updater: (q: QuestionItem) => QuestionItem,
+    note?: string,
+  ) => {
+    if (!activeQuestion) return;
+    updateActiveSet(
+      (set) => ({
+        ...set,
+        questions: set.questions.map((q) =>
+          q.id === activeQuestion.id ? updater(q) : q,
+        ),
+      }),
+      note,
+    );
+  };
+
+  const handleQuestionTypeChange = (nextType: QuestionType) => {
+    updateActiveQuestion((q) => {
+      if (nextType === 'ox') {
+        return {
+          ...q,
+          type: 'ox',
+          options: ['O', 'X'],
+          correctAnswer: q.correctAnswer === 'X' ? 'X' : 'O',
+        };
+      }
+      if (nextType === 'number') {
+        return {
+          ...q,
+          type: 'number',
+          options: [],
+          correctAnswer: /^\d+$/.test(q.correctAnswer) ? q.correctAnswer : '1',
+        };
+      }
+      const baseOptions =
+        q.options.length >= 2 && q.type !== 'ox'
+          ? q.options.slice(0, 4)
+          : ['보기 1', '보기 2', '보기 3', '보기 4'];
+      const currentIdx = Number(q.correctAnswer);
+      const validIdx =
+        Number.isInteger(currentIdx) &&
+        currentIdx >= 0 &&
+        currentIdx < baseOptions.length
+          ? String(currentIdx)
+          : '0';
+      return {
+        ...q,
+        type: nextType,
+        options: baseOptions,
+        correctAnswer: validIdx,
+      };
+    }, '문제 유형을 변경했습니다.');
+  };
+
+  const handleQuestionImageUpload = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      setStatusMessage('문제 그림을 압축하고 있어요...');
+      const dataUrl = await compressQuestionImage(file);
+      updateActiveQuestion(
+        (q) => ({ ...q, imageDataUrl: dataUrl }),
+        '문제 그림을 첨부했습니다.',
+      );
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : '그림을 불러오지 못했습니다.',
+      );
+    }
+  };
+
+  const handleOptionChange = (idx: number, value: string) => {
+    updateActiveQuestion((q) => {
+      const nextOptions = [...q.options];
+      nextOptions[idx] = value;
+      return { ...q, options: nextOptions };
+    });
+  };
+
+  const handleAddOption = () => {
+    if (!activeQuestion || activeQuestion.options.length >= 4) return;
+    updateActiveQuestion((q) => ({
+      ...q,
+      options: [...q.options, `보기 ${q.options.length + 1}`],
+    }));
+  };
+
+  const handleRemoveOption = (idx: number) => {
+    if (!activeQuestion || activeQuestion.options.length <= 2) return;
+    updateActiveQuestion((q) => {
+      const nextOptions = q.options.filter((_, i) => i !== idx);
+      const prevCorrect = Number(q.correctAnswer);
+      const nextCorrect =
+        prevCorrect >= nextOptions.length ? String(nextOptions.length - 1) : String(Math.max(0, prevCorrect));
+      return {
+        ...q,
+        options: nextOptions,
+        correctAnswer: nextCorrect,
+      };
+    });
+  };
+
+  return (
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+      {/* 상단 바 */}
+      <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[var(--surface)]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onNavigate('/')}
+              className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>홈</span>
+            </button>
+            <div>
+              <h1 className="text-base font-extrabold tracking-tight text-[var(--text)] sm:text-lg">
+                선생님 준비실
+              </h1>
+              <p className="text-xs text-[var(--muted)]">
+                우리반 3명 얼굴 등록 · 수업 문제 세트 편집
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <span className="hidden items-center gap-1.5 text-xs font-semibold text-[var(--muted)] sm:inline-flex">
+              <Check className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+              {statusMessage}
+            </span>
+            <button
+              type="button"
+              onClick={() => onNavigate('/host')}
+              className="inline-flex h-10 items-center rounded border border-[var(--accent)] bg-[var(--accent)] px-4 text-xs font-extrabold text-[var(--accent-text)] hover:opacity-95"
+            >
+              전자칠판 수업 시작
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
+        {/* 탭 전환 바 */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3">
+          <div className="inline-flex rounded border border-[var(--border)] bg-[var(--surface)] p-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab('students')}
+              className={`min-h-[42px] rounded px-4 text-sm font-extrabold transition-colors ${
+                activeTab === 'students'
+                  ? 'bg-[#18181B] text-white'
+                  : 'text-[var(--muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              01 · 우리반 3명 얼굴 관리
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('quizzes')}
+              className={`min-h-[42px] rounded px-4 text-sm font-extrabold transition-colors ${
+                activeTab === 'quizzes'
+                  ? 'bg-[#18181B] text-white'
+                  : 'text-[var(--muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              02 · 문제 세트 편집기
+            </button>
+          </div>
+
+          <span className="text-xs font-semibold text-[var(--muted)] sm:hidden">
+            {statusMessage}
+          </span>
+        </div>
+
+        {/* 오류 알림 */}
+        {errorMessage && (
+          <div className="flex items-center justify-between gap-3 rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3 text-sm font-bold text-[var(--accent)]">
+            <span>{errorMessage}</span>
+            <button
+              type="button"
+              onClick={() => setErrorMessage(null)}
+              className="text-xs underline"
+            >
+              닫기
+            </button>
+          </div>
+        )}
+
+        {/* ======================== 탭 1: 학생 3명 얼굴 관리 ======================== */}
+        {activeTab === 'students' && (
+          <section className="space-y-5">
+            <div className="rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3 text-xs font-semibold leading-relaxed text-[var(--text)] sm:text-sm">
+              얼굴 사진은 외부 서버에 올라가지 않고 이 기기 브라우저에만 안전하게
+              저장됩니다. 사진은 자동으로 정사각형 중앙 크롭 및 압축 처리됩니다.
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {students.map((student, idx) => (
+                <div
+                  key={student.id}
+                  className="flex flex-col gap-4 rounded border border-[var(--border)] bg-[var(--surface)] p-5"
+                >
+                  <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
+                    <span className="text-xs font-extrabold tabular-nums text-[var(--muted)]">
+                      학생 0{idx + 1} ({student.id.toUpperCase()})
+                    </span>
+                    <span className="text-xs font-semibold text-[var(--muted)]">
+                      {student.photoDataUrl ? '사진 등록됨' : '기본 캐릭터'}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col items-center gap-3 py-2">
+                    <StudentAvatar student={student} size={96} />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor={`student-name-${student.id}`}
+                      className="mb-1 block text-xs font-bold text-[var(--muted)]"
+                    >
+                      학생 이름
+                    </label>
+                    <input
+                      id={`student-name-${student.id}`}
+                      type="text"
+                      maxLength={10}
+                      value={student.name}
+                      onChange={(e) =>
+                        handleStudentNameChange(student.id, e.target.value)
+                      }
+                      className="h-11 w-full rounded border border-[var(--border)] bg-[var(--bg)] px-3 text-sm font-bold text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="mt-auto flex gap-2 pt-1">
+                    <label className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded border border-[#18181B] bg-[#18181B] px-3 py-2 text-xs font-extrabold text-white transition-colors hover:opacity-90">
+                      <Upload className="h-4 w-4" aria-hidden="true" />
+                      <span>얼굴 사진 올리기</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          void handleFaceUpload(student.id, e.target.files?.[0]);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+
+                    {student.photoDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => handleClearFace(student.id)}
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        <span>초기화</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* ======================== 탭 2: 문제 세트 편집기 ======================== */}
+        {activeTab === 'quizzes' && activeSet && (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[320px_1fr]">
+            {/* 좌측: 세트 선택 + JSON 입출력 + 문항 목록 */}
+            <aside className="flex flex-col gap-4 rounded border border-[var(--border)] bg-[var(--surface)] p-4">
+              {/* 세트 선택 및 관리 */}
+              <div className="space-y-3 border-b border-[var(--border)] pb-4">
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="teacher-set-select"
+                    className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]"
+                  >
+                    문제 세트 ({quizSets.length})
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleAddQuizSet}
+                    className="inline-flex items-center gap-1 text-xs font-extrabold text-[var(--accent)]"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>새 세트</span>
+                  </button>
+                </div>
+
+                <select
+                  id="teacher-set-select"
+                  value={activeSet.id}
+                  onChange={(e) => {
+                    const nextSet = quizSets.find((s) => s.id === e.target.value);
+                    setSelectedSetId(e.target.value);
+                    setSelectedQuestionId(nextSet?.questions[0]?.id ?? '');
+                  }}
+                  className="h-11 w-full rounded border border-[var(--border)] bg-[var(--bg)] px-3 text-sm font-bold text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+                >
+                  {quizSets.map((set) => (
+                    <option key={set.id} value={set.id}>
+                      {set.title} ({set.questions.length}문항)
+                    </option>
+                  ))}
+                </select>
+
+                {/* 세트 제목 & 과목 편집 */}
+                <div className="grid grid-cols-1 gap-2">
+                  <input
+                    type="text"
+                    value={activeSet.title}
+                    onChange={(e) =>
+                      updateActiveSet((set) => ({ ...set, title: e.target.value }))
+                    }
+                    placeholder="세트 제목"
+                    aria-label="문제 세트 제목"
+                    className="h-10 w-full rounded border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-bold text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={activeSet.subject}
+                    onChange={(e) =>
+                      updateActiveSet((set) => ({ ...set, subject: e.target.value }))
+                    }
+                    placeholder="과목 (예: 수학 · 국어)"
+                    aria-label="문제 세트 과목"
+                    className="h-10 w-full rounded border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-medium text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                </div>
+
+                {/* JSON 내보내기 / 불러오기 / 세트 삭제 */}
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleExportJson}
+                    className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded border border-[var(--border)] bg-[var(--surface)] px-2 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>내보내기</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => jsonInputRef.current?.click()}
+                    className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded border border-[var(--border)] bg-[var(--surface)] px-2 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
+                  >
+                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>불러오기</span>
+                  </button>
+                  <input
+                    ref={jsonInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    className="hidden"
+                    onChange={(e) => void handleImportJson(e.target.files?.[0])}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleDeleteQuizSet}
+                    aria-label="현재 문제 세트 삭제"
+                    className="inline-flex h-9 items-center justify-center rounded border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-bold text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              {/* 문항 목록 */}
+              <div className="flex flex-1 flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-[var(--muted)]">
+                    문항 목록 ({activeSet.questions.length}개)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleAddQuestion}
+                    className="inline-flex items-center gap-1 rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-extrabold text-[var(--accent)]"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>문제 추가</span>
+                  </button>
+                </div>
+
+                <ul className="max-h-[420px] space-y-1.5 overflow-y-auto pr-0.5">
+                  {activeSet.questions.map((q, idx) => {
+                    const isSelected = activeQuestion?.id === q.id;
+                    return (
+                      <li
+                        key={q.id}
+                        className={`flex items-center gap-1.5 rounded border p-2 ${
+                          isSelected
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                            : 'border-[var(--border)] bg-[var(--bg)]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedQuestionId(q.id)}
+                          className="min-w-0 flex-1 text-left"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-extrabold tabular-nums text-[var(--accent)]">
+                              Q{idx + 1}
+                            </span>
+                            <span className="text-[11px] font-semibold text-[var(--muted)]">
+                              {QUESTION_TYPE_OPTIONS.find((t) => t.value === q.type)?.label}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 truncate text-xs font-bold text-[var(--text)]">
+                            {q.prompt || '(내용 없음)'}
+                          </p>
+                        </button>
+
+                        <div className="flex shrink-0 flex-col gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => handleMoveQuestion(idx, -1)}
+                            disabled={idx === 0}
+                            aria-label="위로 이동"
+                            className="rounded p-1 text-[var(--muted)] hover:bg-[var(--surface)] disabled:opacity-30"
+                          >
+                            <ArrowUp className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleMoveQuestion(idx, 1)}
+                            disabled={idx === activeSet.questions.length - 1}
+                            aria-label="아래로 이동"
+                            className="rounded p-1 text-[var(--muted)] hover:bg-[var(--surface)] disabled:opacity-30"
+                          >
+                            <ArrowDown className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteQuestion(q.id)}
+                          aria-label={`${idx + 1}번 문제 삭제`}
+                          className="rounded p-1.5 text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--accent)]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </aside>
+
+            {/* 우측: 선택된 문항 편집 폼 */}
+            <section className="rounded border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+              {activeQuestion ? (
+                <div className="space-y-6">
+                  {/* 문제 유형 전환 */}
+                  <div>
+                    <p className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
+                      문제 유형
+                    </p>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {QUESTION_TYPE_OPTIONS.map((opt) => {
+                        const active = activeQuestion.type === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => handleQuestionTypeChange(opt.value)}
+                            className={`min-h-[44px] rounded border px-3 text-sm font-extrabold transition-colors ${
+                              active
+                                ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-text)]'
+                                : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 문제 텍스트 */}
+                  <div>
+                    <label
+                      htmlFor="question-prompt"
+                      className="mb-1.5 block text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]"
+                    >
+                      문제 내용
+                    </label>
+                    <textarea
+                      id="question-prompt"
+                      rows={3}
+                      value={activeQuestion.prompt}
+                      onChange={(e) =>
+                        updateActiveQuestion((q) => ({
+                          ...q,
+                          prompt: e.target.value,
+                        }))
+                      }
+                      placeholder="전자칠판에 크게 보여줄 문제를 입력하세요."
+                      className="w-full rounded border border-[var(--border)] bg-[var(--bg)] p-3.5 text-base font-bold text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+                    />
+                  </div>
+
+                  {/* 그림 첨부 영역 (모든 유형에서 선택 첨부 가능, 그림 첨부 유형에서 강조) */}
+                  <div className="rounded border border-[var(--border)] bg-[var(--bg)] p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-extrabold text-[var(--text)]">
+                          문제 그림 첨부{' '}
+                          {activeQuestion.type === 'image' ? '(권장)' : '(선택)'}
+                        </p>
+                        <p className="text-xs text-[var(--muted)]">
+                          사진이나 교과서 그림을 올리면 자동으로 가볍게 압축됩니다.
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <label className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded border border-[#18181B] bg-[#18181B] px-3 text-xs font-extrabold text-white hover:opacity-90">
+                          <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                          <span>그림 올리기</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              void handleQuestionImageUpload(e.target.files?.[0]);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                        {activeQuestion.imageDataUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateActiveQuestion(
+                                (q) => ({ ...q, imageDataUrl: null }),
+                                '첨부 그림을 삭제했습니다.',
+                              )
+                            }
+                            className="inline-flex h-10 items-center gap-1 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--muted)] hover:text-[var(--accent)]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>삭제</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {activeQuestion.imageDataUrl && (
+                      <div className="mt-3 flex justify-center rounded border border-[var(--border)] bg-[var(--surface)] p-3">
+                        <img
+                          src={activeQuestion.imageDataUrl}
+                          alt="첨부된 문제 그림 미리보기"
+                          className="max-h-48 w-auto object-contain"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 유형별 정답 및 보기 설정 */}
+                  {activeQuestion.type === 'ox' && (
+                    <div>
+                      <p className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
+                        정답 선택
+                      </p>
+                      <div className="grid grid-cols-2 gap-3">
+                        {(['O', 'X'] as const).map((val) => {
+                          const isCorrect = activeQuestion.correctAnswer === val;
+                          return (
+                            <button
+                              key={val}
+                              type="button"
+                              onClick={() =>
+                                updateActiveQuestion((q) => ({
+                                  ...q,
+                                  correctAnswer: val,
+                                }))
+                              }
+                              className={`min-h-[60px] rounded border-2 text-2xl font-extrabold transition-colors ${
+                                isCorrect
+                                  ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-text)]'
+                                  : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
+                              }`}
+                            >
+                              {val} {isCorrect ? '(정답)' : ''}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {(activeQuestion.type === 'multiple' ||
+                    activeQuestion.type === 'image') && (
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
+                          보기 편집 (2~4개) 및 정답 라디오 선택
+                        </p>
+                        {activeQuestion.options.length < 4 && (
+                          <button
+                            type="button"
+                            onClick={handleAddOption}
+                            className="inline-flex items-center gap-1 text-xs font-extrabold text-[var(--accent)]"
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>보기 추가</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="space-y-2.5">
+                        {activeQuestion.options.map((opt, idx) => {
+                          const isCorrect =
+                            activeQuestion.correctAnswer === String(idx);
+                          return (
+                            <div
+                              key={idx}
+                              className={`flex items-center gap-2.5 rounded border p-2.5 ${
+                                isCorrect
+                                  ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                                  : 'border-[var(--border)] bg-[var(--bg)]'
+                              }`}
+                            >
+                              <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-extrabold text-[var(--text)]">
+                                <input
+                                  type="radio"
+                                  name={`correct-${activeQuestion.id}`}
+                                  checked={isCorrect}
+                                  onChange={() =>
+                                    updateActiveQuestion((q) => ({
+                                      ...q,
+                                      correctAnswer: String(idx),
+                                    }))
+                                  }
+                                  className="h-4 w-4 accent-[var(--accent)]"
+                                />
+                                <span className="tabular-nums">{idx + 1}번</span>
+                              </label>
+
+                              <input
+                                type="text"
+                                value={opt}
+                                onChange={(e) =>
+                                  handleOptionChange(idx, e.target.value)
+                                }
+                                placeholder={`보기 ${idx + 1} 내용`}
+                                className="h-10 min-w-0 flex-1 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-bold text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+                              />
+
+                              {activeQuestion.options.length > 2 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveOption(idx)}
+                                  aria-label={`보기 ${idx + 1} 삭제`}
+                                  className="rounded p-2 text-[var(--muted)] hover:text-[var(--accent)]"
+                                >
+                                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {activeQuestion.type === 'number' && (
+                    <div>
+                      <label
+                        htmlFor="number-correct-answer"
+                        className="mb-1.5 block text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]"
+                      >
+                        숫자 패드 정답
+                      </label>
+                      <input
+                        id="number-correct-answer"
+                        type="text"
+                        inputMode="numeric"
+                        value={activeQuestion.correctAnswer}
+                        onChange={(e) => {
+                          const rawDigits = e.target.value.replace(/\D/g, '').slice(0, 6);
+                          const normalized =
+                            rawDigits.length === 0 ? '0' : String(Number(rawDigits));
+                          updateActiveQuestion((q) => ({
+                            ...q,
+                            correctAnswer: normalized,
+                          }));
+                        }}
+                        placeholder="예: 12"
+                        className="h-12 w-full max-w-xs rounded border border-[var(--border)] bg-[var(--bg)] px-4 text-xl font-extrabold tabular-nums text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+                      />
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <p className="text-sm text-[var(--muted)]">
+                  좌측에서 편집할 문항을 선택해 주세요.
+                </p>
+              )}
+            </section>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
