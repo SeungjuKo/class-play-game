@@ -12,6 +12,24 @@
   --accent-soft: #FBEAE5;
 }
 
+/* 접근성 배려: 큰 글씨 모드 */
+html[data-large-text="true"] {
+  font-size: 18px;
+}
+
+/* 접근성 배려: 고대비 모드 */
+html[data-high-contrast="true"] {
+  --bg: #FFFFFF;
+  --surface: #FFFFFF;
+  --surface-subtle: #F4F4F5;
+  --text: #000000;
+  --muted: #18181B;
+  --border: #18181B;
+  --accent: #C22D0C;
+  --accent-text: #FFFFFF;
+  --accent-soft: #FFE5DD;
+}
+
 @layer base {
   html,
   body {

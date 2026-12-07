@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  BookOpen,
   Check,
   Download,
   FileSpreadsheet,
@@ -12,12 +13,14 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { PRESET_QUIZ_BANK } from '../domain/presetBank';
 import type {
   GameType,
   PlayHistoryEntry,
   QuestionItem,
   QuestionType,
   QuizSet,
+  StudentHat,
   StudentProfile,
 } from '../domain/types';
 import {
@@ -64,6 +67,15 @@ function formatPlayedAt(ts: number): string {
   return `${y}.${m}.${day} ${hh}:${mm}`;
 }
 
+const HAT_OPTIONS: { value: StudentHat; label: string }[] = [
+  { value: 'none', label: '없음' },
+  { value: 'crown', label: '왕관' },
+  { value: 'cat', label: '고양이 귀' },
+  { value: 'glasses', label: '안경' },
+  { value: 'wizard', label: '마법사' },
+  { value: 'ribbon', label: '리본' },
+];
+
 const QUESTION_TYPE_OPTIONS: { value: QuestionType; label: string }[] = [
   { value: 'ox', label: 'O / X' },
   { value: 'multiple', label: '객관식' },
@@ -109,6 +121,7 @@ export function TeacherPage({
   } | null>(null);
   const [bulkModalOpen, setBulkModalOpen] = useState<boolean>(false);
   const [bulkText, setBulkText] = useState<string>('');
+  const [presetModalOpen, setPresetModalOpen] = useState<boolean>(false);
   const [playHistory, setPlayHistory] = useState<PlayHistoryEntry[]>(() =>
     loadPlayHistory(),
   );
@@ -174,6 +187,33 @@ export function TeacherPage({
     );
     onUpdateStudents(next);
     markSaved('기본 캐릭터로 초기화되었습니다.');
+  };
+
+  const handleStudentHatChange = (
+    id: StudentProfile['id'],
+    hat: StudentHat,
+  ) => {
+    const next = students.map((s) => (s.id === id ? { ...s, hat } : s));
+    onUpdateStudents(next);
+    markSaved('얼굴 꾸미기 코스튬이 저장되었습니다.');
+  };
+
+  const handleCopyPresetSet = (preset: QuizSet) => {
+    const cloned: QuizSet = {
+      ...preset,
+      id: `${preset.id}-${Date.now()}`,
+      updatedAt: Date.now(),
+      questions: preset.questions.map((q, idx) => ({
+        ...q,
+        id: `${q.id}-${Date.now()}-${idx}`,
+        options: [...q.options],
+      })),
+    };
+    onUpdateQuizSets([...quizSets, cloned]);
+    setSelectedSetId(cloned.id);
+    setSelectedQuestionId(cloned.questions[0]?.id ?? '');
+    setPresetModalOpen(false);
+    markSaved(`"${preset.title}" 문제 세트를 내 목록에 복사했습니다.`);
   };
 
   // ======================== 문제 세트 편집기 핸들러 ========================
@@ -556,6 +596,34 @@ export function TeacherPage({
                     />
                   </div>
 
+                  {/* 얼굴 꾸미기 코스튬 6종 */}
+                  <div>
+                    <p className="mb-1.5 text-xs font-bold text-[var(--muted)]">
+                      얼굴 꾸미기 코스튬
+                    </p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {HAT_OPTIONS.map((opt) => {
+                        const active = (student.hat ?? 'none') === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() =>
+                              handleStudentHatChange(student.id, opt.value)
+                            }
+                            className={`h-8 rounded border text-xs font-extrabold transition-colors ${
+                              active
+                                ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                                : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div className="mt-auto flex gap-2 pt-1">
                     <label className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded border border-[#18181B] bg-[#18181B] px-3 py-2 text-xs font-extrabold text-white transition-colors hover:opacity-90">
                       <Upload className="h-4 w-4" aria-hidden="true" />
@@ -595,21 +663,31 @@ export function TeacherPage({
             <aside className="flex flex-col gap-4 rounded border border-[var(--border)] bg-[var(--surface)] p-4">
               {/* 세트 선택 및 관리 */}
               <div className="space-y-3 border-b border-[var(--border)] pb-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <label
                     htmlFor="teacher-set-select"
                     className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]"
                   >
                     문제 세트 ({quizSets.length})
                   </label>
-                  <button
-                    type="button"
-                    onClick={handleAddQuizSet}
-                    className="inline-flex items-center gap-1 text-xs font-extrabold text-[var(--accent)]"
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>새 세트</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPresetModalOpen(true)}
+                      className="inline-flex items-center gap-1 rounded border border-[#18181B] bg-[var(--bg)] px-2 py-0.5 text-xs font-extrabold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
+                    >
+                      <BookOpen className="h-3 w-3 text-[var(--accent)]" aria-hidden="true" />
+                      <span>초1~2 문제 은행</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAddQuizSet}
+                      className="inline-flex items-center gap-1 text-xs font-extrabold text-[var(--accent)]"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>새 세트</span>
+                    </button>
+                  </div>
                 </div>
 
                 <select
@@ -1123,6 +1201,75 @@ export function TeacherPage({
           </section>
         )}
       </main>
+
+      {/* 초1~2 문제 은행 모달 */}
+      {presetModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#18181B]/65 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="preset-modal-title"
+        >
+          <div className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-4 overflow-y-auto rounded border border-[#18181B] bg-[var(--surface)] p-5">
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] pb-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                  PRESET QUIZ BANK
+                </p>
+                <h2
+                  id="preset-modal-title"
+                  className="mt-0.5 text-lg font-extrabold text-[var(--text)]"
+                >
+                  초등 1~2학년 바로 쓰는 문제 은행 ({PRESET_QUIZ_BANK.length}종)
+                </h2>
+                <p className="mt-1 text-xs text-[var(--muted)]">
+                  원하는 단원을 누르면 내 문제 세트 목록에 복사되어 자유롭게 수정할 수 있습니다.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPresetModalOpen(false)}
+                aria-label="닫기"
+                className="inline-flex h-9 w-9 items-center justify-center rounded border border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {PRESET_QUIZ_BANK.map((preset) => (
+                <div
+                  key={preset.id}
+                  className="flex flex-col justify-between gap-3 rounded border border-[var(--border)] bg-[var(--bg)] p-4"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="rounded border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[11px] font-bold text-[var(--muted)]">
+                        {preset.subject}
+                      </span>
+                      <span className="text-xs font-extrabold tabular-nums text-[var(--accent)]">
+                        {preset.questions.length}문항
+                      </span>
+                    </div>
+                    <h3 className="mt-2 text-sm font-extrabold text-[var(--text)]">
+                      {preset.title}
+                    </h3>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCopyPresetSet(preset)}
+                    className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded border border-[var(--accent)] bg-[var(--accent)] px-3 text-xs font-extrabold text-white transition-colors hover:opacity-95"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>내 문제 목록에 추가</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 엑셀 / 텍스트 일괄 문제 추가 모달 */}
       {bulkModalOpen && (

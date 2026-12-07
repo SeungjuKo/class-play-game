@@ -11,6 +11,8 @@ import { HomePage } from './pages/HomePage';
 import { HostPage } from './pages/HostPage';
 import { StudentPage } from './pages/StudentPage';
 import { TeacherPage } from './pages/TeacherPage';
+import { ToolsPage } from './pages/ToolsPage';
+import { WhiteboardPage } from './pages/WhiteboardPage';
 
 interface RouteLocation {
   pathname: string;
@@ -110,6 +112,14 @@ export function App() {
         onNavigate={navigate}
       />
     );
+  }
+
+  if (route.pathname === '/tools') {
+    return <ToolsPage students={students} onNavigate={navigate} />;
+  }
+
+  if (route.pathname === '/whiteboard') {
+    return <WhiteboardPage students={students} onNavigate={navigate} />;
   }
 
   return (

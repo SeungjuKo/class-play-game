@@ -1,12 +1,27 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Monitor, Music, Settings2, Tablet } from 'lucide-react';
+import {
+  ArrowRight,
+  Contrast,
+  Minus,
+  Monitor,
+  Music,
+  PenTool,
+  Plus,
+  RotateCcw,
+  Settings2,
+  Tablet,
+  Type,
+  Wrench,
+} from 'lucide-react';
 import {
   resumeBgmIfSuspended,
   setBgmMuted,
   startBgm,
   stopBgm,
 } from '../domain/sound';
+import { loadPraiseStars, savePraiseStars } from '../data/storage';
 import type { QuizSet, StudentProfile } from '../domain/types';
+import { ConfettiBurst } from '../components/ConfettiBurst';
 import { StudentAvatar } from '../components/StudentAvatar';
 
 interface HomePageProps {
@@ -32,6 +47,16 @@ export function HomePage({ students, quizSets, onNavigate }: HomePageProps) {
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
   const [bgmMuted, setBgmMutedState] = useState<boolean>(false);
+  const [largeText, setLargeText] = useState<boolean>(
+    () => typeof document !== 'undefined' && document.documentElement.dataset.largeText === 'true',
+  );
+  const [highContrast, setHighContrast] = useState<boolean>(
+    () => typeof document !== 'undefined' && document.documentElement.dataset.highContrast === 'true',
+  );
+  const [praiseStars, setPraiseStars] = useState<{ count: number; goal: number }>(() =>
+    loadPraiseStars(),
+  );
+  const [starBurstKey, setStarBurstKey] = useState<number>(0);
 
   // 홈 대기화면 진입 시 평화로운 대기 BGM 재생 + 첫 클릭/터치 시 자동 resume
   useEffect(() => {
@@ -58,6 +83,36 @@ export function HomePage({ students, quizSets, onNavigate }: HomePageProps) {
       }
       return next;
     });
+  };
+
+  const handleToggleLargeText = () => {
+    setLargeText((prev) => {
+      const next = !prev;
+      if (typeof document !== 'undefined') {
+        document.documentElement.dataset.largeText = next ? 'true' : 'false';
+      }
+      return next;
+    });
+  };
+
+  const handleToggleHighContrast = () => {
+    setHighContrast((prev) => {
+      const next = !prev;
+      if (typeof document !== 'undefined') {
+        document.documentElement.dataset.highContrast = next ? 'true' : 'false';
+      }
+      return next;
+    });
+  };
+
+  const updateStars = (nextCount: number) => {
+    const safeCount = Math.max(0, nextCount);
+    const next = { count: safeCount, goal: praiseStars.goal };
+    setPraiseStars(next);
+    savePraiseStars(next);
+    if (safeCount >= praiseStars.goal && praiseStars.count < praiseStars.goal) {
+      setStarBurstKey((k) => k + 1);
+    }
   };
 
   const totalQuestions = quizSets.reduce((sum, s) => sum + s.questions.length, 0);
@@ -93,7 +148,35 @@ export function HomePage({ students, quizSets, onNavigate }: HomePageProps) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={handleToggleLargeText}
+              aria-label="큰 글씨 전환"
+              className={`inline-flex min-h-[40px] items-center gap-1 rounded border px-2.5 py-2 text-xs font-bold transition-colors ${
+                largeText
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              <Type className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden md:inline">큰 글씨</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleHighContrast}
+              aria-label="고대비 전환"
+              className={`inline-flex min-h-[40px] items-center gap-1 rounded border px-2.5 py-2 text-xs font-bold transition-colors ${
+                highContrast
+                  ? 'border-[#18181B] bg-[#18181B] text-white'
+                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              <Contrast className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden md:inline">고대비</span>
+            </button>
+
             <button
               type="button"
               onClick={handleToggleBgm}
@@ -265,10 +348,10 @@ export function HomePage({ students, quizSets, onNavigate }: HomePageProps) {
             <section className="rounded border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="text-sm font-extrabold tracking-tight text-[var(--text)]">
-                  수업에서 바로 고르는 4가지 협동 게임
+                  수업에서 바로 고르는 협동 · 아케이드 게임
                 </h3>
                 <span className="text-xs font-semibold tabular-nums text-[var(--muted)]">
-                  01 — 04
+                  총 8종
                 </span>
               </div>
               <ul className="divide-y divide-[var(--border)]">
@@ -289,6 +372,128 @@ export function HomePage({ students, quizSets, onNavigate }: HomePageProps) {
                 ))}
               </ul>
             </section>
+          </div>
+        </div>
+
+        {/* 하단: 우리반 칭찬 별 20개 스티커판 + 교실 도구함 / 3분할 그림 보드 진입 */}
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1.25fr_0.95fr] lg:gap-8">
+          {/* 우리반 칭찬 별 스티커판 */}
+          <section className="relative overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+            <ConfettiBurst triggerKey={starBurstKey} />
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
+              <div>
+                <h3 className="text-base font-extrabold tracking-tight text-[var(--text)]">
+                  우리반 칭찬 별 스티커판
+                </h3>
+                <p className="text-xs text-[var(--muted)]">
+                  수업이 끝날 때마다 별 +1 · 20개를 모으면 우리반 칭찬 파티!
+                </p>
+              </div>
+              <span className="rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-1 text-sm font-extrabold tabular-nums text-[var(--accent)]">
+                {praiseStars.count} / {praiseStars.goal}
+              </span>
+            </div>
+
+            <div className="mt-4 grid grid-cols-5 gap-2 sm:grid-cols-10">
+              {Array.from({ length: praiseStars.goal }).map((_, idx) => {
+                const filled = idx < praiseStars.count;
+                return (
+                  <div
+                    key={idx}
+                    className={`flex aspect-square items-center justify-center rounded border ${
+                      filled
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                        : 'border-dashed border-[var(--border)] bg-[var(--bg)]'
+                    }`}
+                  >
+                    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+                      <polygon
+                        points="12,2 14.9,8.6 22,9.3 16.6,14 18.2,21 12,17.3 5.8,21 7.4,14 2,9.3 9.1,8.6"
+                        fill={filled ? '#FACC15' : 'none'}
+                        stroke={filled ? '#18181B' : '#DDD7CC'}
+                        strokeWidth="1.8"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => updateStars(praiseStars.count + 1)}
+                  className="inline-flex h-10 items-center gap-1 rounded border border-[var(--accent)] bg-[var(--accent)] px-3.5 text-xs font-extrabold text-white active:scale-95"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>별 +1 주기</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateStars(praiseStars.count - 1)}
+                  disabled={praiseStars.count === 0}
+                  className="inline-flex h-10 items-center gap-1 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--text)] disabled:opacity-40"
+                >
+                  <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>-1</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => updateStars(0)}
+                className="inline-flex h-10 items-center gap-1 text-xs font-bold text-[var(--muted)] hover:text-[var(--text)]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>스티커판 초기화</span>
+              </button>
+            </div>
+          </section>
+
+          {/* 교실 도구함 & 3분할 그림 보드 진입 카드 */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1">
+            <button
+              type="button"
+              onClick={() => onNavigate('/tools')}
+              className="flex items-center justify-between gap-4 rounded border border-[var(--border)] bg-[var(--surface)] p-5 text-left transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]/50"
+            >
+              <div className="flex items-start gap-3">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded border border-[#18181B] bg-[var(--bg)] text-[var(--accent)]">
+                  <Wrench className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-base font-extrabold text-[var(--text)]">
+                    우리반 얼굴 교실 도구함
+                  </p>
+                  <p className="mt-0.5 text-xs text-[var(--muted)]">
+                    발표자 뽑기 룰렛 · 오늘의 당번 배정 · 활동 타이머
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="h-5 w-5 shrink-0 text-[var(--muted)]" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('/whiteboard')}
+              className="flex items-center justify-between gap-4 rounded border border-[var(--border)] bg-[var(--surface)] p-5 text-left transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]/50"
+            >
+              <div className="flex items-start gap-3">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded border border-[#18181B] bg-[var(--bg)] text-[var(--accent)]">
+                  <PenTool className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-base font-extrabold text-[var(--text)]">
+                    3분할 손글씨 · 그림 보드
+                  </p>
+                  <p className="mt-0.5 text-xs text-[var(--muted)]">
+                    3명 독립 드로잉 캔버스 · 색상/굵기 · PNG 저장
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="h-5 w-5 shrink-0 text-[var(--muted)]" aria-hidden="true" />
+            </button>
           </div>
         </div>
       </main>

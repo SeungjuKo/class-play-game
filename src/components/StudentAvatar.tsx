@@ -67,7 +67,7 @@ export function StudentAvatar({
       {costume === 'chef' && (
         <svg
           viewBox="0 0 64 34"
-          className="pointer-events-none absolute left-1/2 -translate-x-1/2"
+          className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2"
           style={{
             width: Math.round(size * 0.86),
             height: Math.round(size * 0.45),
@@ -92,6 +92,168 @@ export function StudentAvatar({
             stroke="#18181B"
             strokeWidth="2.2"
           />
+        </svg>
+      )}
+
+      {/* 학생 개인 꾸미기 코스튬 (요리사 모자 미착용 시 또는 안경은 상시 표시) */}
+      {student.hat === 'crown' && costume !== 'chef' && (
+        <svg
+          viewBox="0 0 56 32"
+          className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2"
+          style={{
+            width: Math.round(size * 0.72),
+            height: Math.round(size * 0.4),
+            top: -Math.round(size * 0.28),
+          }}
+          aria-hidden="true"
+        >
+          <path
+            d="M6 26 L10 8 L20 18 L28 4 L36 18 L46 8 L50 26 Z"
+            fill="#FACC15"
+            stroke="#18181B"
+            strokeWidth="2.4"
+            strokeLinejoin="round"
+          />
+          <rect
+            x="6"
+            y="24"
+            width="44"
+            height="5"
+            rx="1.5"
+            fill="#D94826"
+            stroke="#18181B"
+            strokeWidth="2"
+          />
+        </svg>
+      )}
+
+      {student.hat === 'cat' && costume !== 'chef' && (
+        <svg
+          viewBox="0 0 64 30"
+          className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2"
+          style={{
+            width: Math.round(size * 0.92),
+            height: Math.round(size * 0.42),
+            top: -Math.round(size * 0.22),
+          }}
+          aria-hidden="true"
+        >
+          {/* 왼쪽 고양이 귀 */}
+          <polygon
+            points="8,26 14,4 28,18"
+            fill="#18181B"
+            stroke="#18181B"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <polygon points="13,22 16,10 23,18" fill="#FBEAE5" />
+          {/* 오른쪽 고양이 귀 */}
+          <polygon
+            points="56,26 50,4 36,18"
+            fill="#18181B"
+            stroke="#18181B"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <polygon points="51,22 48,10 41,18" fill="#FBEAE5" />
+        </svg>
+      )}
+
+      {student.hat === 'wizard' && costume !== 'chef' && (
+        <svg
+          viewBox="0 0 64 40"
+          className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2"
+          style={{
+            width: Math.round(size * 0.92),
+            height: Math.round(size * 0.56),
+            top: -Math.round(size * 0.42),
+          }}
+          aria-hidden="true"
+        >
+          <path
+            d="M32 3 L48 30 L16 30 Z"
+            fill="#2563EB"
+            stroke="#18181B"
+            strokeWidth="2.4"
+            strokeLinejoin="round"
+          />
+          <ellipse
+            cx="32"
+            cy="31"
+            rx="27"
+            ry="6"
+            fill="#1D4ED8"
+            stroke="#18181B"
+            strokeWidth="2.4"
+          />
+          <polygon
+            points="32,12 34,17 39,17.5 35,20.5 36.2,25 32,22.5 27.8,25 29,20.5 25,17.5 30,17"
+            fill="#FACC15"
+            stroke="#18181B"
+            strokeWidth="1.1"
+          />
+        </svg>
+      )}
+
+      {student.hat === 'ribbon' && costume !== 'chef' && (
+        <svg
+          viewBox="0 0 56 28"
+          className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2"
+          style={{
+            width: Math.round(size * 0.72),
+            height: Math.round(size * 0.36),
+            top: -Math.round(size * 0.18),
+          }}
+          aria-hidden="true"
+        >
+          <path
+            d="M28 14 L8 4 C4 8 4 20 8 24 Z"
+            fill="#D94826"
+            stroke="#18181B"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M28 14 L48 4 C52 8 52 20 48 24 Z"
+            fill="#D94826"
+            stroke="#18181B"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <circle cx="28" cy="14" r="5" fill="#FBEAE5" stroke="#18181B" strokeWidth="2.2" />
+        </svg>
+      )}
+
+      {student.hat === 'glasses' && (
+        <svg
+          viewBox="0 0 64 26"
+          className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2"
+          style={{
+            width: Math.round(size * 0.78),
+            height: Math.round(size * 0.32),
+            top: Math.round(size * 0.27),
+          }}
+          aria-hidden="true"
+        >
+          <circle
+            cx="18"
+            cy="13"
+            r="10"
+            fill="#FFFFFF"
+            fillOpacity="0.28"
+            stroke="#18181B"
+            strokeWidth="2.8"
+          />
+          <circle
+            cx="46"
+            cy="13"
+            r="10"
+            fill="#FFFFFF"
+            fillOpacity="0.28"
+            stroke="#18181B"
+            strokeWidth="2.8"
+          />
+          <line x1="28" y1="13" x2="36" y2="13" stroke="#18181B" strokeWidth="2.8" />
         </svg>
       )}
 
