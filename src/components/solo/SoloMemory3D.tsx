@@ -289,26 +289,26 @@ export function SoloMemory3D({ student, muted, onFinish }: SoloGameProps) {
   const currentEstimatedScore = Math.max(80, 300 - moves * 10);
 
   return (
-    <div className="relative flex flex-col gap-3">
+    <div className="toy-card relative flex flex-col gap-3 p-4">
       <ConfettiBurst triggerKey={confettiKey} />
 
       {/* 상단 HUD */}
-      <div className="grid grid-cols-3 gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-center">
+      <div className="grid grid-cols-3 gap-2 rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-center">
         <div>
-          <p className="text-[11px] font-bold text-[var(--muted)]">찾은 보물</p>
-          <p className="text-lg font-extrabold tabular-nums text-[var(--accent)]">
+          <p className="text-[11px] font-extrabold text-[var(--muted)]">찾은 보물</p>
+          <p className="font-hud game-text-3d-sm text-2xl tabular-nums text-[#FACC15]">
             {matchedPairs} / {TREASURE_PAIRS.length}
           </p>
         </div>
         <div>
-          <p className="text-[11px] font-bold text-[var(--muted)]">시도 횟수</p>
-          <p className="text-lg font-extrabold tabular-nums text-[var(--text)]">
+          <p className="text-[11px] font-extrabold text-[var(--muted)]">시도 횟수</p>
+          <p className="font-hud game-text-3d-sm text-2xl tabular-nums text-white">
             {moves}회
           </p>
         </div>
         <div>
-          <p className="text-[11px] font-bold text-[var(--muted)]">예상 점수</p>
-          <p className="text-lg font-extrabold tabular-nums text-[#16A34A]">
+          <p className="text-[11px] font-extrabold text-[var(--muted)]">예상 점수</p>
+          <p className="font-hud game-text-3d-sm text-2xl tabular-nums text-[#4ADE80]">
             {currentEstimatedScore}
           </p>
         </div>
@@ -317,7 +317,7 @@ export function SoloMemory3D({ student, muted, onFinish }: SoloGameProps) {
       {/* 본문: 내 3D 아바타 응원석 + 3D 나무 테이블 위 4×3 보물 카드 */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[210px_1fr]">
         {/* 내 3D 캐릭터 응원 패널 */}
-        <div className="flex flex-row items-center justify-between gap-3 rounded border border-[var(--border)] bg-[var(--surface)] p-3 lg:flex-col lg:justify-center lg:p-4 lg:text-center">
+        <div className="flex flex-row items-center justify-between gap-3 rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] p-3 lg:flex-col lg:justify-center lg:p-4 lg:text-center">
           <div
             className={`transition-transform duration-300 ${
               avatarBounce ? '-translate-y-3 scale-110' : ''
@@ -329,7 +329,10 @@ export function SoloMemory3D({ student, muted, onFinish }: SoloGameProps) {
             <div className="flex items-center gap-2 lg:justify-center">
               <NeonNameTag student={student} size="sm" />
             </div>
-            <p className="mt-1.5 text-xs font-bold leading-snug text-[var(--text)]">
+            <p
+              key={statusMsg}
+              className="animate-pop-in mt-1.5 text-xs font-extrabold leading-snug text-[var(--text)]"
+            >
               {statusMsg}
             </p>
           </div>
@@ -337,7 +340,7 @@ export function SoloMemory3D({ student, muted, onFinish }: SoloGameProps) {
 
         {/* 3D 나무 테이블 보드 */}
         <div
-          className="rounded border-2 border-[#78350F] bg-[#C89B6E] p-3 sm:p-5"
+          className="rounded-[20px] border-[3px] border-[#1e293b] bg-[#C89B6E] p-3 sm:p-5"
           style={{
             boxShadow: 'inset 0 6px 0 #DFB88C, inset 0 -6px 0 #9A6B40',
           }}

@@ -382,14 +382,14 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
   }, [student]);
 
   return (
-    <div className="flex flex-col gap-3 rounded border border-[var(--border)] bg-[var(--surface)] p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2.5">
+    <div className="toy-card flex flex-col gap-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--border)] pb-2.5">
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1">
             {[0, 1, 2].map((i) => (
               <Heart
                 key={i}
-                className={`h-5 w-5 ${
+                className={`h-6 w-6 ${
                   i < hearts
                     ? 'fill-[var(--accent)] text-[var(--accent)]'
                     : 'text-[var(--border)]'
@@ -399,21 +399,23 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
             ))}
           </div>
           {fever && (
-            <span className="animate-action-pulse rounded border border-[var(--accent)] bg-[var(--accent)] px-2 py-0.5 text-xs font-extrabold text-white">
+            <span className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-3 py-0.5 text-sm text-white">
               FEVER 2배!
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-3 text-sm font-extrabold tabular-nums">
-          <span className="text-[var(--accent)]">점수 {score}점</span>
-          <span className="rounded border border-[#18181B] bg-[var(--bg)] px-2.5 py-0.5 text-[var(--text)]">
+        <div className="flex items-center gap-3 tabular-nums">
+          <span className="font-hud game-text-3d-sm text-2xl text-[#FACC15]">
+            {score}
+          </span>
+          <span className="font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#38BDF8] px-3 py-0.5 text-xl text-white">
             {timeLeft}초
           </span>
         </div>
       </div>
 
-      <div className="overflow-hidden rounded border-2 border-[#18181B] bg-[var(--bg)]">
+      <div className="overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[var(--bg)]">
         <div ref={containerRef} className="h-[360px] w-full touch-none" />
       </div>
 
@@ -433,7 +435,7 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
           onPointerCancel={() => {
             moveDirRef.current = 0;
           }}
-          className="inline-flex min-h-[72px] items-center justify-center gap-2 rounded border-2 border-[#18181B] bg-[var(--bg)] text-lg font-extrabold text-[var(--text)] active:scale-95 active:bg-[var(--accent)] active:text-white"
+          className="toy-btn inline-flex min-h-[72px] touch-none items-center justify-center gap-2 rounded-[20px] border-[3px] border-[#1e293b] bg-[var(--surface)] text-lg font-black text-[var(--text)]"
         >
           <ArrowLeft className="h-6 w-6" aria-hidden="true" />
           <span>왼쪽 달리기</span>
@@ -454,7 +456,7 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
           onPointerCancel={() => {
             moveDirRef.current = 0;
           }}
-          className="inline-flex min-h-[72px] items-center justify-center gap-2 rounded border-2 border-[#18181B] bg-[var(--bg)] text-lg font-extrabold text-[var(--text)] active:scale-95 active:bg-[var(--accent)] active:text-white"
+          className="toy-btn toy-btn-accent inline-flex min-h-[72px] touch-none items-center justify-center gap-2 rounded-[20px] border-[3px] border-[#1e293b] text-lg font-black text-white"
         >
           <span>오른쪽 달리기</span>
           <ArrowRight className="h-6 w-6" aria-hidden="true" />

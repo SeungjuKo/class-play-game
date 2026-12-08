@@ -1,9 +1,44 @@
 import type { GameType, SoundEffectType } from './types';
 
 let sharedAudioContext: AudioContext | null = null;
+let sharedMasterNode: AudioNode | null = null;
 let bgmVolume = 0.7;
 let sfxVolume = 0.85;
 let bgmTempoMultiplier = 1.0;
+let lastSfxTimestamp = 0;
+
+/**
+ * 모든 효과음/BGM이 거치는 마스터 리미터(Gain -> DynamicsCompressor -> Destination).
+ * 여러 버튼/음표가 겹쳐도 디지털 클리핑(찌직·찢어지는 큰 소음)을 원천 차단한다.
+ */
+function getMasterOutput(ctx: AudioContext): AudioNode {
+  if (sharedMasterNode && sharedAudioContext === ctx) {
+    return sharedMasterNode;
+  }
+
+  try {
+    const masterGain = ctx.createGain();
+    masterGain.gain.value = 0.72;
+
+    if (typeof ctx.createDynamicsCompressor === 'function') {
+      const compressor = ctx.createDynamicsCompressor();
+      compressor.threshold.setValueAtTime(-16, ctx.currentTime);
+      compressor.knee.setValueAtTime(14, ctx.currentTime);
+      compressor.ratio.setValueAtTime(12, ctx.currentTime);
+      compressor.attack.setValueAtTime(0.003, ctx.currentTime);
+      compressor.release.setValueAtTime(0.14, ctx.currentTime);
+      masterGain.connect(compressor);
+      compressor.connect(ctx.destination);
+    } else {
+      masterGain.connect(ctx.destination);
+    }
+
+    sharedMasterNode = masterGain;
+    return masterGain;
+  } catch {
+    return ctx.destination;
+  }
+}
 
 function clampUnit(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -42,18 +77,39 @@ function getAudioContext(): AudioContext | null {
   if (!sharedAudioContext) {
     try {
       sharedAudioContext = new AudioCtx();
+      sharedMasterNode = null;
     } catch {
       return null;
     }
   }
 
-  if (sharedAudioContext.state === 'suspended') {
-    sharedAudioContext.resume().catch(() => {
-      // 사용자 제스처 이전 자동 재생 제한은 조용히 무시
-    });
+  return sharedAudioContext;
+}
+
+/**
+ * AudioContext가 'running' 상태일 때만 안전하게 재생한다.
+ * suspended 상태에서 오실레이터를 미리 예약하면 재개 시 한꺼번에 폭발하는 큰 소음이 발생하므로,
+ * 반드시 resume() 완료 후(150ms 이내)에만 스케줄링한다.
+ */
+function runWhenAudioReady(ctx: AudioContext, fn: (runningCtx: AudioContext) => void): void {
+  if (ctx.state === 'running') {
+    fn(ctx);
+    return;
   }
 
-  return sharedAudioContext;
+  if (ctx.state === 'suspended') {
+    const requestedAt = performance.now();
+    ctx
+      .resume()
+      .then(() => {
+        if (ctx.state === 'running' && performance.now() - requestedAt < 180) {
+          fn(ctx);
+        }
+      })
+      .catch(() => {
+        // 사용자 제스처 이전 자동 재생 제한은 조용히 무시
+      });
+  }
 }
 
 interface ToneStep {
@@ -70,31 +126,42 @@ function playSequence(ctx: AudioContext, steps: ToneStep[]): void {
     return;
   }
 
-  const now = ctx.currentTime;
-
-  for (const step of steps) {
-    const osc = ctx.createOscillator();
-    const gainNode = ctx.createGain();
-    const start = now + step.startOffset;
-    const end = start + step.duration;
-    const peakGain = Math.max(0.0002, (step.gain ?? 0.14) * sfxVolume);
-
-    osc.type = step.type ?? 'sine';
-    osc.frequency.setValueAtTime(step.freq, start);
-    if (step.slideToFreq !== undefined) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(40, step.slideToFreq), end);
-    }
-
-    gainNode.gain.setValueAtTime(0.0001, start);
-    gainNode.gain.exponentialRampToValueAtTime(peakGain, start + 0.015);
-    gainNode.gain.exponentialRampToValueAtTime(0.0001, end);
-
-    osc.connect(gainNode);
-    gainNode.connect(ctx.destination);
-
-    osc.start(start);
-    osc.stop(end + 0.02);
+  const nowMs = performance.now();
+  if (nowMs - lastSfxTimestamp < 32) {
+    return;
   }
+  lastSfxTimestamp = nowMs;
+
+  runWhenAudioReady(ctx, (runningCtx) => {
+    const masterOut = getMasterOutput(runningCtx);
+    const now = runningCtx.currentTime + 0.006;
+
+    for (const step of steps) {
+      const osc = runningCtx.createOscillator();
+      const gainNode = runningCtx.createGain();
+      const start = now + step.startOffset;
+      const safeDuration = Math.max(0.03, step.duration);
+      const end = start + safeDuration;
+      const attackEnd = start + Math.min(0.015, safeDuration * 0.35);
+      const peakGain = Math.min(0.22, Math.max(0.0002, (step.gain ?? 0.14) * sfxVolume));
+
+      osc.type = step.type ?? 'sine';
+      osc.frequency.setValueAtTime(step.freq, start);
+      if (step.slideToFreq !== undefined) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, step.slideToFreq), end);
+      }
+
+      gainNode.gain.setValueAtTime(0.0001, start);
+      gainNode.gain.exponentialRampToValueAtTime(peakGain, attackEnd);
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, end);
+
+      osc.connect(gainNode);
+      gainNode.connect(masterOut);
+
+      osc.start(start);
+      osc.stop(end + 0.025);
+    }
+  });
 }
 
 /**
@@ -255,32 +322,38 @@ function playNoiseBurst(
     return;
   }
 
-  const now = ctx.currentTime;
-  const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * options.duration));
-  const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < sampleCount; i += 1) {
-    data[i] = Math.random() * 2 - 1;
-  }
+  runWhenAudioReady(ctx, (runningCtx) => {
+    const masterOut = getMasterOutput(runningCtx);
+    const now = runningCtx.currentTime + 0.006;
+    const safeDuration = Math.max(0.02, options.duration);
+    const sampleCount = Math.max(1, Math.floor(runningCtx.sampleRate * safeDuration));
+    const buffer = runningCtx.createBuffer(1, sampleCount, runningCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i += 1) {
+      data[i] = Math.random() * 2 - 1;
+    }
 
-  const source = ctx.createBufferSource();
-  source.buffer = buffer;
+    const source = runningCtx.createBufferSource();
+    source.buffer = buffer;
 
-  const filter = ctx.createBiquadFilter();
-  filter.type = options.filterType;
-  filter.frequency.setValueAtTime(options.filterFreq, now);
+    const filter = runningCtx.createBiquadFilter();
+    filter.type = options.filterType;
+    filter.frequency.setValueAtTime(options.filterFreq, now);
 
-  const gainNode = ctx.createGain();
-  const peak = Math.max(0.0002, options.gain * sfxVolume);
-  gainNode.gain.setValueAtTime(peak, now);
-  gainNode.gain.exponentialRampToValueAtTime(0.0001, now + options.duration);
+    const gainNode = runningCtx.createGain();
+    const peak = Math.min(0.18, Math.max(0.0002, options.gain * sfxVolume));
+    const attackEnd = now + Math.min(0.005, safeDuration * 0.25);
+    gainNode.gain.setValueAtTime(0.0001, now);
+    gainNode.gain.exponentialRampToValueAtTime(peak, attackEnd);
+    gainNode.gain.exponentialRampToValueAtTime(0.0001, now + safeDuration);
 
-  source.connect(filter);
-  filter.connect(gainNode);
-  gainNode.connect(ctx.destination);
+    source.connect(filter);
+    filter.connect(gainNode);
+    gainNode.connect(masterOut);
 
-  source.start(now);
-  source.stop(now + options.duration + 0.01);
+    source.start(now);
+    source.stop(now + safeDuration + 0.015);
+  });
 }
 
 const COLLECT_COMBO_SCALE = [
@@ -684,8 +757,8 @@ function clearBgmTimer(): void {
 
 /** 포근하고 맑은 오르골·칼림바 느낌의 대기화면 멜로디 음 */
 function playKalimbaNote(ctx: AudioContext, freq: number): void {
-  if (bgmVolume <= 0) return;
-  const now = ctx.currentTime;
+  if (bgmVolume <= 0 || ctx.state !== 'running') return;
+  const now = ctx.currentTime + 0.006;
   const duration = 0.56;
 
   const osc = ctx.createOscillator();
@@ -698,15 +771,15 @@ function playKalimbaNote(ctx: AudioContext, freq: number): void {
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
   osc.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(getMasterOutput(ctx));
   osc.start(now);
   osc.stop(now + duration + 0.03);
 }
 
 /** 잔잔하게 깔리는 대기화면 저음 패드/하프 음 */
 function playCalmBassNote(ctx: AudioContext, freq: number): void {
-  if (bgmVolume <= 0) return;
-  const now = ctx.currentTime;
+  if (bgmVolume <= 0 || ctx.state !== 'running') return;
+  const now = ctx.currentTime + 0.006;
   const duration = 0.64;
 
   const osc = ctx.createOscillator();
@@ -719,15 +792,15 @@ function playCalmBassNote(ctx: AudioContext, freq: number): void {
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
   osc.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(getMasterOutput(ctx));
   osc.start(now);
   osc.stop(now + duration + 0.03);
 }
 
 /** 마림바/실로폰 느낌의 부드럽고 통통 튀는 멜로디 음 */
 function playMarimbaNote(ctx: AudioContext, freq: number, stepSeconds: number): void {
-  if (bgmVolume <= 0) return;
-  const now = ctx.currentTime;
+  if (bgmVolume <= 0 || ctx.state !== 'running') return;
+  const now = ctx.currentTime + 0.006;
   const duration = Math.min(0.2, stepSeconds * 0.82);
 
   const osc = ctx.createOscillator();
@@ -740,15 +813,15 @@ function playMarimbaNote(ctx: AudioContext, freq: number, stepSeconds: number): 
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
   osc.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(getMasterOutput(ctx));
   osc.start(now);
   osc.stop(now + duration + 0.02);
 }
 
 /** 둥글고 탄력 있는 스타카토 베이스 음 */
 function playBounceBassNote(ctx: AudioContext, freq: number, stepSeconds: number): void {
-  if (bgmVolume <= 0) return;
-  const now = ctx.currentTime;
+  if (bgmVolume <= 0 || ctx.state !== 'running') return;
+  const now = ctx.currentTime + 0.006;
   const duration = Math.min(0.15, stepSeconds * 0.65);
 
   const osc = ctx.createOscillator();
@@ -761,7 +834,7 @@ function playBounceBassNote(ctx: AudioContext, freq: number, stepSeconds: number
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
   osc.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(getMasterOutput(ctx));
   osc.start(now);
   osc.stop(now + duration + 0.02);
 }
@@ -771,8 +844,14 @@ function playCurrentBgmStep(): void {
     return;
   }
 
+  // 탭이 백그라운드이거나 AudioContext가 suspended 상태면 절대 예약하지 않는다!
+  // (suspended 상태에서 예약이 쌓이면 버튼 클릭 시 한꺼번에 폭발하는 큰 소음의 원인이 됨)
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+    return;
+  }
+
   const ctx = getAudioContext();
-  if (!ctx) {
+  if (!ctx || ctx.state !== 'running') {
     return;
   }
 

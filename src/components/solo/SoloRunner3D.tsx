@@ -625,9 +625,9 @@ export function SoloRunner3D({ student, muted, onFinish }: SoloGameProps) {
   }, [student]);
 
   return (
-    <div className="flex flex-col gap-3 rounded border border-[var(--border)] bg-[var(--surface)] p-4">
+    <div className="toy-card flex flex-col gap-3 p-4">
       {/* 간결한 아이콘 + 큰 숫자 HUD */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--border)] pb-2.5">
         <div className="flex items-center gap-1.5" aria-label={`남은 하트 ${hearts}개`}>
           {[0, 1, 2].map((i) => (
             <Heart
@@ -642,25 +642,25 @@ export function SoloRunner3D({ student, muted, onFinish }: SoloGameProps) {
           ))}
         </div>
 
-        <div className="flex items-center gap-3 font-extrabold tabular-nums">
+        <div className="flex items-center gap-3 tabular-nums">
           {combo >= 2 && (
-            <span className="rounded border border-[#18181B] bg-[#FACC15] px-2 py-0.5 text-xs text-[#18181B]">
+            <span className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-3 py-0.5 text-sm text-white">
               {combo} COMBO
             </span>
           )}
-          <span className="inline-flex items-center gap-1 text-xl text-[var(--accent)]">
-            <Star className="h-5 w-5 fill-current" aria-hidden="true" />
+          <span className="font-hud game-text-3d-sm inline-flex items-center gap-1 text-2xl text-[#FACC15]">
+            <Star className="h-5 w-5 fill-[#FACC15] text-[#1e293b]" aria-hidden="true" />
             <span>{score}</span>
           </span>
-          <span className="inline-flex items-center gap-1 rounded border border-[#18181B] bg-[var(--bg)] px-2.5 py-0.5 text-base text-[var(--text)]">
-            <Clock className="h-4 w-4" aria-hidden="true" />
+          <span className="font-hud game-text-3d-sm inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#38BDF8] px-3 py-0.5 text-xl text-white">
+            <Clock className="h-4 w-4 text-white" aria-hidden="true" />
             <span>{timeLeft}</span>
           </span>
         </div>
       </div>
 
       {/* 3D 러너 캔버스 (어디든 터치/클릭 시 즉각 점프!) */}
-      <div className="relative overflow-hidden rounded border-2 border-[#18181B] bg-[var(--bg)]">
+      <div className="relative overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[var(--bg)]">
         <div
           ref={containerRef}
           onPointerDown={triggerJump}
@@ -672,12 +672,12 @@ export function SoloRunner3D({ student, muted, onFinish }: SoloGameProps) {
         {popups.map((popup) => (
           <div
             key={popup.id}
-            className={`pointer-events-none absolute top-1/3 -translate-x-1/2 animate-bounce rounded border border-[#18181B] px-2.5 py-1 text-sm font-extrabold tabular-nums ${
+            className={`animate-pop-in font-hud game-text-3d pointer-events-none absolute top-1/4 -translate-x-1/2 text-2xl tabular-nums sm:text-3xl ${
               popup.tone === 'hit'
-                ? 'bg-[#18181B] text-white'
+                ? 'text-[#FB7185]'
                 : popup.tone === 'star'
-                  ? 'bg-[#FACC15] text-[#18181B]'
-                  : 'bg-[var(--surface)] text-[var(--accent)]'
+                  ? 'text-[#FACC15]'
+                  : 'text-[#FFFFFF]'
             }`}
             style={{ left: `${popup.xPct}%` }}
           >
@@ -694,7 +694,7 @@ export function SoloRunner3D({ student, muted, onFinish }: SoloGameProps) {
             e.preventDefault();
             moveLeft();
           }}
-          className="inline-flex min-h-[72px] touch-none items-center justify-center gap-1.5 rounded border-2 border-[#18181B] bg-[var(--bg)] text-base font-extrabold text-[var(--text)] active:scale-95 active:bg-[var(--accent)] active:text-white"
+          className="toy-btn inline-flex min-h-[72px] touch-none items-center justify-center gap-1.5 rounded-[20px] border-[3px] border-[#1e293b] bg-[var(--surface)] text-base font-black text-[var(--text)]"
         >
           <ArrowLeft className="h-6 w-6" aria-hidden="true" />
           <span>왼쪽</span>
@@ -706,7 +706,7 @@ export function SoloRunner3D({ student, muted, onFinish }: SoloGameProps) {
             e.preventDefault();
             triggerJump();
           }}
-          className="inline-flex min-h-[72px] touch-none items-center justify-center gap-1.5 rounded border-2 border-[var(--accent)] bg-[var(--accent)] text-base font-extrabold text-white active:scale-95"
+          className="toy-btn toy-btn-accent inline-flex min-h-[72px] touch-none items-center justify-center gap-1.5 rounded-[20px] border-[3px] border-[#1e293b] text-lg font-black text-white"
         >
           <ArrowUp className="h-6 w-6" aria-hidden="true" />
           <span>점프!</span>
@@ -718,7 +718,7 @@ export function SoloRunner3D({ student, muted, onFinish }: SoloGameProps) {
             e.preventDefault();
             moveRight();
           }}
-          className="inline-flex min-h-[72px] touch-none items-center justify-center gap-1.5 rounded border-2 border-[#18181B] bg-[var(--bg)] text-base font-extrabold text-[var(--text)] active:scale-95 active:bg-[var(--accent)] active:text-white"
+          className="toy-btn inline-flex min-h-[72px] touch-none items-center justify-center gap-1.5 rounded-[20px] border-[3px] border-[#1e293b] bg-[var(--surface)] text-base font-black text-[var(--text)]"
         >
           <span>오른쪽</span>
           <ArrowRight className="h-6 w-6" aria-hidden="true" />

@@ -458,25 +458,30 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
   }, [student]);
 
   return (
-    <div className="flex flex-col gap-3 rounded border border-[var(--border)] bg-[var(--surface)] p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2.5">
-        <span className="text-xs font-extrabold text-[var(--accent)]">
+    <div className="toy-card flex flex-col gap-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--border)] pb-2.5">
+        <span
+          key={hitNotice}
+          className="animate-pop-in font-hud game-text-3d-sm text-base text-[#4ADE80] sm:text-lg"
+        >
           {hitNotice}
         </span>
-        <div className="flex items-center gap-2.5 text-sm font-extrabold tabular-nums">
+        <div className="flex items-center gap-2.5 tabular-nums">
           {combo >= 3 && (
-            <span className="rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-xs text-[var(--accent)]">
-              {combo} 콤보!
+            <span className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-3 py-0.5 text-sm text-white">
+              {combo} COMBO!
             </span>
           )}
-          <span className="text-[var(--accent)]">점수 {score}점</span>
-          <span className="rounded border border-[#18181B] bg-[var(--bg)] px-2.5 py-0.5 text-[var(--text)]">
+          <span className="font-hud game-text-3d-sm text-2xl text-[#FACC15]">
+            {score}
+          </span>
+          <span className="font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#38BDF8] px-3 py-0.5 text-xl text-white">
             {timeLeft}초
           </span>
         </div>
       </div>
 
-      <div className="overflow-hidden rounded border-2 border-[#18181B] bg-[#ECFDF5]">
+      <div className="overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#ECFDF5]">
         <div
           ref={containerRef}
           className="h-[380px] w-full touch-none cursor-pointer"

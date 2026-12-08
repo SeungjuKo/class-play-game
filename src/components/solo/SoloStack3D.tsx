@@ -664,32 +664,32 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
   }, [student]);
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="toy-card flex flex-col gap-3 p-4">
       {/* 상단 HUD */}
-      <div className="grid grid-cols-3 gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-center">
+      <div className="grid grid-cols-3 gap-2 rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-center">
         <div>
-          <p className="text-[11px] font-bold text-[var(--muted)]">점수</p>
-          <p className="text-lg font-extrabold tabular-nums text-[var(--accent)]">
+          <p className="text-[11px] font-extrabold text-[var(--muted)]">점수</p>
+          <p className="font-hud game-text-3d-sm text-2xl tabular-nums text-[#FACC15]">
             {score}
           </p>
         </div>
         <div>
-          <p className="text-[11px] font-bold text-[var(--muted)]">쌓은 층</p>
-          <p className="text-lg font-extrabold tabular-nums text-[var(--text)]">
+          <p className="text-[11px] font-extrabold text-[var(--muted)]">쌓은 층</p>
+          <p className="font-hud game-text-3d-sm text-2xl tabular-nums text-white">
             {level} / {MAX_LEVEL}
           </p>
         </div>
         <div>
-          <p className="text-[11px] font-bold text-[var(--muted)]">연속 퍼펙트</p>
-          <p className="inline-flex items-center justify-center gap-1 text-lg font-extrabold tabular-nums text-[#D97706]">
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
+          <p className="text-[11px] font-extrabold text-[var(--muted)]">연속 퍼펙트</p>
+          <p className="font-hud game-text-3d-sm inline-flex items-center justify-center gap-1 text-2xl tabular-nums text-[#38BDF8]">
+            <Sparkles className="h-4 w-4 text-[#FACC15]" aria-hidden="true" />
             <span>{perfectStreak}</span>
           </p>
         </div>
       </div>
 
       {/* 3D 캔버스 뷰포트 (터치로 즉시 쌓기) */}
-      <div className="relative h-[360px] w-full overflow-hidden rounded border border-[var(--border)] bg-[#DFF1FA] sm:h-[420px]">
+      <div className="relative h-[360px] w-full overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#DFF1FA] sm:h-[420px]">
         <div
           ref={containerRef}
           onPointerDown={triggerDrop}
@@ -698,7 +698,10 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
         />
 
         {feedback && (
-          <div className="pointer-events-none absolute left-1/2 top-4 -translate-x-1/2 rounded border border-[#18181B] bg-[var(--surface)] px-3.5 py-1.5 text-sm font-extrabold text-[var(--accent)]">
+          <div
+            key={feedback}
+            className="animate-pop-in font-hud game-text-3d pointer-events-none absolute left-1/2 top-5 -translate-x-1/2 whitespace-nowrap text-2xl text-[#FACC15] sm:text-3xl"
+          >
             {feedback}
           </div>
         )}
@@ -711,9 +714,9 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
           e.preventDefault();
           triggerDrop();
         }}
-        className="inline-flex min-h-[60px] w-full touch-none items-center justify-center gap-2 rounded border border-[#18181B] bg-[var(--accent)] px-6 py-3.5 text-lg font-extrabold text-white transition-transform active:scale-[0.98]"
+        className="toy-btn toy-btn-accent inline-flex min-h-[64px] w-full touch-none items-center justify-center gap-2 rounded-[20px] border-[3px] border-[#1e293b] px-6 py-3.5 text-xl font-black text-white"
       >
-        <Layers className="h-5 w-5" aria-hidden="true" />
+        <Layers className="h-6 w-6" aria-hidden="true" />
         <span>딱! 쌓기</span>
         <span className="hidden text-xs font-bold opacity-85 sm:inline">
           (스페이스바 / 화면 터치)

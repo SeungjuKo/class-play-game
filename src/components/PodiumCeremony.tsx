@@ -207,13 +207,12 @@ export function PodiumCeremony({
                 {/* 큰 순위 숫자 */}
                 <div className="flex items-baseline justify-center gap-0.5">
                   <span
-                    className="text-3xl font-black leading-none tabular-nums sm:text-5xl"
-                    style={{ color: podiumColors.numColor }}
+                    className="font-hud game-text-3d-sm text-3xl leading-none text-white sm:text-5xl"
                   >
                     {entry.rank}
                   </span>
                   <span
-                    className="text-xs font-extrabold sm:text-sm"
+                    className="font-jua text-sm font-bold sm:text-base"
                     style={{ color: podiumColors.numColor }}
                   >
                     등
@@ -223,7 +222,7 @@ export function PodiumCeremony({
                 {/* 점수 + 차등 코인 보상 배지 */}
                 <div className="flex flex-col items-center gap-1">
                   <span
-                    className="rounded border border-[#18181B] px-2 py-0.5 text-[11px] font-extrabold tabular-nums sm:text-xs"
+                    className="font-hud rounded-xl border-2 border-[#1E293B] px-2.5 py-0.5 text-xs sm:text-sm"
                     style={{
                       backgroundColor: podiumColors.badgeBg,
                       color: podiumColors.badgeText,
@@ -233,7 +232,7 @@ export function PodiumCeremony({
                   </span>
 
                   {entry.rewardCoins !== null && (
-                    <span className="inline-flex items-center gap-0.5 rounded border border-[#18181B] bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums text-white sm:px-2 sm:text-xs">
+                    <span className="animate-pop-in font-hud inline-flex items-center gap-0.5 rounded-xl border-2 border-[#1E293B] bg-[var(--accent)] px-2 py-0.5 text-xs text-white sm:text-sm">
                       <CoinSvg size={12} />
                       <span>+{entry.rewardCoins}</span>
                     </span>

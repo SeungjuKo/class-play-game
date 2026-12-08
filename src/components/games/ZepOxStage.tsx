@@ -24,43 +24,70 @@ interface FireworkParticle {
   maxLife: number;
 }
 
-function createZoneLabelTexture(zoneNumber: number, label: string, bg: string): THREE.CanvasTexture {
+function drawZoneLabelCanvas(
+  canvas: HTMLCanvasElement,
+  zoneNumber: number,
+  label: string,
+  bg: string,
+): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = '#1E293B';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
+
+  // 구역 번호 배지
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(28, 28, 134, 52);
+  ctx.strokeStyle = '#1E293B';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(28, 28, 134, 52);
+  ctx.fillStyle = '#1E293B';
+  ctx.font = '400 30px "Jua", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`${zoneNumber}구역`, 95, 56);
+
+  // 중앙 라벨 텍스트 (3D 배경 위 고가독성 외곽선 + 입체 그림자)
+  const fontSize = label.length <= 2 ? 156 : label.length <= 6 ? 72 : 52;
+  ctx.font = `400 ${fontSize}px "Black Han Sans", "Jua", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const text = label.length > 12 ? `${label.slice(0, 11)}…` : label;
+
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 14;
+  ctx.strokeStyle = '#1E293B';
+  ctx.strokeText(text, canvas.width / 2, canvas.height / 2 + 24);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 24);
+}
+
+function createZoneLabelTexture(
+  zoneNumber: number,
+  label: string,
+  bg: string,
+): { tex: THREE.CanvasTexture; redraw: () => void } {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 384;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  drawZoneLabelCanvas(canvas, zoneNumber, label, bg);
 
-    ctx.strokeStyle = '#18181B';
-    ctx.lineWidth = 14;
-    ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
-
-    // 구역 번호 배지
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(28, 28, 128, 50);
-    ctx.strokeStyle = '#18181B';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(28, 28, 128, 50);
-    ctx.fillStyle = '#18181B';
-    ctx.font = 'bold 28px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`${zoneNumber}구역`, 92, 54);
-
-    // 중앙 라벨 텍스트
-    ctx.fillStyle = '#18181B';
-    const fontSize = label.length <= 2 ? 150 : label.length <= 6 ? 68 : 48;
-    ctx.font = `900 ${fontSize}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const text = label.length > 12 ? `${label.slice(0, 11)}…` : label;
-    ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 22);
-  }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+
+  return {
+    tex,
+    redraw: () => {
+      drawZoneLabelCanvas(canvas, zoneNumber, label, bg);
+      tex.needsUpdate = true;
+    },
+  };
 }
 
 /**
@@ -192,6 +219,8 @@ export function ZepOxStage({ state }: ZepOxStageProps) {
     }
     const platforms: ZonePlatform[] = [];
     const zoneColors = ['#DCFCE7', '#FEF9C3', '#DBEAFE', '#FCE7F3'];
+    const redrawHandlers: Array<() => void> = [];
+    let fontWaitCancelled = false;
 
     zones.forEach((zone) => {
       let cols = 2;
@@ -214,11 +243,12 @@ export function ZepOxStage({ state }: ZepOxStageProps) {
       pivot.position.set(cx, 0, cz - pd / 2);
       scene.add(pivot);
 
-      const tex = createZoneLabelTexture(
+      const { tex, redraw } = createZoneLabelTexture(
         zone.index + 1,
         zone.label,
         zoneColors[zone.index % zoneColors.length],
       );
+      redrawHandlers.push(redraw);
       const topMat = new THREE.MeshStandardMaterial({
         map: tex,
         roughness: 0.65,
@@ -239,6 +269,16 @@ export function ZepOxStage({ state }: ZepOxStageProps) {
 
       platforms.push({ index: zone.index, pivot, mat: sideMat });
     });
+
+    // Google Fonts(Jua, Black Han Sans) 로드 완료 후 3D 구역 CanvasTexture 재렌더링
+    if (typeof document !== 'undefined' && 'fonts' in document) {
+      void document.fonts.ready.then(() => {
+        if (fontWaitCancelled) return;
+        for (const redraw of redrawHandlers) {
+          redraw();
+        }
+      });
+    }
 
     // 우리반 3명 3D 풀바디 아바타
     interface RunnerAvatar {
@@ -422,6 +462,7 @@ export function ZepOxStage({ state }: ZepOxStageProps) {
     window.addEventListener('resize', handleResize);
 
     return () => {
+      fontWaitCancelled = true;
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', handleResize);
       for (const r of runners) {

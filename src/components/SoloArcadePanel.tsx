@@ -259,16 +259,16 @@ export function SoloArcadePanel({
   // 1) 게임 완료 결과 화면
   if (finishState) {
     return (
-      <section className="relative mx-auto max-w-xl overflow-hidden rounded border-2 border-[#18181B] bg-[var(--surface)] p-5 text-center sm:p-8">
+      <section className="toy-card relative mx-auto max-w-xl overflow-hidden p-5 text-center sm:p-8">
         <ConfettiBurst triggerKey={confettiKey} />
 
         <div className="mb-3 flex items-center justify-center gap-2">
-          <span className="rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-0.5 text-xs font-extrabold text-[var(--muted)]">
+          <span className="rounded-full border-2 border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-0.5 text-xs font-extrabold text-[var(--muted)]">
             {activeMeta?.title}
           </span>
           {finishState.isNewRecord && (
-            <span className="inline-flex items-center gap-1 rounded border border-[#18181B] bg-[#FACC15] px-2.5 py-0.5 text-xs font-extrabold text-[#18181B]">
-              <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="animate-pop-in font-hud game-text-3d-sm inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-3 py-0.5 text-xs text-white">
+              <Trophy className="h-3.5 w-3.5 text-[#1e293b]" aria-hidden="true" />
               <span>신기록 달성!</span>
             </span>
           )}
@@ -279,31 +279,31 @@ export function SoloArcadePanel({
           <NeonNameTag student={student} size="md" />
         </div>
 
-        <h2 className="text-2xl font-extrabold tracking-tight text-[var(--text)] sm:text-3xl">
+        <h2 className="animate-pop-in font-hud game-text-3d text-3xl tracking-tight text-[#FACC15] sm:text-4xl">
           멋지게 완주했어요!
         </h2>
-        <p className="mt-1.5 text-sm font-semibold text-[var(--muted)]">
+        <p className="mt-2 text-sm font-bold text-[var(--muted)]">
           {finishState.summary}
         </p>
 
         {/* 점수 + 획득 코인 */}
         <div className="mt-5 grid grid-cols-2 gap-3">
-          <div className="rounded border border-[var(--border)] bg-[var(--bg)] p-4">
-            <p className="text-xs font-bold text-[var(--muted)]">획득 점수</p>
-            <p className="mt-1 text-3xl font-extrabold tabular-nums text-[var(--text)]">
+          <div className="rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] p-4">
+            <p className="text-xs font-extrabold text-[var(--muted)]">획득 점수</p>
+            <p className="font-hud game-text-3d-sm mt-1 text-3xl tabular-nums text-white sm:text-4xl">
               {finishState.score}
             </p>
           </div>
-          <div className="rounded border-2 border-[var(--accent)] bg-[var(--accent-soft)] p-4">
-            <p className="text-xs font-bold text-[var(--accent)]">보상 코인</p>
-            <p className="mt-1 inline-flex items-center justify-center gap-1.5 text-2xl font-extrabold tabular-nums text-[var(--accent)] sm:text-3xl">
+          <div className="rounded-2xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] p-4">
+            <p className="text-xs font-extrabold text-[var(--accent)]">보상 코인</p>
+            <p className="animate-pop-in font-hud game-text-3d-sm mt-1 inline-flex items-center justify-center gap-1.5 text-2xl tabular-nums text-[#FACC15] sm:text-3xl">
               <CoinSvg size={22} />
-              <span>+{finishState.earnedCoins} 코인</span>
+              <span>+{finishState.earnedCoins}</span>
             </p>
           </div>
         </div>
 
-        <p className="mt-3 text-xs font-bold tabular-nums text-[var(--muted)]">
+        <p className="mt-3 text-xs font-extrabold tabular-nums text-[var(--muted)]">
           {student.name}의 현재 보유 코인: {getStudentCoins(student)} 코인
         </p>
 
@@ -312,7 +312,7 @@ export function SoloArcadePanel({
           <button
             type="button"
             onClick={() => handleStartGame(finishState.gameId)}
-            className="inline-flex min-h-[50px] flex-1 items-center justify-center gap-1.5 rounded border border-[#18181B] bg-[var(--accent)] px-4 py-2.5 text-sm font-extrabold text-white transition-opacity hover:opacity-95"
+            className="toy-btn toy-btn-accent inline-flex min-h-[54px] flex-1 items-center justify-center gap-1.5 rounded-[20px] border-[3px] border-[#1e293b] px-4 py-2.5 text-sm font-black text-white"
           >
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
             <span>다시 하기 (Space)</span>
@@ -323,7 +323,7 @@ export function SoloArcadePanel({
               setFinishState(null);
               setActiveGameId(null);
             }}
-            className="inline-flex min-h-[50px] flex-1 items-center justify-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
+            className="toy-btn inline-flex min-h-[54px] flex-1 items-center justify-center gap-1.5 rounded-[20px] border-[3px] border-[#1e293b] bg-[var(--surface)] px-4 py-2.5 text-sm font-black text-[var(--text)]"
           >
             <Gamepad2 className="h-4 w-4" aria-hidden="true" />
             <span>다른 게임 고르기</span>
@@ -332,10 +332,10 @@ export function SoloArcadePanel({
             <button
               type="button"
               onClick={onOpenShop}
-              className="inline-flex min-h-[50px] flex-1 items-center justify-center gap-1.5 rounded border border-[#18181B] bg-[#18181B] px-4 py-2.5 text-sm font-extrabold text-white transition-opacity hover:opacity-90"
+              className="toy-btn toy-btn-cocoa inline-flex min-h-[54px] flex-1 items-center justify-center gap-1.5 rounded-[20px] border-[3px] border-[#1e293b] px-4 py-2.5 text-sm font-black text-white"
             >
               <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-              <span>아바타 상점 가기</span>
+              <span>내 아바타 꾸미기 상점</span>
             </button>
           )}
         </div>
@@ -421,7 +421,7 @@ export function SoloArcadePanel({
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
         <h2 className="text-lg font-black tracking-tight text-[var(--text)] sm:text-xl">
-          {student.name}의 혼자 놀기 3D 게임
+          {student.name}의 게임
         </h2>
         <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-extrabold text-[var(--muted)]">
           <CoinSvg size={14} />
@@ -476,7 +476,7 @@ export function SoloArcadePanel({
               <button
                 type="button"
                 onClick={() => handleStartGame(game.id)}
-                className="toy-btn inline-flex min-h-[48px] w-full items-center justify-center gap-2 border-[#3B302A]/25 px-4 py-2 text-sm font-black text-white"
+                className="toy-btn inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-[20px] border-[3px] border-[#1e293b] px-4 py-2 text-base font-black text-white"
                 style={{ backgroundColor: game.accent }}
               >
                 <Play className="h-4 w-4 fill-current" aria-hidden="true" />

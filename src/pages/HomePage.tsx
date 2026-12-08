@@ -207,11 +207,11 @@ export function HomePage({ students, quizSets: _quizSets, onNavigate }: HomePage
                 {students.map((student) => (
                   <div
                     key={student.id}
-                    className="flex flex-col items-center gap-2 rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] px-2 py-3.5 text-center"
+                    className="flex flex-col items-center gap-1 rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] px-2 py-3.5 text-center"
                   >
                     <StudentAvatar student={student} size={74} />
-                    <NeonNameTag student={student} size="sm" />
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--surface)] px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-[var(--accent)]">
+                    <NeonNameTag student={student} size="md" className="-mt-1" />
+                    <span className="font-hud mt-0.5 inline-flex items-center gap-1 rounded-full bg-[var(--surface)] px-2.5 py-0.5 text-xs text-[var(--accent)]">
                       <CoinSvg size={13} />
                       <span>{getStudentCoins(student)}</span>
                     </span>
@@ -234,7 +234,7 @@ export function HomePage({ students, quizSets: _quizSets, onNavigate }: HomePage
               <button
                 type="button"
                 onClick={() => onNavigate('/teacher')}
-                className="toy-btn inline-flex min-h-[58px] items-center justify-center gap-2 border-[var(--border)] bg-[var(--surface)] px-5 py-3 text-sm font-extrabold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
+                className="toy-btn inline-flex min-h-[58px] items-center justify-center gap-2 bg-[var(--surface)] px-5 py-3 text-base font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
               >
                 <Settings2 className="h-4 w-4" aria-hidden="true" />
                 <span>선생님 준비실</span>

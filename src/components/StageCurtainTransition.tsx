@@ -108,13 +108,13 @@ export function StageCurtainTransition({
 
       {/* 중앙 게임 타이틀 배지 */}
       <div className="absolute inset-0 z-20 flex items-center justify-center p-4">
-        <div className="animate-curtain-badge-pop flex max-w-md flex-col items-center gap-2 rounded border-2 border-[#18181B] bg-[var(--surface)] px-7 py-5 text-center sm:px-10 sm:py-6">
-          <span className="rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-0.5 text-xs font-extrabold tracking-wider text-[var(--accent)]">
+        <div className="toy-card animate-curtain-badge-pop flex max-w-md flex-col items-center gap-2 px-7 py-5 text-center sm:px-10 sm:py-6">
+          <span className="rounded-full border-2 border-[#1E293B] bg-[var(--accent-soft)] px-3.5 py-0.5 text-xs font-bold tracking-wider text-[var(--accent)]">
             {subtitle}
           </span>
           <p
-            className={`font-extrabold tracking-tight text-[var(--text)] ${
-              compact ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'
+            className={`game-text-3d font-jua tracking-tight text-white ${
+              compact ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-4xl'
             }`}
           >
             {gameTitle}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Eye, RotateCcw, Sparkles } from 'lucide-react';
+import { Check, Eye, RotateCcw, Sparkles, X } from 'lucide-react';
 import {
+  DEFAULT_EQUIPMENT,
   getShopItemById,
   getStudentCoins,
   getStudentEquipment,
@@ -117,6 +118,69 @@ export function ShopBoutiquePanel({
     playSoundEffect('pop', false);
   };
 
+  const handleUnequipSlot = (slot: ShopSlot) => {
+    const defaultId = DEFAULT_EQUIPMENT[slot];
+    if (equipped[slot] === defaultId) return;
+    onEquip(defaultId);
+    setPreviewItemId(null);
+    setJumpTrigger((n) => n + 1);
+    playSoundEffect('pop', false);
+  };
+
+  const renderPaperDollSlot = (slot: ShopSlot) => {
+    const equippedId = equipped[slot];
+    const defaultId = DEFAULT_EQUIPMENT[slot];
+    const item = getShopItemById(equippedId);
+    const isDefault = equippedId === defaultId;
+    const isActiveTab = activeSlot === slot;
+
+    return (
+      <div
+        className={`relative flex flex-col items-center rounded-2xl border-2 p-1.5 transition-all ${
+          isActiveTab
+            ? 'border-[var(--accent)] bg-[var(--accent-soft)] shadow-[0_3px_0_#1e293b]'
+            : 'border-[#1e293b] bg-[var(--surface)] shadow-[0_3px_0_rgba(30,41,59,0.22)] hover:border-[var(--accent)]'
+        }`}
+      >
+        {/* 원터치 벗기 (기본 장비가 아닐 때만 표시) */}
+        {!isDefault && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleUnequipSlot(slot);
+            }}
+            title={`${SHOP_SLOT_META[slot].shortLabel} 벗기`}
+            aria-label={`${item?.name ?? SHOP_SLOT_META[slot].shortLabel} 벗기`}
+            className="absolute -top-2 -right-2 z-20 flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#1e293b] bg-[var(--accent)] text-white shadow-[0_2px_0_#1e293b] transition-transform active:translate-y-0.5"
+          >
+            <X className="h-3.5 w-3.5 stroke-[3]" aria-hidden="true" />
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setActiveSlot(slot)}
+          className="flex w-full flex-col items-center gap-0.5 text-center"
+        >
+          <span className="text-[10px] font-bold text-[var(--muted)]">
+            {SHOP_SLOT_META[slot].shortLabel}
+          </span>
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--bg)]">
+            <ShopItemPreviewSvg
+              itemId={equippedId}
+              shirtColor={student.shirtColor}
+              size={42}
+            />
+          </div>
+          <span className="w-full truncate text-[10px] font-extrabold text-[var(--text)]">
+            {isDefault ? '비어 있음' : item?.name ?? '기본'}
+          </span>
+        </button>
+      </div>
+    );
+  };
+
   const isPreviewUnowned =
     previewItem !== null && !ownedSet.has(previewItem.id);
 
@@ -222,32 +286,66 @@ export function ShopBoutiquePanel({
           </button>
         </div>
 
-        {/* 현재 5슬롯 착용 요약 */}
-        {!compact && (
-          <div className="border-t border-[var(--border)] pt-3">
-            <p className="mb-1.5 text-[11px] font-extrabold text-[var(--muted)]">
-              현재 착용 중인 5슬롯 장비
+        {/* 디아블로2 스타일 5슬롯 캐릭터 몸통 장비창 (그림 확인 + 원터치 벗기/이동) */}
+        <div className="rounded-2xl border-2 border-[#1e293b] bg-[#F6EFE2] p-3">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-xs font-black text-[var(--text)]">
+              내 장비창 (5슬롯)
             </p>
-            <ul className="divide-y divide-[var(--border)] text-xs">
-              {SLOTS_ORDER.map((slot) => {
-                const item = getShopItemById(equipped[slot]);
-                return (
-                  <li
-                    key={slot}
-                    className="flex items-center justify-between gap-2 py-1"
-                  >
-                    <span className="font-bold text-[var(--muted)]">
-                      {SHOP_SLOT_META[slot].shortLabel}
-                    </span>
-                    <span className="truncate font-extrabold text-[var(--text)]">
-                      {item?.name ?? '기본'}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
+            <span className="text-[10px] font-bold text-[var(--muted)]">
+              칸 클릭: 갈아입기 · ×: 벗기
+            </span>
           </div>
-        )}
+
+          <div className="relative mx-auto max-w-[268px] py-1">
+            {/* 배경 캐릭터 몸통 실루엣 SVG (머리·몸통·양팔·양다리) */}
+            <svg
+              viewBox="0 0 220 230"
+              className="pointer-events-none absolute inset-0 h-full w-full opacity-35"
+              aria-hidden="true"
+            >
+              {/* 머리 */}
+              <circle cx="110" cy="42" r="24" fill="#CBD5E1" stroke="#64748B" strokeWidth="3" />
+              {/* 목 */}
+              <rect x="102" y="64" width="16" height="12" rx="4" fill="#CBD5E1" />
+              {/* 몸통 */}
+              <rect x="76" y="74" width="68" height="72" rx="18" fill="#CBD5E1" stroke="#64748B" strokeWidth="3" />
+              {/* 왼팔 / 오른팔 */}
+              <path
+                d="M76 86 L42 114 L52 128 L78 106 Z"
+                fill="#CBD5E1"
+                stroke="#64748B"
+                strokeWidth="3"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M144 86 L178 114 L168 128 L142 106 Z"
+                fill="#CBD5E1"
+                stroke="#64748B"
+                strokeWidth="3"
+                strokeLinejoin="round"
+              />
+              {/* 양다리 */}
+              <rect x="82" y="146" width="22" height="62" rx="10" fill="#CBD5E1" stroke="#64748B" strokeWidth="3" />
+              <rect x="116" y="146" width="22" height="62" rx="10" fill="#CBD5E1" stroke="#64748B" strokeWidth="3" />
+            </svg>
+
+            {/* 디아블로2 십자형 5슬롯 배치: 머리 / 왼손-몸통-오른손 / 하의 */}
+            <div className="relative z-10 grid grid-cols-3 items-center gap-2">
+              <div />
+              {renderPaperDollSlot('hat')}
+              <div />
+
+              {renderPaperDollSlot('leftHand')}
+              {renderPaperDollSlot('top')}
+              {renderPaperDollSlot('rightHand')}
+
+              <div />
+              {renderPaperDollSlot('bottom')}
+              <div />
+            </div>
+          </div>
+        </div>
       </aside>
 
       {/* ======================== 오른쪽: 진짜 상점 나무 진열대 ======================== */}
@@ -256,7 +354,7 @@ export function ShopBoutiquePanel({
         <div className="relative bg-[var(--bg)]">
           <div className="flex items-center justify-between border-b-2 border-[#2A211D] bg-[#3B302A] px-4 py-2.5 text-white">
             <span className="text-sm font-black tracking-tight">
-              원촌게임방 보물 상점
+              내 아바타 꾸미기 상점
             </span>
             <span className="hidden text-[11px] font-bold text-white/80 sm:inline">
               누르면 바로 입어볼 수 있어요
@@ -376,25 +474,36 @@ export function ShopBoutiquePanel({
                         </p>
                       </button>
 
-                      {/* 하단 상태별 액션 버튼 */}
+                      {/* 하단 상태별 액션 버튼 (착용/벗기 원터치 토글) */}
                       {isEquipped ? (
-                        <div className="inline-flex h-9 w-full items-center justify-center gap-1 rounded border border-[var(--accent)] bg-[var(--accent-soft)] text-xs font-extrabold text-[var(--accent)]">
-                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>착용 중</span>
-                        </div>
+                        item.id !== DEFAULT_EQUIPMENT[item.slot] ? (
+                          <button
+                            type="button"
+                            onClick={() => handleUnequipSlot(item.slot)}
+                            className="toy-btn inline-flex h-10 w-full items-center justify-center gap-1 bg-[var(--accent-soft)] px-2 text-xs font-bold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white"
+                          >
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>착용 중 · 벗기</span>
+                          </button>
+                        ) : (
+                          <div className="inline-flex h-10 w-full items-center justify-center gap-1 rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] text-xs font-bold text-[var(--muted)]">
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>기본 착용 중</span>
+                          </div>
+                        )
                       ) : isOwned ? (
                         <button
                           type="button"
                           onClick={() => handleEquipItem(item)}
-                          className="h-9 w-full rounded border border-[#18181B] bg-[#18181B] px-2 text-xs font-extrabold text-white transition-transform active:scale-95"
+                          className="toy-btn toy-btn-cocoa h-10 w-full px-2 text-xs font-bold text-white"
                         >
-                          입기
+                          입기!
                         </button>
                       ) : canAfford ? (
                         <button
                           type="button"
                           onClick={() => handleBuyItem(item)}
-                          className="inline-flex h-9 w-full items-center justify-center gap-1 rounded border border-[var(--accent)] bg-[var(--accent)] px-2 text-xs font-extrabold tabular-nums text-white transition-transform active:scale-95"
+                          className="toy-btn toy-btn-accent inline-flex h-10 w-full items-center justify-center gap-1 px-2 text-xs font-bold tabular-nums text-white"
                         >
                           <CoinSvg size={13} />
                           <span>{item.price} 사기</span>
@@ -403,7 +512,7 @@ export function ShopBoutiquePanel({
                         <button
                           type="button"
                           onClick={() => handleSelectPreview(item)}
-                          className="h-9 w-full rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-2 text-[11px] font-bold text-[var(--muted)]"
+                          className="toy-btn h-10 w-full bg-[var(--surface-subtle)] px-2 text-[11px] font-bold text-[var(--muted)]"
                         >
                           미리보기 입어보기
                         </button>

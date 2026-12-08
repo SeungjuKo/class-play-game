@@ -113,31 +113,31 @@ function PersonalQuestionPad({
           <button
             type="button"
             onClick={() => onSubmit('O')}
-            className="flex min-h-[120px] flex-col items-center justify-center gap-1 rounded border-2 border-[#18181B] bg-[var(--bg)] text-[var(--text)] transition-all active:scale-95 active:border-[var(--accent)] active:bg-[var(--accent)] active:text-white hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
+            className="toy-btn flex min-h-[120px] flex-col items-center justify-center gap-1 bg-[var(--bg)] text-[var(--text)] active:bg-[var(--accent)] active:text-white hover:bg-[var(--accent-soft)]"
           >
-            <span className="text-5xl font-extrabold leading-none">O</span>
-            <span className="text-sm font-bold">맞아요</span>
+            <span className="font-hud text-5xl leading-none">O</span>
+            <span className="text-base font-bold">맞아요</span>
           </button>
           <button
             type="button"
             onClick={() => onSubmit('X')}
-            className="flex min-h-[120px] flex-col items-center justify-center gap-1 rounded border-2 border-[#18181B] bg-[var(--bg)] text-[var(--text)] transition-all active:scale-95 active:border-[var(--accent)] active:bg-[var(--accent)] active:text-white hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
+            className="toy-btn flex min-h-[120px] flex-col items-center justify-center gap-1 bg-[var(--bg)] text-[var(--text)] active:bg-[var(--accent)] active:text-white hover:bg-[var(--accent-soft)]"
           >
-            <span className="text-5xl font-extrabold leading-none">X</span>
-            <span className="text-sm font-bold">아니에요</span>
+            <span className="font-hud text-5xl leading-none">X</span>
+            <span className="text-base font-bold">아니에요</span>
           </button>
         </div>
       )}
 
       {/* 객관식 / 그림 */}
       {(question.type === 'multiple' || question.type === 'image') && (
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {question.options.map((opt, idx) => (
             <button
               key={idx}
               type="button"
               onClick={() => onSubmit(String(idx))}
-              className="flex min-h-[84px] items-center gap-3 rounded border-2 border-[#18181B] bg-[var(--bg)] px-4 py-3 text-left text-base font-extrabold text-[var(--text)] transition-all active:scale-95 active:border-[var(--accent)] active:bg-[var(--accent)] active:text-white hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
+              className="toy-btn flex min-h-[84px] items-center gap-3 bg-[var(--bg)] px-4 py-3 text-left text-lg font-bold text-[var(--text)] active:bg-[var(--accent)] active:text-white hover:bg-[var(--accent-soft)]"
             >
               <ShapeMarker index={idx} size={24} />
               <span className="min-w-0 flex-1 leading-snug">{opt}</span>

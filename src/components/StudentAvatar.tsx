@@ -26,22 +26,25 @@ const IDLE_DELAY_BY_STUDENT: Record<StudentId, string> = {
 
 const NEON_THEMES: Record<
   StudentId,
-  { color: string; glow: string; border: string }
+  { color: string; glow: string; outerGlow: string; delay: string }
 > = {
   s1: {
-    color: '#00F0FF',
-    glow: '#00C8FF',
-    border: '#00C8FF',
+    color: '#47F9FF',
+    glow: '#00D8FF',
+    outerGlow: '#0091FF',
+    delay: '0s',
   },
   s2: {
-    color: '#39FF88',
+    color: '#76FF7A',
     glow: '#00E676',
-    border: '#00E676',
+    outerGlow: '#00C853',
+    delay: '1.1s',
   },
   s3: {
-    color: '#FF4DF0',
+    color: '#FF70F3',
     glow: '#FF1FD6',
-    border: '#FF1FD6',
+    outerGlow: '#D500F9',
+    delay: '2.2s',
   },
 };
 
@@ -61,8 +64,8 @@ function getMoodAnimationClass(mood: AvatarMood): string {
 }
 
 /**
- * 개성 만점 네온 사인 이름표
- * - s1: 일렉트릭 시안 / s2: 네온 민트·라임 / s3: 네온 핫핑크·마젠타
+ * 번개 네온 이름 글자 (배경·테두리 없음, 오로지 전격 네온 글자만 캐릭터 아래에 표시)
+ * - s1: 일렉트릭 번개 시안 / s2: 볼트 네온 라임 / s3: 플라즈마 네온 핑크
  */
 export function NeonNameTag({
   student,
@@ -76,19 +79,18 @@ export function NeonNameTag({
   const theme = NEON_THEMES[student.id] ?? NEON_THEMES.s1;
   const sizeClass =
     size === 'sm'
-      ? 'px-2 py-0.5 text-[11px] tracking-tight'
+      ? 'text-[15px] leading-tight tracking-wide'
       : size === 'lg'
-        ? 'px-3.5 py-1 text-base tracking-wide'
-        : 'px-2.5 py-0.5 text-xs sm:text-sm tracking-normal';
+        ? 'text-2xl leading-tight tracking-wider'
+        : 'text-lg sm:text-xl leading-tight tracking-wide';
 
   return (
     <span
-      className={`inline-flex max-w-full items-center justify-center truncate rounded bg-[#12141C] font-extrabold select-none ${sizeClass} ${className}`}
+      className={`neon-lightning-text max-w-full truncate px-1 select-none ${sizeClass} ${className}`}
       style={{
         color: theme.color,
-        border: `1.5px solid ${theme.border}`,
-        textShadow: `0 0 4px ${theme.glow}, 0 0 10px ${theme.glow}`,
-        boxShadow: `0 0 6px ${theme.glow}66, inset 0 0 6px ${theme.glow}28`,
+        animationDelay: theme.delay,
+        textShadow: `0 3px 0 #0F172A, 0 0 6px #FFFFFF, 0 0 12px ${theme.glow}, 0 0 22px ${theme.outerGlow}`,
       }}
     >
       {student.name}
@@ -284,9 +286,9 @@ export function StudentAvatar({
   }
 
   return (
-    <div className={`inline-flex flex-col items-center gap-1.5 ${className}`}>
+    <div className={`inline-flex flex-col items-center gap-0.5 ${className}`}>
       {characterVisual}
-      <NeonNameTag student={student} size={nameSize} />
+      <NeonNameTag student={student} size={nameSize} className="-mt-0.5" />
     </div>
   );
 }
