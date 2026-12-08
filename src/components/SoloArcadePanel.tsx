@@ -110,7 +110,7 @@ const SOLO_GAMES: SoloGameMeta[] = [
 
 function SoloGameIconSvg({
   id,
-  className = 'h-[clamp(108px,17vh,148px)] w-[clamp(128px,21vh,176px)]',
+  className = 'h-[clamp(84px,16dvh,148px)] w-[clamp(100px,20dvh,176px)] max-w-full',
 }: {
   id: SoloGameId;
   className?: string;
@@ -478,6 +478,7 @@ export function SoloArcadePanel({
 }: SoloArcadePanelProps) {
   const [activeGameId, setActiveGameId] = useState<SoloGameId | null>(null);
   const [difficulty, setDifficulty] = useState<SoloDifficulty>('normal');
+  const [difficultyPicked, setDifficultyPicked] = useState<boolean>(false);
   const [playKey, setPlayKey] = useState<number>(0);
   const [finishState, setFinishState] = useState<SoloFinishState | null>(null);
   const [highScores, setHighScores] = useState<Record<SoloGameId, number>>(() =>
@@ -515,11 +516,12 @@ export function SoloArcadePanel({
       document.exitFullscreen().catch(() => {});
     }
     setActiveGameId(null);
+    setDifficultyPicked(false);
     setFinishState(null);
   };
 
   // 실제 3D 게임 플레이 중인지 여부를 상위에 알림
-  const isPlayingGame = activeGameId !== null && finishState === null;
+  const isPlayingGame = activeGameId !== null && difficultyPicked && finishState === null;
   useEffect(() => {
     onPlayingChange?.(isPlayingGame);
   }, [isPlayingGame, onPlayingChange]);
@@ -532,11 +534,27 @@ export function SoloArcadePanel({
     }
   }, [student.id]);
 
-  const handleStartGame = useCallback(
+  // 게임 카드 클릭 → 게임 내부 난이도 선택 화면으로 진입
+  const handleOpenGameDifficulty = useCallback(
     (gameId: SoloGameId) => {
       playSoundEffect('pop', muted);
       setFinishState(null);
       setActiveGameId(gameId);
+      setDifficultyPicked(false);
+    },
+    [muted],
+  );
+
+  // 난이도 선택 또는 다시 하기 → 즉시 3D 게임 실행
+  const handleStartGame = useCallback(
+    (gameId: SoloGameId, nextDifficulty?: SoloDifficulty) => {
+      playSoundEffect('boost', muted);
+      if (nextDifficulty) {
+        setDifficulty(nextDifficulty);
+      }
+      setFinishState(null);
+      setActiveGameId(gameId);
+      setDifficultyPicked(true);
       setPlayKey((k) => k + 1);
     },
     [muted],
@@ -653,6 +671,7 @@ export function SoloArcadePanel({
             type="button"
             onClick={() => {
               setFinishState(null);
+              setDifficultyPicked(false);
               setActiveGameId(null);
             }}
             className="toy-btn inline-flex min-h-[54px] flex-1 items-center justify-center gap-1.5 rounded-[20px] border-[3px] border-[#1e293b] bg-[var(--surface)] px-4 py-2.5 text-sm font-black text-[var(--text)]"
@@ -675,7 +694,105 @@ export function SoloArcadePanel({
     );
   }
 
-  // 2) 실제 3D 미니게임 플레이 화면 (화면 100% 꽉 차는 몰입형 풀-뷰포트 오버레이 + 전체화면 토글)
+  // 2-A) 게임 진입 직후 난이도 선택 화면 (쉬움 / 중간 / 어려움 + 중간·어려움 하단 코인 안내)
+  if (activeGameId && !difficultyPicked) {
+    return (
+      <div className="toy-sky-bg fixed inset-0 z-50 flex flex-col overflow-y-auto px-4 py-4 select-none sm:px-6 sm:py-5">
+        {/* 상단 뒤로가기 바 */}
+        <div className="mx-auto flex w-full max-w-4xl shrink-0 items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              playSoundEffect('pop', muted);
+              exitActiveGame();
+            }}
+            className="toy-block-hud inline-flex h-11 items-center gap-1.5 bg-[#FACC15] px-4 text-sm font-bold text-[#1e293b] sm:h-12 sm:px-5 sm:text-base"
+          >
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+            <span>다른 게임</span>
+          </button>
+
+          <span className="toy-block-hud font-hud inline-flex h-11 items-center gap-1.5 bg-white px-4 text-sm text-[#D97706] sm:h-12 sm:text-base">
+            <Trophy className="h-4 w-4 text-[#D97706]" aria-hidden="true" />
+            <span>최고 {highScores[activeGameId] ?? 0}점</span>
+          </span>
+        </div>
+
+        {/* 중앙 게임 일러스트 + 3단계 난이도 선택 장난감 블록 */}
+        <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center gap-5 py-4">
+          <div className="flex flex-col items-center gap-2 text-center">
+            <div className="solo-icon-boing drop-shadow-[0_6px_0_rgba(30,41,59,0.3)]">
+              <SoloGameIconSvg
+                id={activeGameId}
+                className="h-[clamp(112px,20dvh,164px)] w-[clamp(134px,24dvh,196px)]"
+              />
+            </div>
+            <h2
+              className="toy-block-title leading-snug text-white"
+              style={{ fontSize: 'clamp(28px, 4.2vw, 46px)' }}
+            >
+              {activeMeta?.title}
+            </h2>
+            <p className="rounded-full border-[3px] border-[#1e293b] bg-white/95 px-5 py-1.5 text-sm font-extrabold text-[#1e293b] shadow-[0_4px_0_#1e293b] sm:text-base">
+              난이도를 골라 주세요!
+            </p>
+          </div>
+
+          <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-5">
+            {(
+              [
+                {
+                  id: 'easy',
+                  label: '쉬움',
+                  coinNote: null,
+                  gradient: 'from-[#86EFAC] to-[#22C55E]',
+                },
+                {
+                  id: 'normal',
+                  label: '중간',
+                  coinNote: '코인 1.3배 보너스!',
+                  gradient: 'from-[#FDE047] to-[#F59E0B]',
+                },
+                {
+                  id: 'hard',
+                  label: '어려움',
+                  coinNote: '코인 1.7배 보너스!',
+                  gradient: 'from-[#FDA4AF] to-[#E11D48]',
+                },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => handleStartGame(activeGameId, opt.id)}
+                className={`toy-block flex min-h-[104px] flex-col items-center justify-center gap-1.5 bg-gradient-to-b px-4 py-5 sm:min-h-[164px] ${opt.gradient}`}
+              >
+                <span
+                  className="font-jua leading-none text-white"
+                  style={{
+                    fontSize: 'clamp(30px, 3.6vw, 44px)',
+                    paintOrder: 'stroke fill',
+                    WebkitTextStroke: '5px #1e293b',
+                    textShadow: '0 4px 0 #1e293b',
+                  }}
+                >
+                  {opt.label}
+                </span>
+                {opt.coinNote && (
+                  <span className="mt-1 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-white/95 px-3 py-0.5 text-xs font-extrabold text-[#B45309] shadow-[0_2px_0_#1e293b] sm:text-sm">
+                    <CoinSvg size={14} />
+                    <span>{opt.coinNote}</span>
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 2-B) 실제 3D 미니게임 플레이 화면 (화면 100% 꽉 차는 몰입형 풀-뷰포트 오버레이 + 전체화면 토글)
   if (activeGameId) {
     return (
       <div
@@ -812,46 +929,18 @@ export function SoloArcadePanel({
     );
   }
 
-  // 3) 8종 3D 게임 팩 선택 화면 (쉬움/중간/어려움 선택 바 + 4열 × 2행 대칭 장난감 블록 원터치 실행)
+  // 3) 8종 3D 게임 팩 선택 화면 (태블릿 4×2 대칭 + 폰 2×4 반응형 그리드)
   return (
-    <section className="flex min-h-0 flex-1 flex-col gap-3">
-      {/* 쉬움 / 중간 / 어려움 난이도 선택 장난감 바 */}
-      <div className="flex shrink-0 items-center justify-center gap-2.5">
-        {(
-          [
-            { id: 'easy', label: '쉬움', activeBg: 'bg-[#4ADE80] text-[#1e293b]' },
-            { id: 'normal', label: '중간 · 코인 1.3배', activeBg: 'bg-[#FACC15] text-[#1e293b]' },
-            { id: 'hard', label: '어려움 · 코인 1.7배', activeBg: 'bg-[#FB7185] text-white' },
-          ] as const
-        ).map((opt) => {
-          const active = difficulty === opt.id;
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => {
-                playSoundEffect('pop', muted);
-                setDifficulty(opt.id);
-              }}
-              className={`toy-block-hud h-11 px-4 text-sm font-bold sm:px-5 sm:text-base ${
-                active ? opt.activeBg : 'bg-white/95 text-[#475569]'
-              }`}
-            >
-              {opt.label}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-4 gap-3 sm:grid-cols-4 sm:grid-rows-2 sm:gap-4">
+    <section className="flex min-h-0 flex-1 flex-col">
+      <div className="grid min-h-0 flex-1 grid-cols-2 auto-rows-[minmax(172px,1fr)] gap-3 md:grid-cols-4 md:grid-rows-2 md:auto-rows-auto md:gap-4">
         {SOLO_GAMES.map((game) => {
           const best = highScores[game.id] ?? 0;
           return (
             <button
               key={game.id}
               type="button"
-              onClick={() => handleStartGame(game.id)}
-              className={`toy-block flex h-full min-h-0 flex-col items-center justify-between bg-gradient-to-b p-3 sm:p-4 ${game.blockGradient}`}
+              onClick={() => handleOpenGameDifficulty(game.id)}
+              className={`toy-block flex h-full min-h-0 flex-col items-center justify-between bg-gradient-to-b p-2.5 sm:p-3.5 ${game.blockGradient}`}
             >
               {/* 1) 우측 상단 뱃지: 난이도 별점 + 최고 점수 알약 */}
               <div className="relative z-10 flex w-full items-center justify-between gap-1">

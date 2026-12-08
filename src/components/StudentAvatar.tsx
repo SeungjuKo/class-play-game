@@ -15,6 +15,7 @@ interface StudentAvatarProps {
   highlighted?: boolean;
   showName?: boolean;
   nameSize?: 'sm' | 'md' | 'lg';
+  hideShadow?: boolean;
   className?: string;
 }
 
@@ -112,6 +113,7 @@ export function StudentAvatar({
   highlighted = false,
   showName = false,
   nameSize = 'md',
+  hideShadow = false,
   className = '',
 }: StudentAvatarProps) {
   const baseEquipment = useMemo(() => getStudentEquipment(student), [student]);
@@ -210,15 +212,17 @@ export function StudentAvatar({
         />
       </div>
 
-      {/* 발밑 타원형 3D 바닥 그림자 */}
-      <span
-        className="shadow-floor-3d pointer-events-none -mt-2 block"
-        style={{
-          width: Math.round(size * 0.72),
-          height: Math.max(8, Math.round(size * 0.14)),
-        }}
-        aria-hidden="true"
-      />
+      {/* 발밑 타원형 3D 바닥 그림자 (hideShadow=true일 때는 완전히 숨김) */}
+      {!hideShadow && (
+        <span
+          className="shadow-floor-3d pointer-events-none -mt-2 block"
+          style={{
+            width: Math.round(size * 0.72),
+            height: Math.max(8, Math.round(size * 0.14)),
+          }}
+          aria-hidden="true"
+        />
+      )}
     </div>
   ) : (
     /* WebGL 미지원 / 초기 로딩 중 안전 2D SD 폴백 */

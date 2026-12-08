@@ -641,10 +641,10 @@ export function StudentPage({
     selectedStudentId !== null &&
     roomState.gameState.cake.pendingThrowIds.includes(selectedStudentId);
 
-  // ======================== 100vw × 100dvh 장난감 블록형 풀-뷰포트 로비 & 로그인 ========================
+  // ======================== 아이패드·갤럭시탭 풀-뷰포트 + 폰 스크롤 반응형 로비 & 로그인 ========================
   if (activeRoomCode.length !== 4 && (!loggedInStudentId || lobbyView === 'hub')) {
     return (
-      <div className="toy-sky-bg relative flex h-[100dvh] w-[100vw] flex-col overflow-hidden text-[var(--text)] select-none">
+      <div className="toy-sky-bg relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden overflow-y-auto text-[var(--text)] select-none md:h-[100dvh] md:overflow-hidden">
         {/* 천천히 떠다니는 둥근 구름 배경 SVG */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
           <svg
@@ -684,26 +684,28 @@ export function StudentPage({
             className="relative z-10 flex h-full w-full flex-col gap-3 px-4 pt-3 sm:px-6 sm:pt-4"
             style={{ paddingBottom: 'max(28px, env(safe-area-inset-bottom))' }}
           >
-            {/* 상단 타이틀 강조 바 (중복 작은 뱃지 제거 + 우측 소리 버튼) */}
-            <div className="relative flex shrink-0 items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+            {/* 상단 타이틀 강조 바 (정중앙 타이틀 + 우측 소리 버튼, 폰에서도 깨짐 없음) */}
+            <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 md:grid md:grid-cols-[1fr_auto_1fr]">
+              <div className="flex items-center gap-2 justify-self-start">
                 {cleanedInitialCode.length === 4 && (
-                  <span className="toy-block-hud bg-white px-3.5 py-1.5 text-xs font-bold tabular-nums text-[var(--accent)] sm:text-sm">
+                  <span className="toy-block-hud bg-white px-3 py-1.5 text-xs font-bold tabular-nums text-[var(--accent)] sm:px-3.5 sm:text-sm">
                     방 {cleanedInitialCode} 자동 입장
                   </span>
                 )}
               </div>
 
-              {!pendingLoginStudent && (
+              {!pendingLoginStudent ? (
                 <h1
-                  className="toy-block-title pointer-events-none mx-auto text-center leading-tight text-white"
-                  style={{ fontSize: 'clamp(32px, 4vw, 48px)' }}
+                  className="toy-block-title pointer-events-none order-last w-full text-center leading-snug text-white md:order-none md:w-auto md:justify-self-center"
+                  style={{ fontSize: 'clamp(22px, 3.6vw, 44px)' }}
                 >
                   원촌게임방에 오신 걸 환영해요!
                 </h1>
+              ) : (
+                <div className="hidden md:block" />
               )}
 
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="ml-auto flex shrink-0 items-center gap-1.5 justify-self-end sm:gap-2">
                 {!isStandalone && (
                   <button
                     type="button"
@@ -755,7 +757,7 @@ export function StudentPage({
                 </p>
               </div>
             ) : !pendingLoginStudent ? (
-              <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 pt-1 sm:grid-cols-3 sm:gap-5">
+              <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 pt-1 md:grid-cols-3 md:gap-5">
                 {rosterStudents.map((student, idx) => {
                   const cardColors = [
                     'bg-gradient-to-b from-[#FEF08A] to-[#FACC15]',
@@ -777,12 +779,12 @@ export function StudentPage({
                         setPinInput('');
                         setPinError(null);
                       }}
-                      className={`toy-block flex h-full min-h-0 flex-col items-center justify-between px-4 py-4 sm:px-5 sm:py-5 ${cardColors[idx % cardColors.length]}`}
+                      className={`toy-block flex min-h-[340px] flex-col items-center justify-between px-4 py-3 sm:px-5 sm:py-4 md:h-full md:min-h-0 ${cardColors[idx % cardColors.length]}`}
                     >
-                      {/* 1) 캐릭터 무대 영역 (오늘의 상태 말풍선 + 대형 3D 캐릭터 + 원형 후광, 불필요한 밑 선반 제거) */}
-                      <div className="relative flex min-h-0 w-full flex-[58] flex-col items-center justify-center">
+                      {/* 1) 캐릭터 무대 영역 (말풍선 + 초대형 3D 캐릭터 + 원형 후광, 밑 선반/그림자 완전 제거) */}
+                      <div className="relative flex min-h-0 w-full flex-[66] flex-col items-center justify-center overflow-visible">
                         <div
-                          className="pointer-events-none absolute h-48 w-48 rounded-full sm:h-60 sm:w-60"
+                          className="pointer-events-none absolute h-56 w-56 rounded-full md:h-72 md:w-72"
                           style={{
                             background:
                               'radial-gradient(circle, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0.28) 54%, transparent 74%)',
@@ -790,7 +792,7 @@ export function StudentPage({
                           aria-hidden="true"
                         />
                         {student.statusMessage && (
-                          <div className="relative z-20 mb-1.5 max-w-[92%] rounded-2xl border-[3px] border-[#1e293b] bg-white px-3.5 py-1 text-sm font-bold text-[#1e293b] shadow-[0_3px_0_#1e293b] sm:text-base">
+                          <div className="relative z-20 -mb-2 max-w-[92%] rounded-2xl border-[3px] border-[#1e293b] bg-white px-3.5 py-1 text-sm font-bold text-[#1e293b] shadow-[0_3px_0_#1e293b] sm:text-base">
                             <span className="block truncate">{student.statusMessage}</span>
                             <span
                               className="absolute -bottom-2 left-1/2 h-3.5 w-3.5 -translate-x-1/2 rotate-45 border-r-[3px] border-b-[3px] border-[#1e293b] bg-white"
@@ -798,17 +800,24 @@ export function StudentPage({
                             />
                           </div>
                         )}
-                        <div className="relative z-10 flex flex-col items-center justify-center">
-                          <StudentAvatar student={student} size={184} mood="idle" highlighted />
+                        <div className="relative z-10 flex flex-1 items-center justify-center">
+                          <StudentAvatar
+                            student={student}
+                            size={250}
+                            mood="idle"
+                            highlighted
+                            hideShadow
+                            className="[&>div]:!h-[clamp(210px,38dvh,330px)] [&>div]:!w-auto [&>div]:aspect-[108/132]"
+                          />
                         </div>
                       </div>
 
                       {/* 2) 대형 순백색 이름표 + 굵은 진남색 외곽선 & 대형 알약 코인 뱃지 */}
-                      <div className="relative z-10 flex shrink-0 flex-col items-center gap-2 py-1">
+                      <div className="relative z-10 flex shrink-0 flex-col items-center gap-1.5 py-0.5">
                         <span
                           className="font-jua leading-none tracking-wide text-white"
                           style={{
-                            fontSize: 'clamp(28px, 3.5vw, 42px)',
+                            fontSize: 'clamp(28px, 3.4vw, 42px)',
                             paintOrder: 'stroke fill',
                             WebkitTextStroke: '5px #1e293b',
                             textShadow: '0 4px 0 #1e293b',
@@ -817,15 +826,15 @@ export function StudentPage({
                           {student.name}
                         </span>
 
-                        <span className="font-hud inline-flex items-center gap-2 rounded-full border-[3px] border-[#1e293b] bg-white px-5 py-1 text-[22px] leading-none text-[#D97706] shadow-[0_4px_0_#1e293b] sm:text-[26px]">
-                          <CoinSvg size={24} />
+                        <span className="font-hud inline-flex items-center gap-1.5 rounded-full border-[3px] border-[#1e293b] bg-white px-4 py-1 text-[20px] leading-none text-[#D97706] shadow-[0_4px_0_#1e293b] sm:px-5 sm:text-[24px]">
+                          <CoinSvg size={22} />
                           <span>{getStudentCoins(student)}</span>
                         </span>
                       </div>
 
                       {/* 3) 카드 하단 직관적인 '들어가기!' 장난감 버튼 */}
                       <span
-                        className={`relative z-10 mt-2 inline-flex h-13 w-full shrink-0 items-center justify-center rounded-[20px] border-[3px] border-[#1e293b] bg-white text-xl font-bold shadow-[0_5px_0_#1e293b] sm:h-14 sm:text-2xl ${btnAccents[idx % btnAccents.length]}`}
+                        className={`relative z-10 mt-1.5 inline-flex h-12 w-full shrink-0 items-center justify-center rounded-[20px] border-[3px] border-[#1e293b] bg-white text-lg font-bold shadow-[0_5px_0_#1e293b] sm:h-14 sm:text-2xl ${btnAccents[idx % btnAccents.length]}`}
                       >
                         들어가기!
                       </span>
@@ -958,22 +967,23 @@ export function StudentPage({
             className="relative z-10 flex h-full w-full flex-col gap-3 px-3 pt-3 sm:px-4 sm:pt-4"
             style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
           >
-            {/* 상단 컴팩트 HUD 바 (높이 약 12~14%) */}
-            <header className="flex h-[13%] min-h-[62px] max-h-[82px] shrink-0 items-center justify-between gap-3 rounded-[24px] border-[4px] border-[#1e293b] bg-white/95 px-4 shadow-[0_6px_0_#1e293b]">
+            {/* 상단 컴팩트 HUD 바 (아이패드·갤럭시탭·폰 모두 깨짐 없이 적응) */}
+            <header className="flex min-h-[58px] shrink-0 items-center justify-between gap-2 rounded-[22px] border-[4px] border-[#1e293b] bg-white/95 px-3 py-1.5 shadow-[0_6px_0_#1e293b] sm:h-[13%] sm:max-h-[82px] sm:gap-3 sm:rounded-[24px] sm:px-4">
               {/* 좌측: 미니 캐릭터 뱃지 + 환영 문구 */}
-              <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-[3px] border-[#1e293b] bg-[#FEF08A]">
-                  <StudentAvatar student={loggedInProfile} size={42} />
+              <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border-[3px] border-[#1e293b] bg-[#FEF08A] sm:h-12 sm:w-12 sm:rounded-2xl">
+                  <StudentAvatar student={loggedInProfile} size={38} hideShadow />
                 </div>
-                <h1 className="toy-block-title truncate text-xl text-[#FACC15] sm:text-3xl">
-                  원촌게임방에 오신 걸 환영해요!
+                <h1 className="toy-block-title truncate text-base text-[#FACC15] sm:text-2xl lg:text-3xl">
+                  <span className="sm:hidden">원촌게임방</span>
+                  <span className="hidden sm:inline">원촌게임방에 오신 걸 환영해요!</span>
                 </h1>
               </div>
 
               {/* 우측: 코인 카운터 · BGM 토글 · 효과음 토글 · 로그아웃 */}
-              <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
-                <div className="toy-block-hud font-hud flex h-12 items-center gap-1.5 bg-[#FEF08A] px-3.5 text-lg text-[#1e293b] sm:text-xl">
-                  <CoinSvg size={20} />
+              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+                <div className="toy-block-hud font-hud flex h-10 items-center gap-1 bg-[#FEF08A] px-2.5 text-base text-[#1e293b] sm:h-12 sm:gap-1.5 sm:px-3.5 sm:text-xl">
+                  <CoinSvg size={18} />
                   <span>{getStudentCoins(loggedInProfile)}</span>
                 </div>
 
@@ -982,12 +992,12 @@ export function StudentPage({
                   onClick={handleToggleBgm}
                   aria-label={bgmEnabled ? '배경음악 끄기' : '배경음악 켜기'}
                   title={bgmEnabled ? '배경음악 켜짐' : '배경음악 꺼짐'}
-                  className={`toy-block-hud flex h-12 items-center gap-1 px-3 text-xs font-bold sm:text-sm ${
+                  className={`toy-block-hud flex h-10 items-center gap-1 px-2.5 text-xs font-bold sm:h-12 sm:px-3 sm:text-sm ${
                     bgmEnabled ? 'bg-[#A78BFA] text-white' : 'bg-[#E2E8F0] text-[#64748B]'
                   }`}
                 >
-                  <Music className="h-5 w-5" aria-hidden="true" />
-                  <span className="hidden sm:inline">{bgmEnabled ? 'BGM' : 'BGM 끔'}</span>
+                  <Music className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
+                  <span className="hidden md:inline">{bgmEnabled ? 'BGM' : 'BGM 끔'}</span>
                 </button>
 
                 <button
@@ -995,14 +1005,14 @@ export function StudentPage({
                   onClick={handleToggleSfx}
                   aria-label={sfxEnabled ? '효과음 끄기' : '효과음 켜기'}
                   title={sfxEnabled ? '효과음 켜짐' : '효과음 꺼짐'}
-                  className={`toy-block-hud flex h-12 w-12 items-center justify-center ${
+                  className={`toy-block-hud flex h-10 w-10 items-center justify-center sm:h-12 sm:w-12 ${
                     sfxEnabled ? 'bg-[#38BDF8] text-white' : 'bg-[#E2E8F0] text-[#64748B]'
                   }`}
                 >
                   {sfxEnabled ? (
-                    <Volume2 className="h-6 w-6" aria-hidden="true" />
+                    <Volume2 className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
                   ) : (
-                    <VolumeX className="h-6 w-6" aria-hidden="true" />
+                    <VolumeX className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
                   )}
                 </button>
 
@@ -1012,21 +1022,22 @@ export function StudentPage({
                     playSoundEffect('pop', soloMuted);
                     handleLogoutStudent();
                   }}
-                  className="toy-block-hud inline-flex h-12 items-center gap-1.5 bg-[#FB7185] px-4 text-sm font-bold text-white sm:text-base"
+                  aria-label="로그아웃"
+                  className="toy-block-hud inline-flex h-10 items-center gap-1 bg-[#FB7185] px-3 text-xs font-bold text-white sm:h-12 sm:gap-1.5 sm:px-4 sm:text-base"
                 >
-                  <LogOut className="h-5 w-5" aria-hidden="true" />
-                  <span>로그아웃</span>
+                  <LogOut className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
+                  <span className="hidden sm:inline">로그아웃</span>
                 </button>
               </div>
             </header>
 
-            {/* 메인 콘텐츠 영역 (높이 86~88%, 스크롤 없이 화면 꽉 채움) */}
-            <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-row">
-              {/* 좌측(약 38%): 캐릭터 쇼케이스 무대 (파스텔 하늘 + 조명 + 잔디 언덕 + 2배 확대 캐릭터 + 머리 위 말풍선) */}
+            {/* 메인 콘텐츠 영역 (태블릿 100% 꽉 채움 + 폰 세로 스택) */}
+            <div className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row md:gap-4">
+              {/* 좌측(태블릿 38%): 캐릭터 쇼케이스 무대 */}
               <button
                 type="button"
                 onClick={handleTapLobbyAvatar}
-                className="toy-block relative flex h-[38%] w-full shrink-0 flex-col items-center justify-between overflow-hidden bg-gradient-to-b from-[#7DD3FC] via-[#E0F2FE] to-[#FEF9C3] px-4 py-4 md:h-full md:w-[38%]"
+                className="toy-block relative flex min-h-[280px] w-full shrink-0 flex-col items-center justify-between overflow-hidden bg-gradient-to-b from-[#7DD3FC] via-[#E0F2FE] to-[#FEF9C3] px-4 py-4 md:h-full md:min-h-0 md:w-[38%]"
               >
                 {/* 무대 스포트라이트 원형 광선 */}
                 <div
@@ -1062,13 +1073,15 @@ export function StudentPage({
                     />
                   </div>
 
-                  {/* 좌측 패널 높이의 55~60%를 채우는 대형 3D 캐릭터 (불필요한 밑 선반 제거) */}
+                  {/* 좌측 패널 높이의 55~60%를 채우는 대형 3D 캐릭터 (밑 선반/그림자 완전 제거) */}
                   <div className="relative flex flex-col items-center">
                     <StudentAvatar
                       student={loggedInProfile}
-                      size={206}
+                      size={220}
                       mood={avatarJumping ? 'jumping' : 'idle'}
                       highlighted
+                      hideShadow
+                      className="[&>div]:!h-[clamp(180px,34dvh,290px)] [&>div]:!w-auto [&>div]:aspect-[108/132]"
                     />
                   </div>
                 </div>
@@ -1348,7 +1361,7 @@ export function StudentPage({
     );
   }
 
-  // ======================== 100vw × 100dvh 게임 팩 선택 화면 (4×2 대칭 장난감 블록 + 하늘·구름 배경) ========================
+  // ======================== 게임 팩 선택 화면 (태블릿 4×2 풀-뷰포트 + 폰 2×4 반응형) ========================
   if (
     activeRoomCode.length !== 4 &&
     loggedInStudentId &&
@@ -1357,7 +1370,7 @@ export function StudentPage({
   ) {
     return (
       <div
-        className="toy-sky-bg relative flex h-[100dvh] w-[100vw] flex-col overflow-hidden px-3 pt-3 text-[var(--text)] select-none sm:px-5 sm:pt-4"
+        className="toy-sky-bg relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden overflow-y-auto px-3 pt-3 text-[var(--text)] select-none sm:px-5 sm:pt-4 md:h-[100dvh] md:overflow-hidden"
         style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
       >
         {/* 천천히 떠다니는 둥근 구름 배경 SVG */}
@@ -1383,29 +1396,29 @@ export function StudentPage({
           </svg>
         </div>
 
-        {/* 상단 바: 좌측 노란 로비로 버튼 · 중앙 굵은 타이틀 · 우측 코인/사운드/로그아웃 */}
-        <header className="relative z-10 mb-3 flex shrink-0 items-center justify-between gap-2">
+        {/* 상단 바: 3열 균형 그리드로 '{이름}의 게임'을 항상 정중앙에 배치 */}
+        <header className="relative z-10 mb-3 grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2">
           <button
             type="button"
             onClick={() => {
               playSoundEffect('pop', soloMuted);
               setLobbyView('hub');
             }}
-            className="toy-block-hud inline-flex h-12 items-center gap-1.5 bg-[#FACC15] px-4 text-base font-bold text-[#1e293b] sm:px-5 sm:text-lg"
+            className="toy-block-hud inline-flex h-10 items-center gap-1 justify-self-start bg-[#FACC15] px-3 text-sm font-bold text-[#1e293b] sm:h-12 sm:gap-1.5 sm:px-5 sm:text-lg"
           >
-            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+            <ArrowLeft className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
             <span>로비로</span>
           </button>
 
           <h1
-            className="toy-block-title pointer-events-none overflow-visible px-2 py-1.5 text-center leading-snug text-white"
-            style={{ fontSize: 'clamp(28px, 3.6vw, 44px)' }}
+            className="toy-block-title pointer-events-none justify-self-center overflow-visible px-2 py-1.5 text-center leading-snug whitespace-nowrap text-white"
+            style={{ fontSize: 'clamp(22px, 3.6vw, 44px)' }}
           >
             {loggedInProfile.name}의 게임
           </h1>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <span className="toy-block-hud font-hud hidden h-12 items-center gap-1.5 bg-[#FEF08A] px-3.5 text-lg text-[#1e293b] sm:inline-flex">
+          <div className="flex shrink-0 items-center gap-1.5 justify-self-end sm:gap-2">
+            <span className="toy-block-hud font-hud hidden h-12 items-center gap-1.5 bg-[#FEF08A] px-3.5 text-lg text-[#1e293b] md:inline-flex">
               <CoinSvg size={19} />
               <span>{getStudentCoins(loggedInProfile)}</span>
             </span>
@@ -1413,25 +1426,25 @@ export function StudentPage({
               type="button"
               onClick={handleToggleBgm}
               aria-label={bgmEnabled ? '배경음악 끄기' : '배경음악 켜기'}
-              className={`toy-block-hud flex h-12 items-center gap-1 px-3 text-xs font-bold sm:text-sm ${
+              className={`toy-block-hud flex h-10 items-center gap-1 px-2.5 text-xs font-bold sm:h-12 sm:px-3 sm:text-sm ${
                 bgmEnabled ? 'bg-[#A78BFA] text-white' : 'bg-[#E2E8F0] text-[#64748B]'
               }`}
             >
-              <Music className="h-5 w-5" aria-hidden="true" />
-              <span className="hidden md:inline">BGM</span>
+              <Music className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
+              <span className="hidden lg:inline">BGM</span>
             </button>
             <button
               type="button"
               onClick={handleToggleSfx}
               aria-label={sfxEnabled ? '효과음 끄기' : '효과음 켜기'}
-              className={`toy-block-hud flex h-12 w-12 items-center justify-center ${
+              className={`toy-block-hud flex h-10 w-10 items-center justify-center sm:h-12 sm:w-12 ${
                 sfxEnabled ? 'bg-[#38BDF8] text-white' : 'bg-[#E2E8F0] text-[#64748B]'
               }`}
             >
               {sfxEnabled ? (
-                <Volume2 className="h-5 w-5" aria-hidden="true" />
+                <Volume2 className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
               ) : (
-                <VolumeX className="h-5 w-5" aria-hidden="true" />
+                <VolumeX className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
               )}
             </button>
             <button
@@ -1440,10 +1453,11 @@ export function StudentPage({
                 playSoundEffect('pop', soloMuted);
                 handleLogoutStudent();
               }}
-              className="toy-block-hud inline-flex h-12 items-center gap-1 bg-[#FB7185] px-3.5 text-sm font-bold text-white"
+              aria-label="로그아웃"
+              className="toy-block-hud inline-flex h-10 items-center gap-1 bg-[#FB7185] px-2.5 text-xs font-bold text-white sm:h-12 sm:px-3.5 sm:text-sm"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">로그아웃</span>
+              <span className="hidden md:inline">로그아웃</span>
             </button>
           </div>
         </header>
