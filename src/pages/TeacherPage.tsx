@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -9,6 +9,7 @@ import {
   FileSpreadsheet,
   ImagePlus,
   Plus,
+  RefreshCw,
   Trash2,
   Upload,
   X,
@@ -33,6 +34,7 @@ import {
   importQuizSetJson,
   loadPlayHistory,
   parseBulkQuestionsText,
+  syncRosterToServer,
 } from '../data/storage';
 import { FaceCropModal } from '../components/FaceCropModal';
 import { StudentAvatar } from '../components/StudentAvatar';
@@ -128,6 +130,41 @@ export function TeacherPage({
   const [playHistory, setPlayHistory] = useState<PlayHistoryEntry[]>(() =>
     loadPlayHistory(),
   );
+  const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'done' | 'error'>('idle');
+  const [syncMessage, setSyncMessage] = useState<string>(
+    '선생님 PC의 이름·비밀번호·3D 아바타를 아이들 태블릿 서버에 동기화합니다.',
+  );
+  const autoSyncedStudentsRef = useRef<boolean>(false);
+
+  // 탭 1(우리반 3명 관리) 진입 시 선생님 PC 로스터를 서버에 자동 1회 동기화
+  useEffect(() => {
+    if (activeTab !== 'students' || autoSyncedStudentsRef.current) return;
+    autoSyncedStudentsRef.current = true;
+    setSyncState('syncing');
+    void syncRosterToServer(students).then((ok) => {
+      if (ok) {
+        setSyncState('done');
+        setSyncMessage('서버와 자동 동기화됨 · 아이들 태블릿에 최신 비밀번호와 3D 아바타가 적용 중입니다.');
+      } else {
+        setSyncState('idle');
+        setSyncMessage('이 기기에 자동 저장됨 · 배포 환경에서는 "태블릿에 즉시 동기화"를 눌러 서버에 반영할 수 있어요.');
+      }
+    });
+  }, [activeTab, students]);
+
+  const handleManualSyncRoster = async () => {
+    setSyncState('syncing');
+    setSyncMessage('아이들 태블릿 서버로 전송하는 중...');
+    const ok = await syncRosterToServer(students);
+    if (ok) {
+      setSyncState('done');
+      setSyncMessage('동기화 완료! 이제 아이들 태블릿에서 새로고침하면 바로 적용됩니다');
+      markSaved('태블릿 서버 동기화가 완료되었습니다.');
+    } else {
+      setSyncState('error');
+      setSyncMessage('서버 동기화에 실패했어요. 인터넷 연결을 확인한 뒤 다시 눌러 주세요.');
+    }
+  };
 
   const bulkPreview = useMemo(() => parseBulkQuestionsText(bulkText), [bulkText]);
 
@@ -570,9 +607,38 @@ export function TeacherPage({
         {/* ======================== 탭 1: 학생 3명 얼굴 관리 ======================== */}
         {activeTab === 'students' && (
           <section className="space-y-5">
-            <div className="rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3 text-xs font-semibold leading-relaxed text-[var(--text)] sm:text-sm">
-              얼굴 사진은 외부 서버에 올라가지 않고 이 기기 브라우저에만 안전하게
-              저장됩니다. 사진은 자동으로 정사각형 중앙 크롭 및 압축 처리됩니다.
+            {/* 선생님 PC ↔ 아이들 태블릿 서버 동기화 상태 바 */}
+            <div
+              className={`flex flex-col gap-3 rounded border-2 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between ${
+                syncState === 'done'
+                  ? 'border-[#16A34A] bg-[#DCFCE7]'
+                  : syncState === 'error'
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                    : 'border-[#18181B] bg-[var(--surface)]'
+              }`}
+            >
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-xs font-extrabold text-[var(--text)] sm:text-sm">
+                  선생님 PC ↔ 아이들 태블릿 100% 동기화
+                </p>
+                <p className="text-xs font-semibold text-[var(--muted)]">
+                  {syncMessage}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={syncState === 'syncing'}
+                onClick={() => void handleManualSyncRoster()}
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded border border-[#18181B] bg-[var(--accent)] px-4 py-2 text-xs font-extrabold text-white transition-opacity hover:opacity-95 disabled:opacity-60 sm:text-sm"
+              >
+                <RefreshCw
+                  className={`h-4 w-4 ${syncState === 'syncing' ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>
+                  {syncState === 'syncing' ? '동기화 중...' : '태블릿에 즉시 동기화'}
+                </span>
+              </button>
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -622,8 +688,15 @@ export function TeacherPage({
                       >
                         로그인 비밀번호 (4자리 숫자)
                       </label>
-                      <span className="text-[11px] font-semibold tabular-nums text-[var(--muted)]">
-                        기본 {idx === 0 ? '1111' : idx === 1 ? '2222' : '3333'}
+                      <span className="rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-extrabold tabular-nums text-[var(--accent)]">
+                        현재 비밀번호:{' '}
+                        {student.pin && student.pin.length === 4
+                          ? student.pin
+                          : idx === 0
+                            ? '1111'
+                            : idx === 1
+                              ? '2222'
+                              : '3333'}
                       </span>
                     </div>
                     <input

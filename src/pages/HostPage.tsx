@@ -23,7 +23,6 @@ import {
   applyCoinRewardsToStudents,
   calculateCoinRewards,
   equipShopItem,
-  getStudentCoins,
   purchaseShopItem,
 } from '../domain/shopCatalog';
 import {
@@ -90,8 +89,8 @@ import {
   type HostTransport,
 } from '../transport/roomTransport';
 import { ConfettiBurst } from '../components/ConfettiBurst';
+import { PodiumCeremony } from '../components/PodiumCeremony';
 import { ShapeMarker } from '../components/ShapeMarker';
-import { CoinSvg } from '../components/ShopItemArt';
 import { StageCurtainTransition } from '../components/StageCurtainTransition';
 import { NeonNameTag, StudentAvatar } from '../components/StudentAvatar';
 import { BoardStage } from '../components/games/BoardStage';
@@ -1729,79 +1728,98 @@ export function HostPage({
               {/* 하단: 학생 3명 실시간 응답 상태 스트립 + 교사 컨트롤 (자기주도 아케이드 제외) */}
               {!isSelfPacedArcade(roomState.gameType) && (
                 <section className="flex flex-col gap-4 rounded border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-                  {/* 학생 3명 상태 */}
+                  {/* 학생 3명 상태 (실시간 1등/2등/3등 순위 배지 포함) */}
                   <div className="grid flex-1 grid-cols-1 gap-2.5 sm:grid-cols-3">
-                    {roomState.students.map((student) => {
-                      const ans = roomState.answers[student.id];
-                      const score = roomState.studentScores[student.id] ?? 0;
-                      const showResult =
-                        roomState.phase === 'reveal' ||
-                        roomState.phase === 'action' ||
-                        roomState.gameType === 'jump';
+                    {(() => {
+                      const sortedScores = [...roomState.students]
+                        .map((s) => roomState.studentScores[s.id] ?? 0)
+                        .sort((a, b) => b - a);
+                      return roomState.students.map((student) => {
+                        const ans = roomState.answers[student.id];
+                        const score = roomState.studentScores[student.id] ?? 0;
+                        const rank = (sortedScores.indexOf(score) + 1) as 1 | 2 | 3;
+                        const rankStyle =
+                          rank === 1
+                            ? 'border-[#18181B] bg-[#FACC15] text-[#18181B]'
+                            : rank === 2
+                              ? 'border-[#18181B] bg-[#E2E8F0] text-[#1E293B]'
+                              : 'border-[#18181B] bg-[#E2A777] text-[#451A03]';
+                        const showResult =
+                          roomState.phase === 'reveal' ||
+                          roomState.phase === 'action' ||
+                          roomState.gameType === 'jump';
 
-                      let statusText =
-                        roomState.gameType === 'zep-ox'
-                          ? '운동장 달리는 중'
-                          : '생각하는 중';
-                      let highlight = false;
-                      if (roomState.gameType === 'zep-ox' && roomState.phase === 'reveal') {
-                        const eliminated =
-                          roomState.gameState.arcade.zepOx.eliminatedIds.includes(
-                            student.id,
-                          );
-                        statusText = eliminated ? '바닥 열림!' : '정답 구역 생존! (+20점)';
-                        highlight = !eliminated;
-                      } else if (ans) {
-                        if (showResult) {
-                          statusText = ans.isCorrect ? '정답! (+10점)' : '아쉬워요, 다음엔 성공!';
-                          highlight = ans.isCorrect;
-                        } else {
-                          statusText = '응답 완료';
-                          highlight = true;
+                        let statusText =
+                          roomState.gameType === 'zep-ox'
+                            ? '운동장 달리는 중'
+                            : '생각하는 중';
+                        let highlight = false;
+                        if (roomState.gameType === 'zep-ox' && roomState.phase === 'reveal') {
+                          const eliminated =
+                            roomState.gameState.arcade.zepOx.eliminatedIds.includes(
+                              student.id,
+                            );
+                          statusText = eliminated ? '바닥 열림!' : '정답 구역 생존! (+20점)';
+                          highlight = !eliminated;
+                        } else if (ans) {
+                          if (showResult) {
+                            statusText = ans.isCorrect ? '정답! (+10점)' : '아쉬워요, 다음엔 성공!';
+                            highlight = ans.isCorrect;
+                          } else {
+                            statusText = '응답 완료';
+                            highlight = true;
+                          }
                         }
-                      }
 
-                      return (
-                        <div
-                          key={student.id}
-                          className={`flex items-center gap-3 rounded border px-3 py-2.5 ${
-                            highlight
-                              ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                              : 'border-[var(--border)] bg-[var(--bg)]'
-                          }`}
-                        >
-                          <StudentAvatar
-                            student={student}
-                            size={60}
-                            mood={
-                              showResult && highlight
-                                ? 'excited'
-                                : showResult && ans && !ans.isCorrect
-                                  ? 'oops'
-                                  : ans
-                                    ? 'happy'
-                                    : 'idle'
-                            }
-                            highlighted={highlight}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-1">
-                              <NeonNameTag student={student} size="sm" />
-                              <span className="text-xs font-bold tabular-nums text-[var(--muted)]">
-                                {score}점
-                              </span>
+                        return (
+                          <div
+                            key={student.id}
+                            className={`flex items-center gap-3 rounded border px-3 py-2.5 ${
+                              highlight
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                                : 'border-[var(--border)] bg-[var(--bg)]'
+                            }`}
+                          >
+                            <StudentAvatar
+                              student={student}
+                              size={60}
+                              mood={
+                                showResult && highlight
+                                  ? 'excited'
+                                  : showResult && ans && !ans.isCorrect
+                                    ? 'oops'
+                                    : ans
+                                      ? 'happy'
+                                      : 'idle'
+                              }
+                              highlighted={highlight}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className={`inline-flex h-5 items-center rounded border px-1.5 text-[10px] font-black tabular-nums ${rankStyle}`}
+                                  >
+                                    {rank}등
+                                  </span>
+                                  <NeonNameTag student={student} size="sm" />
+                                </div>
+                                <span className="text-xs font-bold tabular-nums text-[var(--muted)]">
+                                  {score}점
+                                </span>
+                              </div>
+                              <p
+                                className={`truncate text-xs font-semibold ${
+                                  highlight ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
+                                }`}
+                              >
+                                {statusText}
+                              </p>
                             </div>
-                            <p
-                              className={`truncate text-xs font-semibold ${
-                                highlight ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
-                              }`}
-                            >
-                              {statusText}
-                            </p>
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      });
+                    })()}
                   </div>
 
                   {/* 교사 진행 컨트롤 */}
@@ -1865,48 +1883,13 @@ export function HostPage({
                 </div>
               </div>
 
-              {/* 3명 모두를 칭찬하는 시상대 */}
-              <div className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-3">
-                {roomState.students.map((student, idx) => {
-                  const score = roomState.studentScores[student.id] ?? 0;
-                  const awards = ['협동 리더상', '반짝 도전상', '최고 집중상'];
-                  const reward = earnedRewards?.[student.id];
-                  const totalCoins = getStudentCoins(student);
-
-                  return (
-                    <div
-                      key={student.id}
-                      className="flex flex-col items-center gap-3 rounded border border-[var(--border)] bg-[var(--bg)] p-5"
-                    >
-                      <span className="rounded border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-xs font-bold text-[var(--accent)]">
-                        {reward ? `${reward.rank}등 · ${awards[idx % awards.length]}` : awards[idx % awards.length]}
-                      </span>
-                      <StudentAvatar
-                        student={student}
-                        size={118}
-                        mood="excited"
-                        highlighted
-                      />
-                      <div className="flex flex-col items-center gap-1.5">
-                        <NeonNameTag student={student} size="lg" />
-                        <p className="text-sm font-bold tabular-nums text-[var(--muted)]">
-                          개인 점수 {score}점
-                        </p>
-                        {reward && (
-                          <span className="inline-flex items-center gap-1 rounded border border-[var(--accent)] bg-[var(--accent)] px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-white">
-                            <CoinSvg size={14} />
-                            <span>+{reward.coins} 코인 획득!</span>
-                          </span>
-                        )}
-                        <p className="inline-flex items-center gap-1 text-xs font-extrabold tabular-nums text-[var(--text)]">
-                          <CoinSvg size={13} />
-                          <span>총 보유 {totalCoins} 코인</span>
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              {/* 1등·2등·3등 입체 포디움 시상대 */}
+              <PodiumCeremony
+                students={roomState.students}
+                studentScores={roomState.studentScores}
+                earnedRewards={earnedRewards}
+                burstKey={finishBurstKey}
+              />
 
               {/* 우리반 아바타 상점 바로 가기 CTA */}
               <div className="mt-6 flex justify-center">
