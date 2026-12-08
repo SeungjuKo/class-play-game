@@ -25,6 +25,9 @@ export function disposeObject3D(root: THREE.Object3D): void {
         if ('map' in mat && mat.map instanceof THREE.Texture) {
           mat.map.dispose();
         }
+        if ('bumpMap' in mat && mat.bumpMap instanceof THREE.Texture) {
+          mat.bumpMap.dispose();
+        }
         mat.dispose();
       }
     }
@@ -57,65 +60,279 @@ export function makeStandardMat(
   });
 }
 
-function createFaceTexture(photoDataUrl: string | null): {
-  texture: THREE.CanvasTexture;
+function rgbToHex(r: number, g: number, b: number): string {
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+  return (
+    '#' +
+    [clamp(r), clamp(g), clamp(b)]
+      .map((v) => v.toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
+/**
+ * 실제 아이 얼굴 입체 굴곡을 3D 스컬프팅한 두상 지오메트리
+ * - 계란형 두상 비율 + 전면 반구 코 콧대/양볼/눈가 안와/입가·턱선 릴리프
+ * - 앞면 정점은 사진 정중앙에 맞물리는 전면 투영 UV, 뒷면은 순수 피부 외곽 UV로 매핑
+ */
+function buildSculptedHeadGeometry(): THREE.SphereGeometry {
+  const radius = 0.62;
+  const geo = new THREE.SphereGeometry(radius, 56, 42);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const uv = geo.attributes.uv as THREE.BufferAttribute;
+
+  for (let i = 0; i < pos.count; i += 1) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+
+    const ny = y / radius; // -1 ~ 1
+    // 이마는 둥글고 턱쪽(y < 0)은 부드럽게 모아지는 계란형 비율
+    const jawTaper =
+      ny < 0
+        ? 1 - 0.14 * Math.pow(-ny, 1.55)
+        : 1 + 0.025 * Math.sin(ny * Math.PI);
+
+    const sx = x * 0.96 * jawTaper;
+    const sy = y * 1.03;
+    let sz = z * 0.94;
+
+    // 전면 반구(z > 0) 해부학 릴리프 스컬프팅
+    if (sz > 0) {
+      const frontWeight = Math.min(1, sz / (radius * 0.45));
+
+      // 코 콧대/코끝 돌출
+      const nose =
+        0.072 *
+        Math.exp(
+          -Math.pow(sx / 0.1, 2) - Math.pow((sy + 0.02) / 0.13, 2),
+        );
+
+      // 양쪽 통통한 볼 돌출
+      const cheekL =
+        0.044 *
+        Math.exp(
+          -Math.pow((sx + 0.24) / 0.15, 2) - Math.pow((sy + 0.07) / 0.14, 2),
+        );
+      const cheekR =
+        0.044 *
+        Math.exp(
+          -Math.pow((sx - 0.24) / 0.15, 2) - Math.pow((sy + 0.07) / 0.14, 2),
+        );
+
+      // 눈가 미세 안와 오목함
+      const eyeL =
+        -0.022 *
+        Math.exp(
+          -Math.pow((sx + 0.2) / 0.11, 2) - Math.pow((sy - 0.09) / 0.08, 2),
+        );
+      const eyeR =
+        -0.022 *
+        Math.exp(
+          -Math.pow((sx - 0.2) / 0.11, 2) - Math.pow((sy - 0.09) / 0.08, 2),
+        );
+
+      // 입가·턱선 부드러운 볼륨
+      const mouth =
+        0.018 *
+        Math.exp(
+          -Math.pow(sx / 0.15, 2) - Math.pow((sy + 0.21) / 0.07, 2),
+        );
+      const chin =
+        0.026 *
+        Math.exp(
+          -Math.pow(sx / 0.18, 2) - Math.pow((sy + 0.36) / 0.12, 2),
+        );
+
+      sz += frontWeight * (nose + cheekL + cheekR + eyeL + eyeR + mouth + chin);
+    }
+
+    pos.setXYZ(i, sx, sy, sz);
+
+    // 전면 투영 구면 UV (뒷면은 외곽 순수 피부 톤 영역으로 매핑해 뒤통수 비침 방지)
+    if (z >= 0) {
+      const u = Math.max(0.02, Math.min(0.98, 0.5 + sx / (radius * 1.62)));
+      const v = Math.max(0.02, Math.min(0.98, 0.5 + sy / (radius * 1.66)));
+      uv.setXY(i, u, v);
+    } else {
+      uv.setXY(i, 0.03, 0.03);
+    }
+  }
+
+  pos.needsUpdate = true;
+  uv.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * 업로드 사진에서 피부 톤(skinHex)과 머리색(hairHex)을 자동 추출한다.
+ */
+function extractPhotoPalette(img: HTMLImageElement): {
+  skinHex: string;
+  hairHex: string;
+} {
+  const sampleSize = 128;
+  const sampleCanvas = document.createElement('canvas');
+  sampleCanvas.width = sampleSize;
+  sampleCanvas.height = sampleSize;
+  const sCtx = sampleCanvas.getContext('2d');
+  if (!sCtx) {
+    return { skinHex: '#FFE4C4', hairHex: '#27272A' };
+  }
+
+  const crop = Math.min(img.naturalWidth, img.naturalHeight);
+  const sx = (img.naturalWidth - crop) / 2;
+  const sy = (img.naturalHeight - crop) / 2;
+  sCtx.drawImage(img, sx, sy, crop, crop, 0, 0, sampleSize, sampleSize);
+
+  const imgData = sCtx.getImageData(0, 0, sampleSize, sampleSize).data;
+
+  // 1) 피부 톤 추출: 이마·양볼 중앙 영역(x: 26~74%, y: 34~68%)
+  let skinR = 0;
+  let skinG = 0;
+  let skinB = 0;
+  let skinCount = 0;
+  for (let y = Math.floor(sampleSize * 0.34); y < Math.floor(sampleSize * 0.68); y += 2) {
+    for (let x = Math.floor(sampleSize * 0.26); x < Math.floor(sampleSize * 0.74); x += 2) {
+      const idx = (y * sampleSize + x) * 4;
+      const a = imgData[idx + 3];
+      if (a < 180) continue;
+      const r = imgData[idx];
+      const g = imgData[idx + 1];
+      const b = imgData[idx + 2];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      // 너무 어두운 눈동자/그림자나 완전 흰 반사광 제외
+      if (lum > 75 && lum < 245 && r >= g - 12) {
+        skinR += r;
+        skinG += g;
+        skinB += b;
+        skinCount += 1;
+      }
+    }
+  }
+
+  const skinHex =
+    skinCount > 20
+      ? rgbToHex(skinR / skinCount, skinG / skinCount, skinB / skinCount)
+      : '#FFE4C4';
+
+  // 2) 머리색 추출: 상단 중앙 영역(x: 28~72%, y: 4~22%)
+  let hairR = 0;
+  let hairG = 0;
+  let hairB = 0;
+  let hairCount = 0;
+  for (let y = Math.floor(sampleSize * 0.04); y < Math.floor(sampleSize * 0.22); y += 2) {
+    for (let x = Math.floor(sampleSize * 0.28); x < Math.floor(sampleSize * 0.72); x += 2) {
+      const idx = (y * sampleSize + x) * 4;
+      const a = imgData[idx + 3];
+      if (a < 180) continue;
+      const r = imgData[idx];
+      const g = imgData[idx + 1];
+      const b = imgData[idx + 2];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (lum < 155) {
+        hairR += r;
+        hairG += g;
+        hairB += b;
+        hairCount += 1;
+      }
+    }
+  }
+
+  const hairHex =
+    hairCount > 15
+      ? rgbToHex(hairR / hairCount, hairG / hairCount, hairB / hairCount)
+      : '#27272A';
+
+  return { skinHex, hairHex };
+}
+
+/**
+ * 512x512 Color Texture (방사형 소프트 페더링 블렌딩) + 512x512 Bump Texture 생성
+ */
+function createSculptedHeadTextures(
+  photoDataUrl: string | null,
+  onPaletteExtracted?: (palette: { skinHex: string; hairHex: string }) => void,
+): {
+  colorTexture: THREE.CanvasTexture;
+  bumpTexture: THREE.CanvasTexture;
   ready: Promise<void>;
   cancel: () => void;
 } {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
+  const size = 512;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const colorCtx = colorCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bumpCtx = bumpCanvas.getContext('2d');
 
   const drawDefaultFace = () => {
-    if (!ctx) return;
-    ctx.fillStyle = '#FFF2E2';
-    ctx.fillRect(0, 0, 256, 256);
+    if (colorCtx) {
+      colorCtx.fillStyle = '#FFE8D2';
+      colorCtx.fillRect(0, 0, size, size);
 
-    ctx.fillStyle = '#18181B';
-    ctx.beginPath();
-    ctx.moveTo(0, 86);
-    ctx.quadraticCurveTo(128, 30, 256, 86);
-    ctx.lineTo(256, 0);
-    ctx.lineTo(0, 0);
-    ctx.closePath();
-    ctx.fill();
+      // 귀여운 앞머리
+      colorCtx.fillStyle = '#27272A';
+      colorCtx.beginPath();
+      colorCtx.moveTo(0, 148);
+      colorCtx.quadraticCurveTo(256, 70, size, 148);
+      colorCtx.lineTo(size, 0);
+      colorCtx.lineTo(0, 0);
+      colorCtx.closePath();
+      colorCtx.fill();
 
-    ctx.fillStyle = '#18181B';
-    ctx.beginPath();
-    ctx.arc(90, 134, 14, 0, Math.PI * 2);
-    ctx.arc(166, 134, 14, 0, Math.PI * 2);
-    ctx.fill();
+      // 눈
+      colorCtx.fillStyle = '#18181B';
+      colorCtx.beginPath();
+      colorCtx.arc(182, 246, 24, 0, Math.PI * 2);
+      colorCtx.arc(330, 246, 24, 0, Math.PI * 2);
+      colorCtx.fill();
 
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.arc(85, 129, 4.5, 0, Math.PI * 2);
-    ctx.arc(161, 129, 4.5, 0, Math.PI * 2);
-    ctx.fill();
+      colorCtx.fillStyle = '#FFFFFF';
+      colorCtx.beginPath();
+      colorCtx.arc(174, 238, 8, 0, Math.PI * 2);
+      colorCtx.arc(322, 238, 8, 0, Math.PI * 2);
+      colorCtx.fill();
 
-    ctx.fillStyle = 'rgba(217, 72, 38, 0.28)';
-    ctx.beginPath();
-    ctx.ellipse(62, 162, 18, 10, 0, 0, Math.PI * 2);
-    ctx.ellipse(194, 162, 18, 10, 0, 0, Math.PI * 2);
-    ctx.fill();
+      // 볼터치
+      colorCtx.fillStyle = 'rgba(217, 72, 38, 0.25)';
+      colorCtx.beginPath();
+      colorCtx.ellipse(134, 304, 34, 18, 0, 0, Math.PI * 2);
+      colorCtx.ellipse(378, 304, 34, 18, 0, 0, Math.PI * 2);
+      colorCtx.fill();
 
-    ctx.strokeStyle = '#18181B';
-    ctx.lineWidth = 9;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(98, 178);
-    ctx.quadraticCurveTo(128, 206, 158, 178);
-    ctx.stroke();
+      // 미소
+      colorCtx.strokeStyle = '#18181B';
+      colorCtx.lineWidth = 14;
+      colorCtx.lineCap = 'round';
+      colorCtx.beginPath();
+      colorCtx.moveTo(202, 342);
+      colorCtx.quadraticCurveTo(256, 392, 310, 342);
+      colorCtx.stroke();
+    }
+
+    if (bumpCtx) {
+      bumpCtx.fillStyle = '#808080';
+      bumpCtx.fillRect(0, 0, size, size);
+    }
   };
 
   drawDefaultFace();
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
+
+  const colorTexture = new THREE.CanvasTexture(colorCanvas);
+  colorTexture.colorSpace = THREE.SRGBColorSpace;
+  const bumpTexture = new THREE.CanvasTexture(bumpCanvas);
 
   let cancelled = false;
   if (!photoDataUrl) {
     return {
-      texture,
+      colorTexture,
+      bumpTexture,
       ready: Promise.resolve(),
       cancel: () => {
         cancelled = true;
@@ -126,14 +343,54 @@ function createFaceTexture(photoDataUrl: string | null): {
   const ready = new Promise<void>((resolve) => {
     const img = new Image();
     img.onload = () => {
-      if (!cancelled && ctx) {
-        ctx.fillStyle = '#FFF2E2';
-        ctx.fillRect(0, 0, 256, 256);
+      if (!cancelled && colorCtx && bumpCtx) {
+        const palette = extractPhotoPalette(img);
+        onPaletteExtracted?.(palette);
+
         const crop = Math.min(img.naturalWidth, img.naturalHeight);
         const sx = (img.naturalWidth - crop) / 2;
         const sy = (img.naturalHeight - crop) / 2;
-        ctx.drawImage(img, sx, sy, crop, crop, 0, 0, 256, 256);
-        texture.needsUpdate = true;
+
+        // 오프스크린 캔버스에 사진 크롭 후 외곽 18% 방사형 알파 소프트 페더링 적용
+        const softCanvas = document.createElement('canvas');
+        softCanvas.width = size;
+        softCanvas.height = size;
+        const softCtx = softCanvas.getContext('2d');
+
+        if (softCtx) {
+          softCtx.drawImage(img, sx, sy, crop, crop, 0, 0, size, size);
+          softCtx.globalCompositeOperation = 'destination-in';
+          const grad = softCtx.createRadialGradient(
+            size / 2,
+            size / 2,
+            size * 0.36,
+            size / 2,
+            size / 2,
+            size * 0.49,
+          );
+          grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+          grad.addColorStop(0.76, 'rgba(255, 255, 255, 1)');
+          grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          softCtx.fillStyle = grad;
+          softCtx.fillRect(0, 0, size, size);
+
+          // Color Canvas: 피부색 베이스 + 소프트 블렌딩 얼굴 합성 (가면 경계선 0%)
+          colorCtx.fillStyle = palette.skinHex;
+          colorCtx.fillRect(0, 0, size, size);
+          colorCtx.drawImage(softCanvas, 0, 0);
+
+          // Bump Canvas: 사진 명암을 부드러운 그레이스케일로 변환
+          bumpCtx.fillStyle = '#808080';
+          bumpCtx.fillRect(0, 0, size, size);
+          bumpCtx.save();
+          bumpCtx.filter = 'grayscale(100%) blur(2px) contrast(115%)';
+          bumpCtx.globalAlpha = 0.75;
+          bumpCtx.drawImage(softCanvas, 0, 0);
+          bumpCtx.restore();
+        }
+
+        colorTexture.needsUpdate = true;
+        bumpTexture.needsUpdate = true;
       }
       resolve();
     };
@@ -142,7 +399,8 @@ function createFaceTexture(photoDataUrl: string | null): {
   });
 
   return {
-    texture,
+    colorTexture,
+    bumpTexture,
     ready,
     cancel: () => {
       cancelled = true;
@@ -628,6 +886,20 @@ export function build3DAvatarRig({
     root.add(sash);
   }
 
+  // 피부 톤/머리색 공유 재질 (사진 로드 시 아이 실제 피부색·머리색으로 자동 동기화!)
+  const handMat = makeStandardMat('#FFE4C4', { roughness: 0.62 });
+  const earMat = makeStandardMat('#FFE0C2', { roughness: 0.64 });
+  const neckMat = makeStandardMat('#FFE0C2', { roughness: 0.64 });
+  const backHairMat = makeStandardMat('#27272A', { roughness: 0.8 });
+
+  // 목 연결부
+  const neck = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.15, 0.18, 0.24, 14),
+    neckMat,
+  );
+  neck.position.set(0, 1.24, 0);
+  root.add(neck);
+
   // 3. 양팔 + 소품
   const rightArmPivot = new THREE.Group();
   rightArmPivot.position.set(-0.44, 1.08, 0);
@@ -640,7 +912,7 @@ export function build3DAvatarRig({
   rArmMesh.rotation.z = -0.35;
   rightArmPivot.add(rArmMesh);
 
-  const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 12), makeStandardMat('#FFE4C4'));
+  const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 12), handMat);
   rHand.position.set(-0.16, -0.34, 0.05);
   rightArmPivot.add(rHand);
 
@@ -660,7 +932,7 @@ export function build3DAvatarRig({
   lArmMesh.rotation.z = 0.35;
   leftArmPivot.add(lArmMesh);
 
-  const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 12), makeStandardMat('#FFE4C4'));
+  const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 12), handMat);
   lHand.position.set(0.16, -0.34, 0.05);
   leftArmPivot.add(lHand);
 
@@ -669,48 +941,50 @@ export function build3DAvatarRig({
   leftArmPivot.add(lProp);
   root.add(leftArmPivot);
 
-  // 4. 큰 3D 대두 머리 + 얼굴 텍스처 + 귀 + 모자
+  // 4. 실제 3D 조각 두상 (Sculpted 3D Head — 2D 평면 가면 완전 제거!)
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 1.78, 0);
 
-  const headSphere = new THREE.Mesh(
-    new THREE.SphereGeometry(0.62, 32, 28),
-    makeStandardMat('#FFE9D4', { roughness: 0.6 }),
+  const headTextures = createSculptedHeadTextures(
+    student.photoDataUrl,
+    ({ skinHex, hairHex }) => {
+      handMat.color.set(skinHex);
+      earMat.color.set(skinHex);
+      neckMat.color.set(skinHex);
+      backHairMat.color.set(hairHex);
+    },
   );
-  headSphere.scale.set(0.96, 1.02, 0.92);
-  headGroup.add(headSphere);
 
+  const sculptedHeadGeo = buildSculptedHeadGeometry();
+  const sculptedHeadMat = new THREE.MeshStandardMaterial({
+    map: headTextures.colorTexture,
+    bumpMap: headTextures.bumpTexture,
+    bumpScale: 0.022,
+    roughness: 0.64,
+    metalness: 0.02,
+  });
+  const sculptedHeadMesh = new THREE.Mesh(sculptedHeadGeo, sculptedHeadMat);
+  headGroup.add(sculptedHeadMesh);
+
+  // 3D 뒷머리/옆머리 헤어캡 (아이 실제 머리색 자동 동기화)
   const backHair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.635, 24, 20, 0, Math.PI * 2, 0, Math.PI * 0.58),
-    makeStandardMat('#27272A', { roughness: 0.8 }),
+    new THREE.SphereGeometry(0.635, 28, 22, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    backHairMat,
   );
-  backHair.rotation.x = -0.38;
+  backHair.rotation.x = -0.42;
+  backHair.position.set(0, 0.02, -0.04);
   headGroup.add(backHair);
 
+  // 3D 양쪽 귀 (아이 실제 피부색 자동 동기화)
   for (const side of [-1, 1]) {
     const ear = new THREE.Mesh(
-      new THREE.SphereGeometry(0.13, 14, 14),
-      makeStandardMat('#FFE0C2'),
+      new THREE.SphereGeometry(0.125, 14, 14),
+      earMat,
     );
-    ear.position.set(side * 0.58, -0.02, 0.02);
+    ear.scale.set(0.75, 1.05, 0.72);
+    ear.position.set(side * 0.57, -0.02, 0.01);
     headGroup.add(ear);
   }
-
-  const faceTex = createFaceTexture(student.photoDataUrl);
-  const facePlaneMat = new THREE.MeshBasicMaterial({ map: faceTex.texture });
-  const facePlate = new THREE.Mesh(
-    new THREE.CircleGeometry(0.54, 36),
-    facePlaneMat,
-  );
-  facePlate.position.set(0, -0.02, 0.575);
-  headGroup.add(facePlate);
-
-  const faceBorder = new THREE.Mesh(
-    new THREE.TorusGeometry(0.545, 0.024, 10, 36),
-    makeStandardMat('#FFFFFF'),
-  );
-  faceBorder.position.set(0, -0.02, 0.572);
-  headGroup.add(faceBorder);
 
   const hatGroup = buildHatMesh(equipment.hat);
   headGroup.add(hatGroup);
@@ -724,7 +998,7 @@ export function build3DAvatarRig({
     leftArmPivot,
     leftLegGroup,
     rightLegGroup,
-    faceReady: faceTex.ready,
-    cancelFaceLoad: faceTex.cancel,
+    faceReady: headTextures.ready,
+    cancelFaceLoad: headTextures.cancel,
   };
 }

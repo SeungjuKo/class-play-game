@@ -209,7 +209,7 @@ export function FaceCropModal({
               {studentName} 얼굴 크게 맞추기
             </h2>
             <p className="mt-0.5 text-xs text-[var(--muted)]">
-              얼굴을 크게 확대해서 계란형 가이드에 쏙 맞추면 아래 귀여운 옷이 자동으로 입혀져요!
+              눈·코·입을 중앙 가이드에 맞추면 3D 두상에 입체적으로 자동 조각됩니다
             </p>
           </div>
           <button
@@ -269,6 +269,12 @@ export function FaceCropModal({
                 <line x1="168" y1="10" x2="168" y2="250" />
                 <line x1="18" y1="94" x2="242" y2="94" />
                 <line x1="18" y1="168" x2="242" y2="168" />
+              </g>
+
+              {/* 눈 높이 가로선 + 코 중앙 세로선 (3D 조각 정합 가이드) */}
+              <g clipPath="url(#egg-face-clip)" stroke="#FACC15" strokeWidth="1.2" strokeDasharray="4 4" opacity="0.78">
+                <line x1="22" y1="114" x2="238" y2="114" />
+                <line x1="130" y1="16" x2="130" y2="244" />
               </g>
 
               {/* 중앙 십자선 */}
