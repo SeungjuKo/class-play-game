@@ -4,9 +4,9 @@ import {
   Gamepad2,
   Maximize2,
   Minimize2,
-  Play,
   RotateCcw,
   ShoppingBag,
+  Star,
   Trophy,
 } from 'lucide-react';
 import {
@@ -41,11 +41,8 @@ interface SoloGameMeta {
   id: SoloGameId;
   code: string;
   title: string;
-  subtitle: string;
-  difficulty: string;
-  controls: string;
-  accent: string;
-  bg: string;
+  stars: number;
+  blockGradient: string;
 }
 
 const SOLO_GAMES: SoloGameMeta[] = [
@@ -53,167 +50,149 @@ const SOLO_GAMES: SoloGameMeta[] = [
     id: 'runner',
     code: 'S1',
     title: '3D 황금 달리기',
-    subtitle: '통나무를 뛰어넘고 코인과 무지개 별을 모으며 60초 질주!',
-    difficulty: '보통',
-    controls: '좌·우·점프 버튼 / 화면 터치 / 스페이스',
-    accent: '#D94826',
-    bg: '#FBEAE5',
+    stars: 2,
+    blockGradient: 'from-[#FDE047] to-[#F59E0B]',
   },
   {
     id: 'whack',
     code: 'S2',
-    title: '3D 메이플 슬라임 팡팡',
-    subtitle: '통통 튀어나오는 3D 젤리 슬라임과 왕관 킹슬라임을 터치!',
-    difficulty: '쉬움',
-    controls: '화면 직접 터치 / 마우스 클릭',
-    accent: '#16A34A',
-    bg: '#DCFCE7',
+    title: '슬라임 팡팡',
+    stars: 1,
+    blockGradient: 'from-[#86EFAC] to-[#16A34A]',
   },
   {
     id: 'catch',
     code: 'S3',
-    title: '3D 하늘 별 받기',
-    subtitle: '하늘에서 떨어지는 황금 별·보석을 받고 가시공은 피해요!',
-    difficulty: '쉬움',
-    controls: '좌·우 버튼 / 화면 터치 / 방향키',
-    accent: '#0284C7',
-    bg: '#E0F2FE',
+    title: '하늘 별 받기',
+    stars: 1,
+    blockGradient: 'from-[#7DD3FC] to-[#0284C7]',
   },
   {
     id: 'stack',
     code: 'S4',
-    title: '3D 무지개 블록 쌓기',
-    subtitle: '타이밍에 딱 맞춰 25층 무지개 타워를 쌓아 올려요!',
-    difficulty: '도전',
-    controls: '화면 터치 / 스페이스바 / 쌓기 버튼',
-    accent: '#7C3AED',
-    bg: '#EDE9FE',
+    title: '무지개 블록 쌓기',
+    stars: 3,
+    blockGradient: 'from-[#C4B5FD] to-[#7C3AED]',
   },
   {
     id: 'memory',
     code: 'S5',
-    title: '3D 보물 카드 짝 맞추기',
-    subtitle: '입체 보물 카드 12장을 뒤집어 6쌍의 보물을 찾아요!',
-    difficulty: '쉬움',
-    controls: '카드 터치 / 마우스 클릭',
-    accent: '#CA8A04',
-    bg: '#FEF9C3',
+    title: '보물 카드 짝찾기',
+    stars: 1,
+    blockGradient: 'from-[#FDBA74] to-[#EA580C]',
   },
   {
     id: 'meteor',
     code: 'S6',
-    title: '3D 로켓 부스터 슈터',
-    subtitle: '우주 고속도로를 비행하며 3D 운석을 레이저 빔으로 팡팡 격파!',
-    difficulty: '스피디',
-    controls: '좌·우·빔 발사! / 화면 터치 / 스페이스',
-    accent: '#6366F1',
-    bg: '#E0E7FF',
+    title: '로켓 부스터 슈터',
+    stars: 2,
+    blockGradient: 'from-[#A5B4FC] to-[#4F46E5]',
   },
   {
     id: 'bumper',
     code: 'S7',
-    title: '3D 범퍼 아레나 팡팡',
-    subtitle: '폭풍 대시로 젤리 봇을 하늘 섬 밖으로 빙글빙글 날려버려요!',
-    difficulty: '스피디',
-    controls: '화면 터치·드래그 / 폭풍 대시! / 방향키',
-    accent: '#EC4899',
-    bg: '#FCE7F3',
+    title: '범퍼 아레나 팡팡',
+    stars: 2,
+    blockGradient: 'from-[#F9A8D4] to-[#DB2777]',
   },
   {
     id: 'slide',
     code: 'S8',
-    title: '3D 무지개 터보 슬라이더',
-    subtitle: '무지개 미끄럼틀에서 터보 발판을 밟고 초고속 드리프트 질주!',
-    difficulty: '스피디',
-    controls: '좌·우·점프! / 화면 터치 / 스페이스',
-    accent: '#0EA5E9',
-    bg: '#E0F2FE',
+    title: '무지개 터보 슬라이드',
+    stars: 3,
+    blockGradient: 'from-[#5EEAD4] to-[#0D9488]',
   },
 ];
 
-function SoloGameIconSvg({ id }: { id: SoloGameId }) {
+function SoloGameIconSvg({
+  id,
+  className = 'h-22 w-22 sm:h-24 sm:w-24',
+}: {
+  id: SoloGameId;
+  className?: string;
+}) {
   switch (id) {
     case 'runner':
       return (
-        <svg viewBox="0 0 48 48" className="h-10 w-10" aria-hidden="true">
-          <path d="M12 40 L20 10 L28 10 L36 40 Z" fill="#FDE68A" stroke="#18181B" strokeWidth="2.2" strokeLinejoin="round" />
-          <line x1="24" y1="14" x2="24" y2="36" stroke="#D94826" strokeWidth="2.2" strokeDasharray="4 3" />
-          <circle cx="24" cy="24" r="6" fill="#FACC15" stroke="#18181B" strokeWidth="2.2" />
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <path d="M12 40 L20 10 L28 10 L36 40 Z" fill="#FFFBEB" stroke="#1e293b" strokeWidth="2.6" strokeLinejoin="round" />
+          <line x1="24" y1="14" x2="24" y2="36" stroke="#EA580C" strokeWidth="2.6" strokeDasharray="4 3" />
+          <circle cx="24" cy="24" r="7" fill="#FACC15" stroke="#1e293b" strokeWidth="2.6" />
         </svg>
       );
     case 'whack':
       return (
-        <svg viewBox="0 0 48 48" className="h-10 w-10" aria-hidden="true">
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
           <path
             d="M24 8 C27 13 30 14 28 18 C36 19 41 25 41 33 C41 39 34 41 24 41 C14 41 7 39 7 33 C7 25 12 19 20 18 C18 14 21 12 24 8 Z"
             fill="#4ADE80"
-            stroke="#18181B"
-            strokeWidth="2.2"
+            stroke="#1e293b"
+            strokeWidth="2.6"
             strokeLinejoin="round"
           />
-          <circle cx="18" cy="30" r="2.4" fill="#18181B" />
-          <circle cx="30" cy="30" r="2.4" fill="#18181B" />
-          <path d="M20 34 Q24 37 28 34" fill="none" stroke="#18181B" strokeWidth="2" strokeLinecap="round" />
+          <circle cx="18" cy="30" r="2.6" fill="#1e293b" />
+          <circle cx="30" cy="30" r="2.6" fill="#1e293b" />
+          <path d="M20 34 Q24 37 28 34" fill="none" stroke="#1e293b" strokeWidth="2.4" strokeLinecap="round" />
         </svg>
       );
     case 'catch':
       return (
-        <svg viewBox="0 0 48 48" className="h-10 w-10" aria-hidden="true">
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
           <polygon
             points="24,6 28.2,15.8 39,16.8 30.8,23.8 33.2,34.4 24,28.8 14.8,34.4 17.2,23.8 9,16.8 19.8,15.8"
             fill="#FACC15"
-            stroke="#18181B"
-            strokeWidth="2.2"
+            stroke="#1e293b"
+            strokeWidth="2.6"
             strokeLinejoin="round"
           />
-          <path d="M12 39 H36" stroke="#0284C7" strokeWidth="3" strokeLinecap="round" />
+          <path d="M10 39 H38" stroke="#FFFFFF" strokeWidth="4" strokeLinecap="round" />
         </svg>
       );
     case 'stack':
       return (
-        <svg viewBox="0 0 48 48" className="h-10 w-10" aria-hidden="true">
-          <rect x="8" y="32" width="32" height="8" rx="1.5" fill="#D94826" stroke="#18181B" strokeWidth="2.2" />
-          <rect x="11" y="23" width="26" height="8" rx="1.5" fill="#FACC15" stroke="#18181B" strokeWidth="2.2" />
-          <rect x="14" y="14" width="20" height="8" rx="1.5" fill="#16A34A" stroke="#18181B" strokeWidth="2.2" />
-          <rect x="18" y="6" width="12" height="7" rx="1.5" fill="#3B82F6" stroke="#18181B" strokeWidth="2.2" />
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <rect x="8" y="32" width="32" height="8" rx="2" fill="#FB7185" stroke="#1e293b" strokeWidth="2.6" />
+          <rect x="11" y="23" width="26" height="8" rx="2" fill="#FACC15" stroke="#1e293b" strokeWidth="2.6" />
+          <rect x="14" y="14" width="20" height="8" rx="2" fill="#4ADE80" stroke="#1e293b" strokeWidth="2.6" />
+          <rect x="18" y="6" width="12" height="7" rx="2" fill="#38BDF8" stroke="#1e293b" strokeWidth="2.6" />
         </svg>
       );
     case 'memory':
       return (
-        <svg viewBox="0 0 48 48" className="h-10 w-10" aria-hidden="true">
-          <rect x="8" y="10" width="18" height="24" rx="2" fill="#8C4A27" stroke="#18181B" strokeWidth="2.2" />
-          <rect x="22" y="14" width="18" height="24" rx="2" fill="#FEF9C3" stroke="#18181B" strokeWidth="2.2" />
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <rect x="8" y="10" width="18" height="24" rx="3" fill="#92400E" stroke="#1e293b" strokeWidth="2.6" />
+          <rect x="22" y="14" width="18" height="24" rx="3" fill="#FEF9C3" stroke="#1e293b" strokeWidth="2.6" />
           <polygon
             points="31,20 33,24.6 38,25.2 34.2,28.4 35.4,33.2 31,30.6 26.6,33.2 27.8,28.4 24,25.2 29,24.6"
             fill="#FACC15"
-            stroke="#18181B"
-            strokeWidth="1.6"
+            stroke="#1e293b"
+            strokeWidth="1.8"
             strokeLinejoin="round"
           />
         </svg>
       );
     case 'meteor':
       return (
-        <svg viewBox="0 0 48 48" className="h-10 w-10" aria-hidden="true">
-          <path d="M24 6 L33 26 L24 22 L15 26 Z" fill="#38BDF8" stroke="#18181B" strokeWidth="2.2" strokeLinejoin="round" />
-          <path d="M20 28 L24 40 L28 28 Z" fill="#FACC15" stroke="#18181B" strokeWidth="2" strokeLinejoin="round" />
-          <circle cx="37" cy="14" r="5" fill="#A855F7" stroke="#18181B" strokeWidth="2" />
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <path d="M24 6 L34 27 L24 22 L14 27 Z" fill="#38BDF8" stroke="#1e293b" strokeWidth="2.6" strokeLinejoin="round" />
+          <path d="M19 28 L24 41 L29 28 Z" fill="#FACC15" stroke="#1e293b" strokeWidth="2.4" strokeLinejoin="round" />
+          <circle cx="37" cy="14" r="5.5" fill="#F472B6" stroke="#1e293b" strokeWidth="2.4" />
         </svg>
       );
     case 'bumper':
       return (
-        <svg viewBox="0 0 48 48" className="h-10 w-10" aria-hidden="true">
-          <circle cx="24" cy="24" r="17" fill="#FEF3C7" stroke="#F97316" strokeWidth="3.2" />
-          <circle cx="19" cy="22" r="6" fill="#EC4899" stroke="#18181B" strokeWidth="2" />
-          <circle cx="31" cy="27" r="5" fill="#4ADE80" stroke="#18181B" strokeWidth="2" />
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <circle cx="24" cy="24" r="17" fill="#FEF3C7" stroke="#1e293b" strokeWidth="3" />
+          <circle cx="19" cy="22" r="6.5" fill="#EC4899" stroke="#1e293b" strokeWidth="2.4" />
+          <circle cx="31" cy="27" r="5.5" fill="#4ADE80" stroke="#1e293b" strokeWidth="2.4" />
         </svg>
       );
     case 'slide':
       return (
-        <svg viewBox="0 0 48 48" className="h-10 w-10" aria-hidden="true">
-          <path d="M8 38 Q24 10 40 38" fill="none" stroke="#FB7185" strokeWidth="4.5" strokeLinecap="round" />
-          <path d="M12 38 Q24 17 36 38" fill="none" stroke="#FACC15" strokeWidth="4.5" strokeLinecap="round" />
-          <path d="M16 38 Q24 24 32 38" fill="none" stroke="#38BDF8" strokeWidth="4.5" strokeLinecap="round" />
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <path d="M8 38 Q24 8 40 38" fill="none" stroke="#FB7185" strokeWidth="5" strokeLinecap="round" />
+          <path d="M12 38 Q24 16 36 38" fill="none" stroke="#FACC15" strokeWidth="5" strokeLinecap="round" />
+          <path d="M16 38 Q24 24 32 38" fill="none" stroke="#38BDF8" strokeWidth="5" strokeLinecap="round" />
         </svg>
       );
   }
@@ -553,73 +532,68 @@ export function SoloArcadePanel({
     );
   }
 
-  // 3) 5종 3D 게임 허브 화면
+  // 3) 8종 3D 게임 팩 선택 화면 (4열 × 2행 대칭 장난감 블록 원터치 실행)
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
-        <h2 className="text-lg font-black tracking-tight text-[var(--text)] sm:text-xl">
-          {student.name}의 게임
-        </h2>
-        <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-extrabold text-[var(--muted)]">
-          <CoinSvg size={14} />
-          <span>1판당 10 ~ 45 코인</span>
-        </span>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <section className="flex min-h-0 flex-1 flex-col">
+      <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-4 gap-3 sm:grid-cols-4 sm:grid-rows-2 sm:gap-4">
         {SOLO_GAMES.map((game) => {
           const best = highScores[game.id] ?? 0;
           return (
-            <article
+            <button
               key={game.id}
-              className="toy-card flex flex-col justify-between gap-3.5 p-4 transition-colors hover:border-[var(--accent)]"
+              type="button"
+              onClick={() => handleStartGame(game.id)}
+              className={`toy-block flex h-full min-h-0 flex-col items-center justify-between bg-gradient-to-b p-3 sm:p-4 ${game.blockGradient}`}
             >
-              <div className="space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div
-                    className="inline-flex h-12 w-12 items-center justify-center rounded border border-[#18181B]"
-                    style={{ backgroundColor: game.bg }}
-                  >
-                    <SoloGameIconSvg id={game.id} />
-                  </div>
-                  <div className="text-right">
-                    <span className="inline-block rounded border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 text-[11px] font-extrabold text-[var(--muted)]">
-                      난이도 {game.difficulty}
-                    </span>
-                    <p className="mt-1 inline-flex items-center justify-end gap-1 text-xs font-extrabold tabular-nums text-[var(--text)]">
-                      <Trophy className="h-3.5 w-3.5 text-[#D97706]" aria-hidden="true" />
-                      <span>최고 {best}점</span>
-                    </p>
-                  </div>
-                </div>
+              {/* 1) 우측 상단 뱃지: 난이도 별점 + 최고 점수 알약 */}
+              <div className="relative z-10 flex w-full items-center justify-between gap-1">
+                <span
+                  className="inline-flex items-center gap-0.5 rounded-full border-2 border-[#1e293b] bg-white/95 px-2 py-0.5 shadow-[0_2px_0_#1e293b]"
+                  aria-label={`난이도 별 ${game.stars}개`}
+                >
+                  {Array.from({ length: game.stars }).map((_, idx) => (
+                    <Star
+                      key={idx}
+                      className="h-3.5 w-3.5 fill-[#FACC15] text-[#1e293b]"
+                      aria-hidden="true"
+                    />
+                  ))}
+                </span>
 
-                <div>
-                  <p className="text-[11px] font-extrabold tracking-wider text-[var(--muted)]">
-                    {game.code}
-                  </p>
-                  <h3 className="text-base font-extrabold tracking-tight text-[var(--text)]">
-                    {game.title}
-                  </h3>
-                  <p className="mt-0.5 text-xs leading-relaxed text-[var(--muted)]">
-                    {game.subtitle}
-                  </p>
-                </div>
-
-                <p className="rounded border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-[11px] font-bold text-[var(--muted)]">
-                  조작: {game.controls}
-                </p>
+                <span className="font-hud inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-white/95 px-2.5 py-0.5 text-xs text-[#D97706] shadow-[0_2px_0_#1e293b] sm:text-sm">
+                  <Trophy className="h-3.5 w-3.5 text-[#D97706]" aria-hidden="true" />
+                  <span>{best}</span>
+                </span>
               </div>
 
-              <button
-                type="button"
-                onClick={() => handleStartGame(game.id)}
-                className="toy-btn inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-[20px] border-[3px] border-[#1e293b] px-4 py-2 text-base font-black text-white"
-                style={{ backgroundColor: game.accent }}
+              {/* 2) 중앙 대형 비주얼 (88~104px + 은은한 원형 후광) */}
+              <div className="relative flex min-h-0 flex-1 items-center justify-center">
+                <div
+                  className="pointer-events-none absolute h-24 w-24 rounded-full sm:h-28 sm:w-28"
+                  style={{
+                    background:
+                      'radial-gradient(circle, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0.22) 55%, transparent 74%)',
+                  }}
+                  aria-hidden="true"
+                />
+                <div className="relative z-10 drop-shadow-[0_4px_0_rgba(30,41,59,0.35)]">
+                  <SoloGameIconSvg id={game.id} />
+                </div>
+              </div>
+
+              {/* 3) 하단 굵은 순백색 게임 제목 */}
+              <span
+                className="font-jua relative z-10 w-full truncate text-center leading-tight text-white"
+                style={{
+                  fontSize: 'clamp(20px, 2vw, 26px)',
+                  paintOrder: 'stroke fill',
+                  WebkitTextStroke: '4px #1e293b',
+                  textShadow: '0 3px 0 #1e293b',
+                }}
               >
-                <Play className="h-4 w-4 fill-current" aria-hidden="true" />
-                <span>게임 시작!</span>
-              </button>
-            </article>
+                {game.title}
+              </span>
+            </button>
           );
         })}
       </div>

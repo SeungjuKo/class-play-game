@@ -1326,6 +1326,123 @@ export function StudentPage({
     );
   }
 
+  // ======================== 100vw × 100dvh 게임 팩 선택 화면 (4×2 대칭 장난감 블록 + 하늘·구름 배경) ========================
+  if (
+    activeRoomCode.length !== 4 &&
+    loggedInStudentId &&
+    loggedInProfile &&
+    lobbyView === 'solo'
+  ) {
+    return (
+      <div
+        className="toy-sky-bg relative flex h-[100dvh] w-[100vw] flex-col overflow-hidden px-3 pt-3 text-[var(--text)] select-none sm:px-5 sm:pt-4"
+        style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
+      >
+        {/* 천천히 떠다니는 둥근 구름 배경 SVG */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+          <svg
+            viewBox="0 0 180 80"
+            className="animate-toy-cloud absolute top-4 left-[4%] w-36 opacity-80 sm:w-48"
+          >
+            <path
+              d="M36 64 H144 A22 22 0 0 0 144 22 A28 28 0 0 0 94 14 A30 30 0 0 0 42 26 A20 20 0 0 0 36 64 Z"
+              fill="#FFFFFF"
+            />
+          </svg>
+          <svg
+            viewBox="0 0 180 80"
+            className="animate-toy-cloud absolute top-10 right-[6%] w-40 opacity-75 sm:w-56"
+            style={{ animationDelay: '-6s' }}
+          >
+            <path
+              d="M36 64 H144 A22 22 0 0 0 144 22 A28 28 0 0 0 94 14 A30 30 0 0 0 42 26 A20 20 0 0 0 36 64 Z"
+              fill="#FFFFFF"
+            />
+          </svg>
+        </div>
+
+        {/* 상단 바: 좌측 노란 로비로 버튼 · 중앙 굵은 타이틀 · 우측 코인/사운드/로그아웃 */}
+        <header className="relative z-10 mb-3 flex shrink-0 items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              playSoundEffect('pop', soloMuted);
+              setLobbyView('hub');
+            }}
+            className="toy-block-hud inline-flex h-12 items-center gap-1.5 bg-[#FACC15] px-4 text-base font-bold text-[#1e293b] sm:px-5 sm:text-lg"
+          >
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+            <span>로비로</span>
+          </button>
+
+          <h1
+            className="toy-block-title pointer-events-none truncate text-center leading-none text-white"
+            style={{ fontSize: 'clamp(28px, 3.6vw, 44px)' }}
+          >
+            {loggedInProfile.name}의 게임
+          </h1>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="toy-block-hud font-hud hidden h-12 items-center gap-1.5 bg-[#FEF08A] px-3.5 text-lg text-[#1e293b] sm:inline-flex">
+              <CoinSvg size={19} />
+              <span>{getStudentCoins(loggedInProfile)}</span>
+            </span>
+            <button
+              type="button"
+              onClick={handleToggleBgm}
+              aria-label={bgmEnabled ? '배경음악 끄기' : '배경음악 켜기'}
+              className={`toy-block-hud flex h-12 items-center gap-1 px-3 text-xs font-bold sm:text-sm ${
+                bgmEnabled ? 'bg-[#A78BFA] text-white' : 'bg-[#E2E8F0] text-[#64748B]'
+              }`}
+            >
+              <Music className="h-5 w-5" aria-hidden="true" />
+              <span className="hidden md:inline">BGM</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleSfx}
+              aria-label={sfxEnabled ? '효과음 끄기' : '효과음 켜기'}
+              className={`toy-block-hud flex h-12 w-12 items-center justify-center ${
+                sfxEnabled ? 'bg-[#38BDF8] text-white' : 'bg-[#E2E8F0] text-[#64748B]'
+              }`}
+            >
+              {sfxEnabled ? (
+                <Volume2 className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <VolumeX className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playSoundEffect('pop', soloMuted);
+                handleLogoutStudent();
+              }}
+              className="toy-block-hud inline-flex h-12 items-center gap-1 bg-[#FB7185] px-3.5 text-sm font-bold text-white"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">로그아웃</span>
+            </button>
+          </div>
+        </header>
+
+        {/* 4×2 풀-뷰포트 게임 팩 그리드 */}
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+          <SoloArcadePanel
+            student={loggedInProfile}
+            muted={soloMuted}
+            onEarnCoins={handleHomeEarnCoins}
+            onOpenShop={() => {
+              setSoloPlaying(false);
+              setLobbyView('shop');
+            }}
+            onPlayingChange={setSoloPlaying}
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className={`min-h-screen text-[var(--text)] ${
