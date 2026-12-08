@@ -4,26 +4,91 @@ import type {
   ParametricAvatarTraits,
   StudentProfile,
 } from '../domain/types';
-import type { SoloGameId } from '../data/storage';
 
-export type TogetherGameId = SoloGameId;
+export type TogetherGameId =
+  | 'snowman'
+  | 'tug'
+  | 'redlight'
+  | 'bomb'
+  | 'obstacle'
+  | 'territory'
+  | 'boss'
+  | 'bridge';
 
 export interface TogetherGameOption {
   id: TogetherGameId;
   title: string;
   shortTitle: string;
+  modeTag: string;
+  isCoop: boolean;
   gradient: string;
 }
 
 export const TOGETHER_GAMES: readonly TogetherGameOption[] = [
-  { id: 'runner', title: '3D 황금 달리기', shortTitle: '황금 달리기', gradient: 'from-[#FDE047] to-[#F59E0B]' },
-  { id: 'whack', title: '슬라임 팡팡', shortTitle: '슬라임 팡팡', gradient: 'from-[#86EFAC] to-[#16A34A]' },
-  { id: 'catch', title: '하늘 별 받기', shortTitle: '하늘 별 받기', gradient: 'from-[#7DD3FC] to-[#0284C7]' },
-  { id: 'stack', title: '무지개 블록 쌓기', shortTitle: '블록 쌓기', gradient: 'from-[#C4B5FD] to-[#7C3AED]' },
-  { id: 'memory', title: '보물 카드 짝찾기', shortTitle: '보물 카드', gradient: 'from-[#FDBA74] to-[#EA580C]' },
-  { id: 'meteor', title: '로켓 부스터 슈터', shortTitle: '로켓 슈터', gradient: 'from-[#A5B4FC] to-[#4F46E5]' },
-  { id: 'bumper', title: '범퍼 아레나 팡팡', shortTitle: '범퍼 아레나', gradient: 'from-[#F9A8D4] to-[#DB2777]' },
-  { id: 'slide', title: '무지개 터보 슬라이드', shortTitle: '터보 슬라이드', gradient: 'from-[#5EEAD4] to-[#0D9488]' },
+  {
+    id: 'snowman',
+    title: '우리 반 거대 눈사람 만들기',
+    shortTitle: '거대 눈사람',
+    modeTag: '반 전체 협동',
+    isCoop: true,
+    gradient: 'from-[#BAE6FD] to-[#0284C7]',
+  },
+  {
+    id: 'tug',
+    title: '청팀 백팀 3D 줄다리기',
+    shortTitle: '3D 줄다리기',
+    modeTag: '팀 대항전',
+    isCoop: false,
+    gradient: 'from-[#93C5FD] to-[#2563EB]',
+  },
+  {
+    id: 'redlight',
+    title: '무궁화 꽃이 피었습니다 3D',
+    shortTitle: '무궁화 3D',
+    modeTag: '개인 경쟁',
+    isCoop: false,
+    gradient: 'from-[#FDA4AF] to-[#E11D48]',
+  },
+  {
+    id: 'bomb',
+    title: '폭탄 돌리기 팡팡!',
+    shortTitle: '폭탄 돌리기',
+    modeTag: '서바이벌',
+    isCoop: false,
+    gradient: 'from-[#FDBA74] to-[#EA580C]',
+  },
+  {
+    id: 'obstacle',
+    title: '우당탕탕 장애물 경주',
+    shortTitle: '장애물 경주',
+    modeTag: '3D 레이스',
+    isCoop: false,
+    gradient: 'from-[#FDE047] to-[#F59E0B]',
+  },
+  {
+    id: 'territory',
+    title: '보물섬 색깔 땅따먹기',
+    shortTitle: '색깔 땅따먹기',
+    modeTag: '개인 대전',
+    isCoop: false,
+    gradient: 'from-[#86EFAC] to-[#16A34A]',
+  },
+  {
+    id: 'boss',
+    title: '우주 운석 막아라!',
+    shortTitle: '우주 운석 보스',
+    modeTag: '협동 보스전',
+    isCoop: true,
+    gradient: 'from-[#C4B5FD] to-[#7C3AED]',
+  },
+  {
+    id: 'bridge',
+    title: '무지개 징검다리 생존',
+    shortTitle: '무지개 생존',
+    modeTag: '라운드 서바이벌',
+    isCoop: false,
+    gradient: 'from-[#5EEAD4] to-[#0D9488]',
+  },
 ];
 
 export interface TogetherPlayer {
@@ -35,10 +100,33 @@ export interface TogetherPlayer {
   avatarTraits?: ParametricAvatarTraits;
   photoDataUrl: string | null;
   score: number;
+  team?: 'blue' | 'white';
+  eliminated?: boolean;
   joinedAt: number;
 }
 
 export type TogetherRoomPhase = 'lobby' | 'playing' | 'finished';
+
+export interface TogetherLiveMeta {
+  timeLeft: number;
+  /** 협동전 진행도(눈사람 0~100%, 보스전 남은 체력 100~0%) */
+  coopProgress?: number;
+  /** 줄다리기 중앙 깃발 위치 (-100 청팀 승 ~ +100 백팀 승) */
+  tugOffset?: number;
+  /** 무궁화 로봇 상태 */
+  redLightState?: 'green' | 'warning' | 'red';
+  /** 폭탄 돌리기 현재 보유자 ID & 남은 시간 */
+  bombHolderId?: string | null;
+  bombTimer?: number;
+  /** 무지개 징검다리 안전 구역(0~3) & 라운드 카운트다운 */
+  safeZone?: number;
+  bridgeCountdown?: number;
+  bridgeRound?: number;
+  /** 게임 종료 시 우승/성공 안내 및 코인 보상 */
+  winnerLabel?: string;
+  isCoopVictory?: boolean;
+  rewardCoins?: number;
+}
 
 export interface TogetherRoomState {
   roomCode: string;
@@ -47,12 +135,24 @@ export interface TogetherRoomState {
   players: TogetherPlayer[];
   startedAt: number | null;
   updatedAt: number;
+  liveMeta?: TogetherLiveMeta;
 }
+
+export type PartyActionPayload =
+  | { kind: 'SNOWBALL_THROW'; power: number }
+  | { kind: 'TUG_PULL'; power: number }
+  | { kind: 'REDLIGHT_MOVE'; moving: boolean }
+  | { kind: 'BOMB_PASS'; targetId: string }
+  | { kind: 'OBSTACLE_MOVE'; x: number; jump?: boolean }
+  | { kind: 'TERRITORY_PAINT'; x: number; z: number }
+  | { kind: 'BOSS_LASER'; x: number; y: number; superShot?: boolean }
+  | { kind: 'BRIDGE_MOVE'; zone: number };
 
 export type TogetherClientEvent =
   | { type: 'PLAYER_JOIN'; roomCode: string; player: TogetherPlayer }
   | { type: 'PLAYER_SCORE'; roomCode: string; playerId: string; score: number }
-  | { type: 'PLAYER_LEAVE'; roomCode: string; playerId: string };
+  | { type: 'PLAYER_LEAVE'; roomCode: string; playerId: string }
+  | { type: 'PARTY_ACTION'; roomCode: string; playerId: string; action: PartyActionPayload };
 
 const STORAGE_STATE_PREFIX = 'wonchon.together.state.';
 const STORAGE_EVENT_PREFIX = 'wonchon.together.event.';
@@ -161,11 +261,6 @@ export function loadTogetherRoomState(roomCode: string): TogetherRoomState | nul
   }
 }
 
-/**
- * 선생님 전자칠판(호스트) 실시간 방 채널 생성
- * - BroadcastChannel + localStorage 동기화로 같은 브라우저 탭 간 0ms 실시간 연동
- * - HTTPS /api/room 중계도 함께 호출해 타 기기(아이패드·갤럭시탭) 간 통신도 병행 지원
- */
 export function createTogetherHostChannel(
   roomCode: string,
   onClientEvent: (event: TogetherClientEvent) => void,
@@ -191,7 +286,7 @@ export function createTogetherHostChannel(
         onClientEvent(parsed);
       }
     } catch {
-      // 손상된 이벤트 무시
+      // 무시
     }
   };
   if (typeof window !== 'undefined') {
@@ -212,7 +307,6 @@ export function createTogetherHostChannel(
     } catch {
       // 무시
     }
-    // 원격 기기 간 동기화를 위한 /api/room 비동기 중계 (실패해도 로컬 채널은 정상 동작)
     if (typeof fetch === 'function') {
       void fetch(`/api/room?code=${encodeURIComponent(roomCode)}`, {
         method: 'POST',
@@ -235,9 +329,6 @@ export function createTogetherHostChannel(
   return { publishState, destroy };
 }
 
-/**
- * 학생 태블릿(클라이언트) 실시간 방 채널 생성
- */
 export function createTogetherStudentChannel(
   roomCode: string,
   onHostState: (state: TogetherRoomState) => void,
@@ -270,13 +361,11 @@ export function createTogetherStudentChannel(
     window.addEventListener('storage', handleStorage);
   }
 
-  // 초기 캐시 상태 즉시 반영
   const cached = loadTogetherRoomState(roomCode);
   if (cached) {
     onHostState(cached);
   }
 
-  // 원격 서버 폴링(타 기기 간 방 상태 수신)
   let pollTimer: number | null = null;
   if (typeof window !== 'undefined' && typeof fetch === 'function') {
     pollTimer = window.setInterval(() => {
@@ -296,7 +385,7 @@ export function createTogetherStudentChannel(
           }
         })
         .catch(() => {});
-    }, 900);
+    }, 850);
   }
 
   const sendEvent = (event: TogetherClientEvent) => {
