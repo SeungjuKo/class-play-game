@@ -13,6 +13,7 @@ import {
 } from '../avatar3d/avatarBuilder';
 import { attachResponsiveResize } from '../gameEngine/toyEngine3d';
 import type { SoloGameProps } from './SoloRunner3D';
+import { TouchGuideOverlay, useTouchFeedback } from './TouchGuideOverlay';
 
 type MoleKind = 'slime' | 'king' | 'bomb';
 
@@ -112,6 +113,9 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
   const [combo, setCombo] = useState<number>(0);
   const [timeLeft, setTimeLeft] = useState<number>(WHACK_DURATION_SEC);
   const [hitNotice, setHitNotice] = useState<string>('통통 튀어나오는 3D 슬라임을 팡팡 눌러요!');
+  const { showGuide, ripples, spawnRipple } = useTouchFeedback(true);
+  const spawnRippleRef = useRef(spawnRipple);
+  spawnRippleRef.current = spawnRipple;
 
   const mutedRef = useRef<boolean>(muted);
   mutedRef.current = muted;
@@ -204,12 +208,24 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
         const bombGroup = createBombMesh();
 
         for (const g of [slimeGroup, kingGroup, bombGroup]) {
+          // 초등 저학년을 위해 실제 모델보다 25% 넉넉한 투명 히트박스 추가
+          const generousHitbox = new THREE.Mesh(
+            new THREE.SphereGeometry(0.96, 10, 8),
+            new THREE.MeshBasicMaterial({
+              transparent: true,
+              opacity: 0,
+              depthWrite: false,
+            }),
+          );
+          generousHitbox.position.y = 0.52;
+          g.add(generousHitbox);
+
           g.position.set(x, -1.2, z);
           g.visible = false;
           g.userData.holeIndex = idx;
           g.traverse((child) => {
             child.userData.holeIndex = idx;
-            if (child instanceof THREE.Mesh) {
+            if (child instanceof THREE.Mesh && child !== generousHitbox) {
               child.castShadow = true;
             }
           });
@@ -266,6 +282,8 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
 
     const handlePointerDown = (e: PointerEvent) => {
       if (finishedRef.current) return;
+      e.preventDefault();
+      spawnRippleRef.current(e.clientX, e.clientY, container);
       const rect = renderer.domElement.getBoundingClientRect();
       pointerNdc.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
       pointerNdc.y = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
@@ -452,21 +470,22 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
   }, [student]);
 
   return (
-    <div className="toy-card flex min-h-0 flex-1 flex-col gap-2.5 p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--border)] pb-2.5">
+    <div className="relative flex min-h-0 flex-1 overflow-hidden rounded-[22px] border-[3px] border-[#1e293b] bg-[#ECFDF5] select-none">
+      {/* 상단 반투명 오버레이 HUD */}
+      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 flex flex-wrap items-center justify-between gap-2">
         <span
           key={hitNotice}
-          className="animate-pop-in font-hud game-text-3d-sm text-base text-[#4ADE80] sm:text-lg"
+          className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-white/85 px-3.5 py-1 text-base text-[#4ADE80] backdrop-blur-xs sm:text-lg"
         >
           {hitNotice}
         </span>
-        <div className="flex items-center gap-2.5 tabular-nums">
+        <div className="flex items-center gap-2 tabular-nums">
           {combo >= 3 && (
             <span className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-3 py-0.5 text-sm text-white">
               {combo} COMBO!
             </span>
           )}
-          <span className="font-hud game-text-3d-sm text-2xl text-[#FACC15]">
+          <span className="font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-white/85 px-3.5 py-0.5 text-2xl text-[#FACC15] backdrop-blur-xs">
             {score}
           </span>
           <span className="font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#38BDF8] px-3 py-0.5 text-xl text-white">
@@ -475,13 +494,20 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
         </div>
       </div>
 
-      <div className="min-h-[320px] flex-1 overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#ECFDF5]">
-        <div
-          ref={containerRef}
-          className="h-full w-full touch-none cursor-pointer"
-          aria-label="3D 메이플 슬라임 팡팡 게임 화면"
-        />
-      </div>
+      {/* 풀스크린 3D 캔버스 (Raycasting 직접 터치 + 25% 넉넉한 히트박스) */}
+      <div
+        ref={containerRef}
+        className="h-full w-full cursor-pointer touch-none select-none"
+        style={{ touchAction: 'none', userSelect: 'none' }}
+        aria-label="3D 메이플 슬라임 팡팡 게임 화면"
+      />
+
+      <TouchGuideOverlay
+        visible={showGuide}
+        mode="tap"
+        label="슬라임을 직접 톡톡!"
+        ripples={ripples}
+      />
     </div>
   );
 }

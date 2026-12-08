@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Layers, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { getStudentEquipment } from '../../domain/shopCatalog';
 import {
   playCollectSfx,
@@ -14,6 +14,7 @@ import {
   makeStandardMat,
 } from '../avatar3d/avatarBuilder';
 import type { SoloGameProps } from './SoloRunner3D';
+import { TouchGuideOverlay, useTouchFeedback } from './TouchGuideOverlay';
 
 const BLOCK_HEIGHT = 0.44;
 const BASE_SIZE = 3.2;
@@ -70,6 +71,7 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
   const [level, setLevel] = useState<number>(0);
   const [perfectStreak, setPerfectStreak] = useState<number>(0);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const { showGuide, ripples, spawnRipple } = useTouchFeedback(true);
 
   const mutedRef = useRef<boolean>(muted);
   mutedRef.current = muted;
@@ -664,23 +666,23 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
   }, [student]);
 
   return (
-    <div className="toy-card flex min-h-0 flex-1 flex-col gap-2.5 p-3">
-      {/* 상단 HUD */}
-      <div className="grid grid-cols-3 gap-2 rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-center">
+    <div className="relative flex min-h-0 flex-1 overflow-hidden rounded-[22px] border-[3px] border-[#1e293b] bg-[#DFF1FA] select-none">
+      {/* 상단 반투명 오버레이 HUD */}
+      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 grid grid-cols-3 gap-2 rounded-2xl border-2 border-[#1e293b] bg-white/85 px-3 py-1.5 text-center backdrop-blur-xs">
         <div>
-          <p className="text-[11px] font-extrabold text-[var(--muted)]">점수</p>
+          <p className="text-[11px] font-extrabold text-[#64748B]">점수</p>
           <p className="font-hud game-text-3d-sm text-2xl tabular-nums text-[#FACC15]">
             {score}
           </p>
         </div>
         <div>
-          <p className="text-[11px] font-extrabold text-[var(--muted)]">쌓은 층</p>
+          <p className="text-[11px] font-extrabold text-[#64748B]">쌓은 층</p>
           <p className="font-hud game-text-3d-sm text-2xl tabular-nums text-white">
             {level} / {MAX_LEVEL}
           </p>
         </div>
         <div>
-          <p className="text-[11px] font-extrabold text-[var(--muted)]">연속 퍼펙트</p>
+          <p className="text-[11px] font-extrabold text-[#64748B]">연속 퍼펙트</p>
           <p className="font-hud game-text-3d-sm inline-flex items-center justify-center gap-1 text-2xl tabular-nums text-[#38BDF8]">
             <Sparkles className="h-4 w-4 text-[#FACC15]" aria-hidden="true" />
             <span>{perfectStreak}</span>
@@ -688,40 +690,34 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
         </div>
       </div>
 
-      {/* 3D 캔버스 뷰포트 (터치로 즉시 쌓기) */}
-      <div className="relative min-h-[320px] w-full flex-1 overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#DFF1FA]">
-        <div
-          ref={containerRef}
-          onPointerDown={triggerDrop}
-          className="h-full w-full cursor-pointer touch-none"
-          aria-label="3D 무지개 블록 쌓기 화면 — 터치하면 블록을 쌓습니다"
-        />
-
-        {feedback && (
-          <div
-            key={feedback}
-            className="animate-pop-in font-hud game-text-3d pointer-events-none absolute left-1/2 top-5 -translate-x-1/2 whitespace-nowrap text-2xl text-[#FACC15] sm:text-3xl"
-          >
-            {feedback}
-          </div>
-        )}
-      </div>
-
-      {/* 하단 대형 터치 버튼 */}
-      <button
-        type="button"
+      {/* 풀스크린 3D 캔버스 (화면 어느 곳이나 톡 눌러 즉시 쌓기) */}
+      <div
+        ref={containerRef}
         onPointerDown={(e) => {
           e.preventDefault();
           triggerDrop();
+          spawnRipple(e.clientX, e.clientY, containerRef.current);
         }}
-        className="toy-btn toy-btn-accent inline-flex min-h-[64px] w-full touch-none items-center justify-center gap-2 rounded-[20px] border-[3px] border-[#1e293b] px-6 py-3.5 text-xl font-black text-white"
-      >
-        <Layers className="h-6 w-6" aria-hidden="true" />
-        <span>딱! 쌓기</span>
-        <span className="hidden text-xs font-bold opacity-85 sm:inline">
-          (스페이스바 / 화면 터치)
-        </span>
-      </button>
+        className="h-full w-full cursor-pointer touch-none select-none"
+        style={{ touchAction: 'none', userSelect: 'none' }}
+        aria-label="3D 무지개 블록 쌓기 화면 — 아무 곳이나 터치하면 블록을 쌓습니다"
+      />
+
+      {feedback && (
+        <div
+          key={feedback}
+          className="animate-pop-in font-hud game-text-3d pointer-events-none absolute top-22 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap text-2xl text-[#FACC15] sm:text-3xl"
+        >
+          {feedback}
+        </div>
+      )}
+
+      <TouchGuideOverlay
+        visible={showGuide}
+        mode="tap"
+        label="화면을 톡톡 눌러 쌓아요!"
+        ripples={ripples}
+      />
     </div>
   );
 }

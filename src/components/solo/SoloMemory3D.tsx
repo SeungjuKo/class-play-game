@@ -3,6 +3,7 @@ import { playSoundEffect } from '../../domain/sound';
 import { ConfettiBurst } from '../ConfettiBurst';
 import { NeonNameTag, StudentAvatar } from '../StudentAvatar';
 import type { SoloGameProps } from './SoloRunner3D';
+import { TouchGuideOverlay, useTouchFeedback } from './TouchGuideOverlay';
 
 type TreasureKind = 'crown' | 'slime' | 'rocket' | 'sword' | 'shield' | 'whale';
 
@@ -187,6 +188,8 @@ export function SoloMemory3D({ student, muted, onFinish }: SoloGameProps) {
   const [locked, setLocked] = useState<boolean>(false);
   const [confettiKey, setConfettiKey] = useState<number>(0);
   const [avatarBounce, setAvatarBounce] = useState<boolean>(false);
+  const boardRef = useRef<HTMLDivElement | null>(null);
+  const { showGuide, ripples, spawnRipple } = useTouchFeedback(true);
   const [statusMsg, setStatusMsg] = useState<string>('보물 카드 2장을 뒤집어 짝을 찾아보세요!');
 
   const finishedRef = useRef<boolean>(false);
@@ -340,9 +343,12 @@ export function SoloMemory3D({ student, muted, onFinish }: SoloGameProps) {
 
         {/* 3D 나무 테이블 보드 */}
         <div
-          className="rounded-[20px] border-[3px] border-[#1e293b] bg-[#C89B6E] p-3 sm:p-5"
+          ref={boardRef}
+          className="relative flex flex-1 flex-col justify-center rounded-[20px] border-[3px] border-[#1e293b] bg-[#C89B6E] p-3 touch-none select-none sm:p-5"
           style={{
             boxShadow: 'inset 0 6px 0 #DFB88C, inset 0 -6px 0 #9A6B40',
+            touchAction: 'none',
+            userSelect: 'none',
           }}
         >
           <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3">
@@ -352,6 +358,9 @@ export function SoloMemory3D({ student, muted, onFinish }: SoloGameProps) {
                 <button
                   key={card.uid}
                   type="button"
+                  onPointerDown={(e) => {
+                    spawnRipple(e.clientX, e.clientY, boardRef.current);
+                  }}
                   onClick={() => handleCardClick(card.uid)}
                   disabled={locked || isFaceUp}
                   aria-label={isFaceUp ? `${card.label} 카드` : '뒤집힌 보물 카드'}
@@ -416,6 +425,12 @@ export function SoloMemory3D({ student, muted, onFinish }: SoloGameProps) {
               );
             })}
           </div>
+          <TouchGuideOverlay
+            visible={showGuide}
+            mode="tap"
+            label="보물 카드를 톡톡 뒤집어요!"
+            ripples={ripples}
+          />
         </div>
       </div>
     </div>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { ArrowLeft, ArrowRight, Flame, Heart } from 'lucide-react';
+import { Flame, Heart } from 'lucide-react';
 import { getStudentEquipment } from '../../domain/shopCatalog';
 import {
   playCollectSfx,
@@ -27,6 +27,7 @@ import {
   ToyParticleSystem,
 } from '../gameEngine/toyEngine3d';
 import { getDifficultyTuning, type SoloGameProps } from './SoloRunner3D';
+import { TouchGuideOverlay, useTouchFeedback } from './TouchGuideOverlay';
 
 type DropKind = 'star' | 'gem' | 'heart' | 'spike';
 
@@ -70,9 +71,13 @@ export function SoloCatch3D({
   const [fever, setFever] = useState<boolean>(false);
   const [timeLeft, setTimeLeft] = useState<number>(CATCH_DURATION_SEC);
   const [popups, setPopups] = useState<CatchPopup[]>([]);
+  const { showGuide, ripples, spawnRipple } = useTouchFeedback(true);
+  const spawnRippleRef = useRef(spawnRipple);
+  spawnRippleRef.current = spawnRipple;
 
   const moveDirRef = useRef<number>(0);
   const targetXRef = useRef<number | null>(null);
+  const isPointerDraggingRef = useRef<boolean>(false);
   const mutedRef = useRef<boolean>(muted);
   mutedRef.current = muted;
   const onFinishRef = useRef(onFinish);
@@ -294,12 +299,50 @@ export function SoloCatch3D({
       });
     };
 
-    const handleCanvasPointer = (e: PointerEvent) => {
+    // 바닥 반투명 타겟 링 (손가락이 닿은 목표 X 위치 표시)
+    const targetRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.45, 0.65, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0xfacc15,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+      }),
+    );
+    targetRing.rotation.x = -Math.PI / 2;
+    targetRing.position.set(0, 0.04, 0);
+    targetRing.visible = false;
+    scene.add(targetRing);
+
+    const updateTargetFromClientX = (clientX: number) => {
       const rect = renderer.domElement.getBoundingClientRect();
-      const ratio = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-      targetXRef.current = Math.max(-ARENA_HALF_X, Math.min(ARENA_HALF_X, ratio * ARENA_HALF_X));
+      const ratio = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      const worldX = Math.max(-ARENA_HALF_X, Math.min(ARENA_HALF_X, ratio * ARENA_HALF_X));
+      targetXRef.current = worldX;
+      targetRing.position.x = worldX;
+      targetRing.visible = true;
     };
-    renderer.domElement.addEventListener('pointerdown', handleCanvasPointer);
+
+    const handleCanvasPointerDown = (e: PointerEvent) => {
+      e.preventDefault();
+      isPointerDraggingRef.current = true;
+      moveDirRef.current = 0;
+      updateTargetFromClientX(e.clientX);
+      spawnRippleRef.current(e.clientX, e.clientY, container);
+    };
+    const handleCanvasPointerMove = (e: PointerEvent) => {
+      if (!isPointerDraggingRef.current) return;
+      e.preventDefault();
+      updateTargetFromClientX(e.clientX);
+    };
+    const handleCanvasPointerUp = () => {
+      isPointerDraggingRef.current = false;
+      targetRing.visible = false;
+    };
+    renderer.domElement.addEventListener('pointerdown', handleCanvasPointerDown);
+    renderer.domElement.addEventListener('pointermove', handleCanvasPointerMove);
+    window.addEventListener('pointerup', handleCanvasPointerUp);
+    window.addEventListener('pointercancel', handleCanvasPointerUp);
 
     const detachResize = attachResponsiveResize(container, camera, renderer);
 
@@ -556,7 +599,10 @@ export function SoloCatch3D({
       cancelAnimationFrame(rafId);
       rig.cancelFaceLoad();
       particles.dispose();
-      renderer.domElement.removeEventListener('pointerdown', handleCanvasPointer);
+      renderer.domElement.removeEventListener('pointerdown', handleCanvasPointerDown);
+      renderer.domElement.removeEventListener('pointermove', handleCanvasPointerMove);
+      window.removeEventListener('pointerup', handleCanvasPointerUp);
+      window.removeEventListener('pointercancel', handleCanvasPointerUp);
       detachResize();
       disposeObject3D(scene);
       renderer.dispose();
@@ -568,34 +614,33 @@ export function SoloCatch3D({
 
   return (
     <div
-      className={`toy-card flex min-h-0 flex-1 flex-col gap-2.5 p-3 transition-all ${
+      className={`relative flex min-h-0 flex-1 overflow-hidden rounded-[22px] border-[3px] border-[#1e293b] bg-[#7DD3FC] select-none transition-all ${
         fever ? 'fever-rainbow-frame' : ''
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--border)] pb-2.5">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1">
-            {[0, 1, 2].map((i) => (
-              <Heart
-                key={i}
-                className={`h-6 w-6 ${
-                  i < hearts
-                    ? 'fill-[var(--accent)] text-[var(--accent)]'
-                    : 'text-[var(--border)]'
-                }`}
-                aria-hidden="true"
-              />
-            ))}
-          </div>
+      {/* 상단 반투명 오버레이 HUD */}
+      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 rounded-full border-2 border-[#1e293b] bg-white/85 px-3 py-1 backdrop-blur-xs">
+          {[0, 1, 2].map((i) => (
+            <Heart
+              key={i}
+              className={`h-6 w-6 ${
+                i < hearts
+                  ? 'fill-[var(--accent)] text-[var(--accent)]'
+                  : 'text-[#CBD5E1]'
+              }`}
+              aria-hidden="true"
+            />
+          ))}
           {fever && (
-            <span className="animate-pop-in font-hud game-text-3d-sm inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-3 py-0.5 text-sm text-white">
+            <span className="animate-pop-in font-hud game-text-3d-sm ml-1 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-2.5 py-0.5 text-xs text-white sm:text-sm">
               <Flame className="h-4 w-4 fill-[#EF4444] text-[#1e293b]" aria-hidden="true" />
               <span>FEVER x2!</span>
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-3 tabular-nums">
+        <div className="flex items-center gap-2 tabular-nums">
           {combo >= 2 && (
             <span
               key={combo}
@@ -604,7 +649,7 @@ export function SoloCatch3D({
               COMBO x{combo}
             </span>
           )}
-          <span className="font-hud game-text-3d-sm text-2xl text-[#FACC15]">
+          <span className="font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-white/85 px-3.5 py-0.5 text-2xl text-[#FACC15] backdrop-blur-xs">
             {score}
           </span>
           <span className="font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#38BDF8] px-3 py-0.5 text-xl text-white">
@@ -613,75 +658,37 @@ export function SoloCatch3D({
         </div>
       </div>
 
+      {/* 풀스크린 3D 캔버스 */}
       <div
-        className={`relative min-h-[320px] flex-1 overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#7DD3FC] ${
-          fever ? 'fever-rainbow-frame' : ''
-        }`}
-      >
-        <div ref={containerRef} className="h-full w-full touch-none" />
+        ref={containerRef}
+        className="h-full w-full touch-none select-none"
+        style={{ touchAction: 'none', userSelect: 'none' }}
+      />
 
-        {popups.map((popup) => (
-          <div
-            key={popup.id}
-            className={`animate-pop-in font-hud game-text-3d-sm pointer-events-none absolute top-1/4 -translate-x-1/2 whitespace-nowrap ${
-              popup.isHit
-                ? 'text-xl text-[#FB7185]'
-                : popup.comboLevel >= 5
-                  ? 'text-2xl text-[#FACC15]'
-                  : popup.comboLevel >= 3
-                    ? 'text-xl text-[#38BDF8]'
-                    : 'text-lg text-white'
-            }`}
-            style={{ left: `${popup.xPct}%` }}
-          >
-            {popup.text}
-          </div>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <button
-          type="button"
-          onPointerDown={() => {
-            targetXRef.current = null;
-            moveDirRef.current = -1;
-          }}
-          onPointerUp={() => {
-            moveDirRef.current = 0;
-          }}
-          onPointerLeave={() => {
-            moveDirRef.current = 0;
-          }}
-          onPointerCancel={() => {
-            moveDirRef.current = 0;
-          }}
-          className="toy-btn inline-flex min-h-[72px] touch-none items-center justify-center gap-2 bg-[var(--surface)] text-lg font-bold text-[var(--text)]"
+      {popups.map((popup) => (
+        <div
+          key={popup.id}
+          className={`animate-pop-in font-hud game-text-3d-sm pointer-events-none absolute top-1/4 z-20 -translate-x-1/2 whitespace-nowrap ${
+            popup.isHit
+              ? 'text-xl text-[#FB7185]'
+              : popup.comboLevel >= 5
+                ? 'text-2xl text-[#FACC15]'
+                : popup.comboLevel >= 3
+                  ? 'text-xl text-[#38BDF8]'
+                  : 'text-lg text-white'
+          }`}
+          style={{ left: `${popup.xPct}%` }}
         >
-          <ArrowLeft className="h-6 w-6" aria-hidden="true" />
-          <span>왼쪽 달리기</span>
-        </button>
+          {popup.text}
+        </div>
+      ))}
 
-        <button
-          type="button"
-          onPointerDown={() => {
-            targetXRef.current = null;
-            moveDirRef.current = 1;
-          }}
-          onPointerUp={() => {
-            moveDirRef.current = 0;
-          }}
-          onPointerLeave={() => {
-            moveDirRef.current = 0;
-          }}
-          onPointerCancel={() => {
-            moveDirRef.current = 0;
-          }}
-          className="toy-btn toy-btn-accent inline-flex min-h-[72px] touch-none items-center justify-center gap-2 text-lg font-bold text-white"
-        >
-          <span>오른쪽 달리기</span>
-          <ArrowRight className="h-6 w-6" aria-hidden="true" />
-        </button>
-      </div>
+      <TouchGuideOverlay
+        visible={showGuide}
+        mode="drag-x"
+        label="좌우로 쓱쓱 움직여요!"
+        ripples={ripples}
+      />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { ArrowLeft, ArrowRight, Clock, Flame, Heart, Star, Zap } from 'lucide-react';
+import { Clock, Flame, Heart, Star } from 'lucide-react';
 import { getStudentEquipment } from '../../domain/shopCatalog';
 import {
   playCollectSfx,
@@ -28,6 +28,7 @@ import {
   ToyParticleSystem,
 } from '../gameEngine/toyEngine3d';
 import { getDifficultyTuning, type SoloGameProps } from './SoloRunner3D';
+import { TouchGuideOverlay, useTouchFeedback } from './TouchGuideOverlay';
 
 type SpaceEntityKind = 'meteor' | 'gold-meteor' | 'star';
 
@@ -78,9 +79,12 @@ export function SoloMeteor3D({
   const [fever, setFever] = useState(false);
   const [timeLeft, setTimeLeft] = useState(TOTAL_SEC);
   const [popups, setPopups] = useState<MeteorPopup[]>([]);
+  const { showGuide, ripples, spawnRipple } = useTouchFeedback(started);
 
   const startedRef = useRef(false);
   const laneRef = useRef(1);
+  const pointerTargetXRef = useRef<number | null>(null);
+  const pointerHoldingRef = useRef(false);
   const fireQueueRef = useRef(false);
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
@@ -455,8 +459,11 @@ export function SoloMeteor3D({
         return;
       }
 
-      // 레인 이동 스프링 + Banking/Tilt
-      laneXSpring.target = LANE_X[laneRef.current];
+      // 레인/손가락 따라가기 스프링 + Banking/Tilt
+      laneXSpring.target =
+        pointerTargetXRef.current !== null
+          ? pointerTargetXRef.current
+          : LANE_X[laneRef.current];
       shipGroup.position.x = laneXSpring.step(dt);
       shipGroup.position.y = 0.14 + Math.sin(t * 8) * 0.1;
 
@@ -489,9 +496,9 @@ export function SoloMeteor3D({
         particles.spawnDustPuff(shipGroup.position, isFeverActive);
       }
 
-      // 레이저 발사
+      // 레이저 발사 (손가락을 대고 있는 동안 자동 발사!)
       fireCooldown = Math.max(0, fireCooldown - dt);
-      if (fireQueueRef.current && fireCooldown <= 0) {
+      if ((fireQueueRef.current || pointerHoldingRef.current) && fireCooldown <= 0) {
         fireQueueRef.current = false;
         fireCooldown = isFeverActive ? 0.12 : 0.19;
         spawnLaser();
@@ -710,32 +717,47 @@ export function SoloMeteor3D({
     };
   }, [student]);
 
+  const updatePointerX = (clientX: number) => {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const ratio = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+    const worldX = Math.max(-2.1, Math.min(2.1, ratio * 2.35));
+    pointerTargetXRef.current = worldX;
+    laneRef.current = worldX < -0.7 ? 0 : worldX > 0.7 ? 2 : 1;
+  };
+
   return (
-    <div className={`toy-card flex min-h-0 flex-1 flex-col gap-2.5 p-3 transition-all ${fever ? 'fever-rainbow-frame' : ''}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--border)] pb-2.5">
-        <div className="flex items-center gap-1.5">
+    <div
+      className={`relative flex min-h-0 flex-1 overflow-hidden rounded-[22px] border-[3px] border-[#1e293b] bg-[#0F172A] select-none transition-all ${
+        fever ? 'fever-rainbow-frame' : ''
+      }`}
+    >
+      {/* 상단 반투명 오버레이 HUD */}
+      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 rounded-full border-2 border-[#1e293b] bg-white/85 px-3 py-1 backdrop-blur-xs">
           {[0, 1, 2].map((i) => (
             <Heart
               key={i}
-              className={`h-6 w-6 ${i < hearts ? 'fill-[var(--accent)] text-[var(--accent)]' : 'text-[var(--border)]'}`}
+              className={`h-6 w-6 ${i < hearts ? 'fill-[var(--accent)] text-[var(--accent)]' : 'text-[#CBD5E1]'}`}
               aria-hidden="true"
             />
           ))}
           {fever && (
-            <span className="animate-pop-in font-hud game-text-3d-sm ml-1 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-3 py-0.5 text-sm text-white">
+            <span className="animate-pop-in font-hud game-text-3d-sm ml-1 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-2.5 py-0.5 text-xs text-white sm:text-sm">
               <Flame className="h-4 w-4 fill-[#EF4444] text-[#1e293b]" aria-hidden="true" />
               <span>3갈래 FEVER!</span>
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-3 tabular-nums">
+        <div className="flex items-center gap-2 tabular-nums">
           {combo >= 2 && (
             <span key={combo} className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#F472B6] px-3 py-0.5 text-sm text-white">
               COMBO x{combo}
             </span>
           )}
-          <span className="font-hud game-text-3d-sm inline-flex items-center gap-1 text-2xl text-[#FACC15]">
+          <span className="font-hud game-text-3d-sm inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-white/85 px-3 py-0.5 text-2xl text-[#FACC15] backdrop-blur-xs">
             <Star className="h-5 w-5 fill-[#FACC15] text-[#1e293b]" aria-hidden="true" />
             <span>{score}</span>
           </span>
@@ -746,83 +768,75 @@ export function SoloMeteor3D({
         </div>
       </div>
 
-      <div className={`relative min-h-[320px] flex-1 overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#0F172A] ${fever ? 'fever-rainbow-frame' : ''}`}>
+      {/* 풀스크린 3D 캔버스 (손가락 따라가기 + 터치 유지 자동 발사) */}
+      <div
+        ref={containerRef}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          if (!startedRef.current) {
+            beginPlayNow();
+          }
+          pointerHoldingRef.current = true;
+          updatePointerX(e.clientX);
+          triggerFire();
+          spawnRipple(e.clientX, e.clientY, containerRef.current);
+        }}
+        onPointerMove={(e) => {
+          if (!pointerHoldingRef.current) return;
+          e.preventDefault();
+          updatePointerX(e.clientX);
+        }}
+        onPointerUp={() => {
+          pointerHoldingRef.current = false;
+        }}
+        onPointerCancel={() => {
+          pointerHoldingRef.current = false;
+        }}
+        onPointerLeave={() => {
+          pointerHoldingRef.current = false;
+        }}
+        className="h-full w-full cursor-pointer touch-none select-none"
+        style={{ touchAction: 'none', userSelect: 'none' }}
+        aria-label="3D 로켓 부스터 슈터 — 좌우로 드래그하면 이동하며 자동 발사합니다"
+      />
+
+      {!started && (
+        <button
+          type="button"
+          onClick={beginPlayNow}
+          className="absolute inset-0 z-20 flex flex-col items-center justify-end gap-2 bg-gradient-to-t from-[#0F172A]/65 via-transparent to-transparent pb-8 text-center"
+        >
+          <span className="animate-pop-in font-hud game-text-3d text-3xl text-[#38BDF8] sm:text-4xl">
+            화면을 눌러 출격!
+          </span>
+          <span className="rounded-full border-2 border-[#1e293b] bg-white/95 px-4 py-1 text-xs font-bold text-[#1e293b]">
+            손가락으로 좌우 드래그 · 누르고 있으면 자동 발사!
+          </span>
+        </button>
+      )}
+
+      {popups.map((popup) => (
         <div
-          ref={containerRef}
-          onPointerDown={triggerFire}
-          className="h-full w-full cursor-pointer touch-none"
-          aria-label="3D 로켓 부스터 슈터 화면 — 터치하면 빔을 발사합니다"
-        />
-
-        {!started && (
-          <button
-            type="button"
-            onClick={beginPlayNow}
-            className="absolute inset-0 z-20 flex flex-col items-center justify-end gap-2 bg-gradient-to-t from-[#0F172A]/65 via-transparent to-transparent pb-6 text-center"
-          >
-            <span className="animate-pop-in font-hud game-text-3d text-3xl text-[#38BDF8] sm:text-4xl">
-              화면을 눌러 출격!
-            </span>
-            <span className="rounded-full border-2 border-[#1e293b] bg-white/95 px-4 py-1 text-xs font-bold text-[#1e293b]">
-              빔으로 운석을 팡팡 부수고 5콤보 3갈래 피버!
-            </span>
-          </button>
-        )}
-
-        {popups.map((popup) => (
-          <div
-            key={popup.id}
-            className={`animate-pop-in font-hud game-text-3d-sm pointer-events-none absolute top-1/4 -translate-x-1/2 whitespace-nowrap ${
-              popup.isHit
-                ? 'text-xl text-[#FB7185]'
-                : popup.comboLevel >= 5
-                  ? 'text-2xl text-[#FACC15]'
-                  : 'text-lg text-[#38BDF8]'
-            }`}
-            style={{ left: `${popup.xPct}%` }}
-          >
-            {popup.text}
-          </div>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-3 gap-2.5">
-        <button
-          type="button"
-          onPointerDown={(e) => {
-            e.preventDefault();
-            moveLeft();
-          }}
-          className="toy-btn inline-flex min-h-[72px] touch-none items-center justify-center gap-1.5 bg-[var(--surface)] text-lg font-bold text-[var(--text)] active:bg-[var(--accent)] active:text-white"
+          key={popup.id}
+          className={`animate-pop-in font-hud game-text-3d-sm pointer-events-none absolute top-1/4 z-20 -translate-x-1/2 whitespace-nowrap ${
+            popup.isHit
+              ? 'text-xl text-[#FB7185]'
+              : popup.comboLevel >= 5
+                ? 'text-2xl text-[#FACC15]'
+                : 'text-lg text-[#38BDF8]'
+          }`}
+          style={{ left: `${popup.xPct}%` }}
         >
-          <ArrowLeft className="h-6 w-6" aria-hidden="true" />
-          <span>왼쪽</span>
-        </button>
+          {popup.text}
+        </div>
+      ))}
 
-        <button
-          type="button"
-          onPointerDown={(e) => {
-            e.preventDefault();
-            triggerFire();
-          }}
-          className="toy-btn toy-btn-accent inline-flex min-h-[72px] touch-none items-center justify-center gap-1.5 text-lg font-bold text-white"
-        >
-          <Zap className="h-6 w-6 fill-current" aria-hidden="true" />
-          <span>빔 발사!</span>
-        </button>
-
-        <button
-          type="button"
-          onPointerDown={(e) => {
-            e.preventDefault();
-            moveRight();
-          }}
-          className="toy-btn inline-flex min-h-[72px] touch-none items-center justify-center gap-1.5 bg-[var(--surface)] text-lg font-bold text-[var(--text)] active:bg-[var(--accent)] active:text-white"
-        >
-          <span>오른쪽</span>
-          <ArrowRight className="h-6 w-6" aria-hidden="true" />
-        </button>
-      </div>
+      <TouchGuideOverlay
+        visible={started && showGuide}
+        mode="drag-x"
+        label="좌우로 쓱쓱! 누르면 자동 발사!"
+        ripples={ripples}
+      />
     </div>
   );
 }

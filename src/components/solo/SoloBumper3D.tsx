@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Clock, Flame, Star, Zap } from 'lucide-react';
+import { Clock, Flame, Star } from 'lucide-react';
 import { getStudentEquipment } from '../../domain/shopCatalog';
 import {
   playCollectSfx,
@@ -26,6 +26,11 @@ import {
   ToyParticleSystem,
 } from '../gameEngine/toyEngine3d';
 import { getDifficultyTuning, type SoloGameProps } from './SoloRunner3D';
+import {
+  TouchGuideOverlay,
+  useTouchFeedback,
+  type FloatingJoystickState,
+} from './TouchGuideOverlay';
 
 interface JellyBot {
   mesh: THREE.Group;
@@ -69,10 +74,26 @@ export function SoloBumper3D({
   const [fever, setFever] = useState(false);
   const [timeLeft, setTimeLeft] = useState(TOTAL_SEC);
   const [popups, setPopups] = useState<BumperPopup[]>([]);
+  const [joystickUi, setJoystickUi] = useState<FloatingJoystickState>({
+    active: false,
+    originX: 0,
+    originY: 0,
+    currentX: 0,
+    currentY: 0,
+  });
+  const { showGuide, ripples, spawnRipple } = useTouchFeedback(started);
+  const spawnRippleRef = useRef(spawnRipple);
+  spawnRippleRef.current = spawnRipple;
 
   const startedRef = useRef(false);
   const keysRef = useRef({ left: false, right: false, up: false, down: false });
-  const pointerTargetRef = useRef<{ x: number; z: number } | null>(null);
+  const joystickDirRef = useRef<{ x: number; z: number } | null>(null);
+  const joystickOriginRef = useRef<{ active: boolean; x: number; y: number; dragged: boolean }>({
+    active: false,
+    x: 0,
+    y: 0,
+    dragged: false,
+  });
   const dashQueueRef = useRef(false);
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
@@ -293,41 +314,59 @@ export function SoloBumper3D({
       spawnBot(i === 3);
     }
 
-    // 캔버스 터치/드래그로 아레나 위 목표 지점 지정
-    const raycaster = new THREE.Raycaster();
-    const pointerNdc = new THREE.Vector2();
-    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-    const hitPoint = new THREE.Vector3();
-
-    const updatePointerTarget = (e: PointerEvent) => {
+    // 플로팅 가상 조이스틱 (누른 자리에 생성되어 360° 이동, 손을 떼면 폭풍 대시 발동!)
+    const onPointerDown = (e: PointerEvent) => {
+      e.preventDefault();
       if (!startedRef.current) {
         beginPlayNow();
       }
       const rect = renderer.domElement.getBoundingClientRect();
-      pointerNdc.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-      pointerNdc.y = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
-      raycaster.setFromCamera(pointerNdc, camera);
-      if (raycaster.ray.intersectPlane(groundPlane, hitPoint)) {
-        const dist = Math.hypot(hitPoint.x, hitPoint.z);
-        const clamped = Math.min(ARENA_RADIUS - 0.5, dist);
-        const ang = Math.atan2(hitPoint.z, hitPoint.x);
-        pointerTargetRef.current = { x: Math.cos(ang) * clamped, z: Math.sin(ang) * clamped };
-      }
+      const ox = e.clientX - rect.left;
+      const oy = e.clientY - rect.top;
+      joystickOriginRef.current = { active: true, x: ox, y: oy, dragged: false };
+      joystickDirRef.current = { x: 0, z: 0 };
+      setJoystickUi({ active: true, originX: ox, originY: oy, currentX: ox, currentY: oy });
+      spawnRippleRef.current(e.clientX, e.clientY, container);
     };
-
-    const onPointerDown = (e: PointerEvent) => {
-      updatePointerTarget(e);
+    const onPointerMove = (e: PointerEvent) => {
+      const origin = joystickOriginRef.current;
+      if (!origin.active) return;
+      e.preventDefault();
+      const rect = renderer.domElement.getBoundingClientRect();
+      const cx = e.clientX - rect.left;
+      const cy = e.clientY - rect.top;
+      const dx = cx - origin.x;
+      const dy = cy - origin.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 8) {
+        origin.dragged = true;
+        joystickDirRef.current = { x: dx / dist, z: dy / dist };
+      } else {
+        joystickDirRef.current = { x: 0, z: 0 };
+      }
+      setJoystickUi({
+        active: true,
+        originX: origin.x,
+        originY: origin.y,
+        currentX: cx,
+        currentY: cy,
+      });
+    };
+    const onPointerUp = () => {
+      const origin = joystickOriginRef.current;
+      if (!origin.active) return;
+      origin.active = false;
+      joystickDirRef.current = null;
+      setJoystickUi((prev) => ({ ...prev, active: false }));
+      // 손을 떼는 순간 전방으로 폭풍 대시 발동!
       if (startedRef.current && dashCooldown <= 0) {
         dashQueueRef.current = true;
       }
     };
-    const onPointerMove = (e: PointerEvent) => {
-      if (e.buttons > 0 || e.pointerType === 'touch') {
-        updatePointerTarget(e);
-      }
-    };
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
 
     let currentScore = 0;
     let currentCombo = 0;
@@ -414,18 +453,12 @@ export function SoloBumper3D({
         return;
       }
 
-      // 방향 입력
+      // 방향 입력 (키보드 + 플로팅 조이스틱 360°)
       let dirX = (keysRef.current.right ? 1 : 0) - (keysRef.current.left ? 1 : 0);
       let dirZ = (keysRef.current.down ? 1 : 0) - (keysRef.current.up ? 1 : 0);
-      if (dirX !== 0 || dirZ !== 0) {
-        pointerTargetRef.current = null;
-      } else if (pointerTargetRef.current) {
-        const dx = pointerTargetRef.current.x - px;
-        const dz = pointerTargetRef.current.z - pz;
-        if (Math.hypot(dx, dz) > 0.28) {
-          dirX = dx;
-          dirZ = dz;
-        }
+      if (dirX === 0 && dirZ === 0 && joystickDirRef.current) {
+        dirX = joystickDirRef.current.x;
+        dirZ = joystickDirRef.current.z;
       }
 
       const len = Math.hypot(dirX, dirZ);
@@ -605,6 +638,8 @@ export function SoloBumper3D({
       particles.dispose();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
       detachResize();
       disposeObject3D(scene);
       renderer.dispose();
@@ -615,12 +650,14 @@ export function SoloBumper3D({
   }, [student]);
 
   return (
-    <div className={`toy-card flex min-h-0 flex-1 flex-col gap-2.5 p-3 transition-all ${fever ? 'fever-rainbow-frame' : ''}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--border)] pb-2.5">
+    <div
+      className={`relative flex min-h-0 flex-1 overflow-hidden rounded-[22px] border-[3px] border-[#1e293b] bg-[#A5F3FC] select-none transition-all ${
+        fever ? 'fever-rainbow-frame' : ''
+      }`}
+    >
+      {/* 상단 반투명 오버레이 HUD */}
+      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="font-jua text-sm font-bold text-[var(--muted)]">
-            젤리 봇을 밖으로 밀어내요!
-          </span>
           {fever && (
             <span className="animate-pop-in font-hud game-text-3d-sm inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-3 py-0.5 text-sm text-white">
               <Flame className="h-4 w-4 fill-[#EF4444] text-[#1e293b]" aria-hidden="true" />
@@ -629,13 +666,13 @@ export function SoloBumper3D({
           )}
         </div>
 
-        <div className="flex items-center gap-3 tabular-nums">
+        <div className="flex items-center gap-2 tabular-nums">
           {combo >= 2 && (
             <span key={combo} className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#F472B6] px-3 py-0.5 text-sm text-white">
               COMBO x{combo}
             </span>
           )}
-          <span className="font-hud game-text-3d-sm inline-flex items-center gap-1 text-2xl text-[#FACC15]">
+          <span className="font-hud game-text-3d-sm inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-white/85 px-3 py-0.5 text-2xl text-[#FACC15] backdrop-blur-xs">
             <Star className="h-5 w-5 fill-[#FACC15] text-[#1e293b]" aria-hidden="true" />
             <span>{score}</span>
           </span>
@@ -646,52 +683,48 @@ export function SoloBumper3D({
         </div>
       </div>
 
-      <div className={`relative min-h-[320px] flex-1 overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#A5F3FC] ${fever ? 'fever-rainbow-frame' : ''}`}>
+      {/* 풀스크린 3D 아레나 (플로팅 조이스틱 360° 이동 + 손 떼면 대시) */}
+      <div
+        ref={containerRef}
+        className="h-full w-full cursor-pointer touch-none select-none"
+        style={{ touchAction: 'none', userSelect: 'none' }}
+        aria-label="3D 범퍼 아레나 팡팡 — 꾹 눌러서 360도 이동, 손을 떼면 대시!"
+      />
+
+      {!started && (
+        <button
+          type="button"
+          onClick={beginPlayNow}
+          className="absolute inset-0 z-20 flex flex-col items-center justify-end gap-2 bg-gradient-to-t from-[#0F172A]/45 via-transparent to-transparent pb-8 text-center"
+        >
+          <span className="animate-pop-in font-hud game-text-3d text-3xl text-[#FACC15] sm:text-4xl">
+            화면을 눌러 팡팡 밀어내기!
+          </span>
+          <span className="rounded-full border-2 border-[#1e293b] bg-white/95 px-4 py-1 text-xs font-bold text-[#1e293b]">
+            꾹 눌러 조이스틱 이동 · 손을 떼면 폭풍 대시!
+          </span>
+        </button>
+      )}
+
+      {popups.map((popup) => (
         <div
-          ref={containerRef}
-          className="h-full w-full cursor-pointer touch-none"
-          aria-label="3D 범퍼 아레나 팡팡 — 화면을 터치해 젤리 봇을 밀어내요"
-        />
+          key={popup.id}
+          className={`animate-pop-in font-hud game-text-3d-sm pointer-events-none absolute top-1/4 z-20 -translate-x-1/2 whitespace-nowrap ${
+            popup.comboLevel >= 5 ? 'text-2xl text-[#FACC15]' : 'text-xl text-white'
+          }`}
+          style={{ left: `${popup.xPct}%` }}
+        >
+          {popup.text}
+        </div>
+      ))}
 
-        {!started && (
-          <button
-            type="button"
-            onClick={beginPlayNow}
-            className="absolute inset-0 z-20 flex flex-col items-center justify-end gap-2 bg-gradient-to-t from-[#0F172A]/45 via-transparent to-transparent pb-6 text-center"
-          >
-            <span className="animate-pop-in font-hud game-text-3d text-3xl text-[#FACC15] sm:text-4xl">
-              화면을 눌러 팡팡 밀어내기!
-            </span>
-            <span className="rounded-full border-2 border-[#1e293b] bg-white/95 px-4 py-1 text-xs font-bold text-[#1e293b]">
-              원하는 곳을 누르면 돌진해요! 5연속 넉아웃 시 거대화!
-            </span>
-          </button>
-        )}
-
-        {popups.map((popup) => (
-          <div
-            key={popup.id}
-            className={`animate-pop-in font-hud game-text-3d-sm pointer-events-none absolute top-1/4 -translate-x-1/2 whitespace-nowrap ${
-              popup.comboLevel >= 5 ? 'text-2xl text-[#FACC15]' : 'text-xl text-white'
-            }`}
-            style={{ left: `${popup.xPct}%` }}
-          >
-            {popup.text}
-          </div>
-        ))}
-      </div>
-
-      <button
-        type="button"
-        onPointerDown={(e) => {
-          e.preventDefault();
-          triggerDash();
-        }}
-        className="toy-btn toy-btn-accent inline-flex min-h-[68px] w-full touch-none items-center justify-center gap-2 text-xl font-bold text-white"
-      >
-        <Zap className="h-6 w-6 fill-current" aria-hidden="true" />
-        <span>폭풍 대시! (화면 터치로 이동)</span>
-      </button>
+      <TouchGuideOverlay
+        visible={started && showGuide}
+        mode="joystick"
+        label="꾹 눌러서 360° 이동! 떼면 대시!"
+        ripples={ripples}
+        joystick={joystickUi}
+      />
     </div>
   );
 }

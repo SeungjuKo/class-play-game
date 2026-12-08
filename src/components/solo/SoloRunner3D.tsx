@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { ArrowLeft, ArrowRight, ArrowUp, Clock, Flame, Heart, Star } from 'lucide-react';
+import { Clock, Flame, Heart, Star } from 'lucide-react';
 import { getStudentEquipment } from '../../domain/shopCatalog';
 import {
   playCollectSfx,
@@ -28,6 +28,7 @@ import {
   SpringScalar,
   ToyParticleSystem,
 } from '../gameEngine/toyEngine3d';
+import { TouchGuideOverlay, useTouchFeedback } from './TouchGuideOverlay';
 
 export type SoloDifficulty = 'easy' | 'normal' | 'hard';
 
@@ -104,9 +105,16 @@ export function SoloRunner3D({
   const [fever, setFever] = useState<boolean>(false);
   const [timeLeft, setTimeLeft] = useState<number>(TOTAL_DURATION_SEC);
   const [popups, setPopups] = useState<FloatingPopup[]>([]);
+  const { showGuide, ripples, spawnRipple } = useTouchFeedback(started);
 
   const startedRef = useRef<boolean>(false);
   const laneRef = useRef<number>(1);
+  const swipeStateRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    swiped: boolean;
+  }>({ active: false, startX: 0, startY: 0, swiped: false });
   const jumpVelRef = useRef<number>(0);
   const jumpYRef = useRef<number>(0);
   const wasAirborneRef = useRef<boolean>(false);
@@ -860,33 +868,36 @@ export function SoloRunner3D({
 
   return (
     <div
-      className={`toy-card flex min-h-0 flex-1 flex-col gap-2.5 p-3 transition-all ${
+      className={`relative flex min-h-0 flex-1 overflow-hidden rounded-[22px] border-[3px] border-[#1e293b] bg-[#BAE6FD] select-none transition-all ${
         fever ? 'fever-rainbow-frame' : ''
       }`}
     >
-      {/* 간결한 아이콘 + 큰 숫자 HUD */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--border)] pb-2.5">
-        <div className="flex items-center gap-1.5" aria-label={`남은 하트 ${hearts}개`}>
+      {/* 상단 반투명 오버레이 HUD */}
+      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 flex flex-wrap items-center justify-between gap-2">
+        <div
+          className="flex items-center gap-1.5 rounded-full border-2 border-[#1e293b] bg-white/85 px-3 py-1 backdrop-blur-xs"
+          aria-label={`남은 하트 ${hearts}개`}
+        >
           {[0, 1, 2].map((i) => (
             <Heart
               key={i}
               className={`h-6 w-6 transition-transform ${
                 i < hearts
                   ? 'scale-100 fill-[var(--accent)] text-[var(--accent)]'
-                  : 'scale-90 text-[var(--border)]'
+                  : 'scale-90 text-[#CBD5E1]'
               }`}
               aria-hidden="true"
             />
           ))}
           {fever && (
-            <span className="animate-pop-in font-hud game-text-3d-sm ml-1 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-3 py-0.5 text-sm text-white">
+            <span className="animate-pop-in font-hud game-text-3d-sm ml-1 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-2.5 py-0.5 text-xs text-white sm:text-sm">
               <Flame className="h-4 w-4 fill-[#EF4444] text-[#1e293b]" aria-hidden="true" />
               <span>FEVER x2!</span>
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-3 tabular-nums">
+        <div className="flex items-center gap-2 tabular-nums">
           {combo >= 2 && (
             <span
               key={combo}
@@ -895,7 +906,7 @@ export function SoloRunner3D({
               COMBO x{combo}
             </span>
           )}
-          <span className="font-hud game-text-3d-sm inline-flex items-center gap-1 text-2xl text-[#FACC15]">
+          <span className="font-hud game-text-3d-sm inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-white/85 px-3 py-0.5 text-2xl text-[#FACC15] backdrop-blur-xs">
             <Star className="h-5 w-5 fill-[#FACC15] text-[#1e293b]" aria-hidden="true" />
             <span>{score}</span>
           </span>
@@ -906,98 +917,97 @@ export function SoloRunner3D({
         </div>
       </div>
 
-      {/* 3D 러너 캔버스 */}
+      {/* 풀스크린 3D 러너 캔버스 (좌우 스와이프 레인 이동 + 위로 스와이프/짧은 탭 점프) */}
       <div
-        className={`relative min-h-[320px] flex-1 overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#BAE6FD] ${
-          fever ? 'fever-rainbow-frame' : ''
-        }`}
-      >
-        <div
-          ref={containerRef}
-          onPointerDown={triggerJump}
-          className="h-full w-full cursor-pointer touch-none"
-          aria-label="3D 황금 달리기 화면 — 터치하면 점프합니다"
-        />
-
-        {/* 시작 전 즉각 인터랙션 오버레이 (아무 곳이나 누르면 0.3초 만에 즉시 출발!) */}
-        {!started && (
-          <button
-            type="button"
-            onClick={beginPlayNow}
-            className="absolute inset-0 z-20 flex flex-col items-center justify-end gap-2 bg-gradient-to-t from-[#0F172A]/45 via-transparent to-transparent pb-6 text-center"
-          >
-            <span className="animate-pop-in font-hud game-text-3d text-3xl text-[#FACC15] sm:text-4xl">
-              화면을 눌러 출발!
-            </span>
-            <span className="rounded-full border-2 border-[#1e293b] bg-white/95 px-4 py-1 text-xs font-bold text-[#1e293b]">
-              콤보 5개 모으면 무적 피버 타임!
-            </span>
-          </button>
-        )}
-
-        {/* 다중 도파민 Floating Text 팝업 (콤보가 높을수록 크고 화려하게!) */}
-        {popups.map((popup) => {
-          const scaleClass =
-            popup.comboLevel >= 5
-              ? 'text-2xl sm:text-3xl text-[#FACC15]'
-              : popup.comboLevel >= 3
-                ? 'text-xl sm:text-2xl text-[#38BDF8]'
-                : popup.tone === 'hit'
-                  ? 'text-lg text-[#FB7185]'
-                  : popup.tone === 'star'
-                    ? 'text-2xl text-[#F472B6]'
-                    : 'text-lg text-white';
-
-          return (
-            <div
-              key={popup.id}
-              className={`animate-pop-in font-hud game-text-3d-sm pointer-events-none absolute top-1/4 -translate-x-1/2 whitespace-nowrap ${scaleClass}`}
-              style={{ left: `${popup.xPct}%` }}
-            >
-              {popup.text}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* 하단 대형 Bouncy 터치 컨트롤러 */}
-      <div className="grid grid-cols-3 gap-2.5">
-        <button
-          type="button"
-          onPointerDown={(e) => {
-            e.preventDefault();
-            moveLeft();
-          }}
-          className="toy-btn inline-flex min-h-[72px] touch-none items-center justify-center gap-1.5 bg-[var(--surface)] text-lg font-bold text-[var(--text)] active:bg-[var(--accent)] active:text-white"
-        >
-          <ArrowLeft className="h-6 w-6" aria-hidden="true" />
-          <span>왼쪽</span>
-        </button>
-
-        <button
-          type="button"
-          onPointerDown={(e) => {
-            e.preventDefault();
+        ref={containerRef}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          if (!startedRef.current) {
+            beginPlayNow();
+          }
+          swipeStateRef.current = {
+            active: true,
+            startX: e.clientX,
+            startY: e.clientY,
+            swiped: false,
+          };
+          spawnRipple(e.clientX, e.clientY, containerRef.current);
+        }}
+        onPointerMove={(e) => {
+          const st = swipeStateRef.current;
+          if (!st.active || st.swiped) return;
+          const dx = e.clientX - st.startX;
+          const dy = e.clientY - st.startY;
+          if (Math.abs(dx) > 32 && Math.abs(dx) > Math.abs(dy)) {
+            st.swiped = true;
+            if (dx < 0) moveLeft();
+            else moveRight();
+          } else if (dy < -32 && Math.abs(dy) >= Math.abs(dx)) {
+            st.swiped = true;
             triggerJump();
-          }}
-          className="toy-btn toy-btn-accent inline-flex min-h-[72px] touch-none items-center justify-center gap-1.5 text-lg font-bold text-white"
-        >
-          <ArrowUp className="h-6 w-6" aria-hidden="true" />
-          <span>점프!</span>
-        </button>
+          }
+        }}
+        onPointerUp={() => {
+          const st = swipeStateRef.current;
+          if (st.active && !st.swiped) {
+            triggerJump();
+          }
+          st.active = false;
+        }}
+        onPointerCancel={() => {
+          swipeStateRef.current.active = false;
+        }}
+        className="h-full w-full cursor-pointer touch-none select-none"
+        style={{ touchAction: 'none', userSelect: 'none' }}
+        aria-label="3D 황금 달리기 — 좌우 스와이프 이동, 위로 스와이프 또는 탭으로 점프"
+      />
 
+      {/* 시작 전 즉각 인터랙션 오버레이 */}
+      {!started && (
         <button
           type="button"
-          onPointerDown={(e) => {
-            e.preventDefault();
-            moveRight();
-          }}
-          className="toy-btn inline-flex min-h-[72px] touch-none items-center justify-center gap-1.5 bg-[var(--surface)] text-lg font-bold text-[var(--text)] active:bg-[var(--accent)] active:text-white"
+          onClick={beginPlayNow}
+          className="absolute inset-0 z-20 flex flex-col items-center justify-end gap-2 bg-gradient-to-t from-[#0F172A]/45 via-transparent to-transparent pb-8 text-center"
         >
-          <span>오른쪽</span>
-          <ArrowRight className="h-6 w-6" aria-hidden="true" />
+          <span className="animate-pop-in font-hud game-text-3d text-3xl text-[#FACC15] sm:text-4xl">
+            화면을 눌러 출발!
+          </span>
+          <span className="rounded-full border-2 border-[#1e293b] bg-white/95 px-4 py-1 text-xs font-bold text-[#1e293b]">
+            좌우 스와이프로 이동 · 화면 톡 탭하면 점프!
+          </span>
         </button>
-      </div>
+      )}
+
+      {/* 다중 도파민 Floating Text 팝업 */}
+      {popups.map((popup) => {
+        const scaleClass =
+          popup.comboLevel >= 5
+            ? 'text-2xl sm:text-3xl text-[#FACC15]'
+            : popup.comboLevel >= 3
+              ? 'text-xl sm:text-2xl text-[#38BDF8]'
+              : popup.tone === 'hit'
+                ? 'text-lg text-[#FB7185]'
+                : popup.tone === 'star'
+                  ? 'text-2xl text-[#F472B6]'
+                  : 'text-lg text-white';
+
+        return (
+          <div
+            key={popup.id}
+            className={`animate-pop-in font-hud game-text-3d-sm pointer-events-none absolute top-1/4 z-20 -translate-x-1/2 whitespace-nowrap ${scaleClass}`}
+            style={{ left: `${popup.xPct}%` }}
+          >
+            {popup.text}
+          </div>
+        );
+      })}
+
+      <TouchGuideOverlay
+        visible={started && showGuide}
+        mode="swipe-jump"
+        label="좌우로 쓱! 화면 톡 점프!"
+        ripples={ripples}
+      />
     </div>
   );
 }
