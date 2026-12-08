@@ -27,9 +27,10 @@ import {
   fetchRosterFromServer,
   loadLastStudentSession,
   loadLoggedInStudentId,
+  patchStudentProgressToServer,
   saveLastStudentSession,
   saveLoggedInStudentId,
-  syncRosterToServer,
+  saveStudents,
 } from '../data/storage';
 import type {
   ClientMessage,
@@ -110,28 +111,36 @@ export function StudentPage({
   students: localStudents,
   initialRoomCode,
   initialStudentId,
-  onUpdateStudents,
+  onUpdateStudents: _onUpdateStudents,
 }: StudentPageProps) {
+  void _onUpdateStudents;
   const cleanedInitialCode = initialRoomCode.replace(/\D/g, '').slice(0, 4);
   const directSimStudentId =
     initialStudentId && VALID_STUDENT_IDS.includes(initialStudentId)
       ? initialStudentId
       : null;
 
-  // 서버 최신 로스터 반영 (실패 시 localStudents 사용)
+  // 서버 최신 로스터 반영 (실패 시 localStudents 폴백 — 절대 로컬 기본값으로 덮어쓰지 않음)
   const [rosterStudents, setRosterStudents] = useState<StudentProfile[]>(localStudents);
-
-  useEffect(() => {
-    setRosterStudents(localStudents);
-  }, [localStudents]);
+  const [rosterLoaded, setRosterLoaded] = useState<boolean>(
+    Boolean(directSimStudentId),
+  );
 
   useEffect(() => {
     let cancelled = false;
-    void fetchRosterFromServer().then((remote) => {
-      if (!cancelled && remote && remote.length > 0) {
-        setRosterStudents(remote);
-      }
-    });
+    void fetchRosterFromServer()
+      .then((remote) => {
+        if (!cancelled && remote && remote.length > 0) {
+          setRosterStudents(remote);
+          // 로컬 캐시만 조용히 최신화 (전체 서버 덮어쓰기 syncRosterToServer 절대 호출 금지)
+          saveStudents(remote);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setRosterLoaded(true);
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -215,7 +224,7 @@ export function StudentPage({
   const [curtainKey, setCurtainKey] = useState<number>(0);
   const [curtainTitle, setCurtainTitle] = useState<string>('');
   const [shopCornerOpen, setShopCornerOpen] = useState<boolean>(false);
-  const [lastSession] = useState<{
+  const [lastSession, setLastSession] = useState<{
     roomCode: string;
     studentId: StudentId;
   } | null>(() => loadLastStudentSession());
@@ -289,6 +298,13 @@ export function StudentPage({
       studentId: selectedStudentId,
     });
   }, [selectedStudentId, activeRoomCode, reconnectNonce]);
+
+  // loggedInStudentId가 있으면 방 입장 시 항상 selectedStudentId === loggedInStudentId 정합성 보장
+  useEffect(() => {
+    if (loggedInStudentId && selectedStudentId !== loggedInStudentId) {
+      setSelectedStudentId(loggedInStudentId);
+    }
+  }, [loggedInStudentId, selectedStudentId]);
 
   // 문항이 바뀌면 숫자 패드 입력값 초기화
   useEffect(() => {
@@ -379,6 +395,8 @@ export function StudentPage({
 
   const handleLogoutStudent = () => {
     saveLoggedInStudentId(null);
+    saveLastStudentSession(null);
+    setLastSession(null);
     setLoggedInStudentId(null);
     setSelectedStudentId(null);
     setActiveRoomCode('');
@@ -390,20 +408,22 @@ export function StudentPage({
     setSoloPlaying(false);
   };
 
-  // 마이홈 혼자 놀기 3D 오락실 코인 획득 즉시 저장
+  // 마이홈 혼자 놀기 3D 오락실 코인 획득 (내 슬롯만 PATCH — 다른 학생 이름/PIN 덮어쓰기 원천 차단)
   const handleHomeEarnCoins = (earnedCoins: number) => {
     if (!loggedInProfile) return;
+    const updatedStudent: StudentProfile = {
+      ...loggedInProfile,
+      coins: getStudentCoins(loggedInProfile) + earnedCoins,
+    };
     const next = rosterStudents.map((s) =>
-      s.id === loggedInProfile.id
-        ? { ...s, coins: getStudentCoins(s) + earnedCoins }
-        : s,
+      s.id === loggedInProfile.id ? updatedStudent : s,
     );
     setRosterStudents(next);
-    onUpdateStudents(next);
-    void syncRosterToServer(next);
+    saveStudents(next);
+    void patchStudentProgressToServer(updatedStudent);
   };
 
-  // 마이홈(방 미입장) 3D 상점 구매/착용 핸들러
+  // 마이홈(방 미입장) 3D 상점 구매/착용 핸들러 (내 슬롯만 PATCH)
   const handleHomeShopBuy = (itemId: string) => {
     if (!loggedInProfile) return;
     const res = purchaseShopItem(loggedInProfile, itemId);
@@ -412,8 +432,8 @@ export function StudentPage({
       s.id === loggedInProfile.id ? res.student : s,
     );
     setRosterStudents(next);
-    onUpdateStudents(next);
-    void syncRosterToServer(next);
+    saveStudents(next);
+    void patchStudentProgressToServer(res.student);
   };
 
   const handleHomeShopEquip = (itemId: string) => {
@@ -424,8 +444,8 @@ export function StudentPage({
       s.id === loggedInProfile.id ? res.student : s,
     );
     setRosterStudents(next);
-    onUpdateStudents(next);
-    void syncRosterToServer(next);
+    saveStudents(next);
+    void patchStudentProgressToServer(res.student);
   };
 
   const handleRoomSubmit = (e: React.FormEvent) => {
@@ -623,7 +643,20 @@ export function StudentPage({
               )}
             </div>
 
-            {!pendingLoginStudent ? (
+            {!rosterLoaded ? (
+              <div className="mt-6 flex flex-col items-center gap-3 rounded border border-[var(--border)] bg-[var(--bg)] px-5 py-10 text-center">
+                <RefreshCw
+                  className="h-7 w-7 animate-spin text-[var(--accent)]"
+                  aria-hidden="true"
+                />
+                <p className="text-base font-extrabold text-[var(--text)]">
+                  우리반 친구들을 불러오는 중...
+                </p>
+                <p className="text-xs font-medium text-[var(--muted)]">
+                  선생님이 등록한 우리반 최신 이름과 3D 캐릭터를 가져오고 있어요.
+                </p>
+              </div>
+            ) : !pendingLoginStudent ? (
               <>
                 <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-[var(--text)]">
                   원촌게임방에 오신 걸 환영해요!

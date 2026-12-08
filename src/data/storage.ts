@@ -133,6 +133,20 @@ function getSafeStorage(): Storage | null {
   }
 }
 
+/**
+ * SSR·시크릿 모드 등에서도 예외 없이 sessionStorage 참조를 가져온다.
+ */
+function getSafeSessionStorage(): Storage | null {
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) {
+      return null;
+    }
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
 const SAFE_RASTER_DATA_URL_REGEX =
   /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
 const UTF8_SVG_DATA_URL_PREFIX = /^data:image\/svg\+xml;utf8,/i;
@@ -1218,10 +1232,11 @@ export function saveSoloHighScore(
 }
 
 /**
- * 현재 기기에 로그인된 학생 ID(s1 | s2 | s3)를 불러온다.
+ * 현재 탭/세션에 로그인된 학생 ID(s1 | s2 | s3)를 sessionStorage에서 불러온다.
+ * 공용 태블릿에서 브라우저를 새로 열면 항상 로그인 화면부터 시작하도록 sessionStorage를 사용한다.
  */
 export function loadLoggedInStudentId(): StudentId | null {
-  const storage = getSafeStorage();
+  const storage = getSafeSessionStorage();
   if (!storage) return null;
 
   try {
@@ -1237,10 +1252,10 @@ export function loadLoggedInStudentId(): StudentId | null {
 }
 
 /**
- * 현재 기기의 로그인 학생 ID를 저장하거나 로그아웃(null) 처리한다.
+ * 현재 탭/세션의 로그인 학생 ID를 sessionStorage에 저장하거나 로그아웃(null) 처리한다.
  */
 export function saveLoggedInStudentId(id: StudentId | null): void {
-  const storage = getSafeStorage();
+  const storage = getSafeSessionStorage();
   if (!storage) return;
 
   try {
@@ -1254,6 +1269,45 @@ export function saveLoggedInStudentId(id: StudentId | null): void {
     storage.setItem(LOGGED_IN_STUDENT_ID_STORAGE_KEY, id);
   } catch (error) {
     console.warn('로그인 학생 정보를 저장하지 못했습니다.', error);
+  }
+}
+
+/**
+ * 단일 학생의 진행도(코인·보유 아이템·장비·모자)만 서버(/api/roster)에 부분 업데이트(PATCH)한다.
+ * 다른 학생의 이름·PIN·아바타·진행도를 절대 덮어쓰지 않는다.
+ */
+export async function patchStudentProgressToServer(
+  student: Pick<
+    StudentProfile,
+    'id' | 'coins' | 'ownedItemIds' | 'equipment' | 'hat'
+  >,
+): Promise<boolean> {
+  if (typeof fetch !== 'function') {
+    return false;
+  }
+
+  try {
+    const response = await fetch(ROSTER_API_ENDPOINT, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify({
+        studentId: student.id,
+        coins: student.coins,
+        ownedItemIds: student.ownedItemIds,
+        equipment: student.equipment,
+        hat: student.hat,
+      }),
+    });
+
+    if (!response.ok) {
+      return false;
+    }
+
+    const data: unknown = await response.json();
+    return isPlainObject(data) && data.ok === true;
+  } catch {
+    return false;
   }
 }
 

@@ -10,6 +10,24 @@ import { getCache } from '@vercel/functions';
 const ROSTER_CACHE_KEY = 'classplay:roster:default';
 const ROSTER_TTL_SECONDS = 604800; // 7일
 const STUDENT_IDS = ['s1', 's2', 's3'] as const;
+const VALID_STUDENT_HATS = [
+  'none',
+  'crown',
+  'cat',
+  'glasses',
+  'wizard',
+  'ribbon',
+  'pirate',
+  'astronaut-helmet',
+  'dino',
+] as const;
+const EQUIPMENT_KEYS = [
+  'hat',
+  'top',
+  'bottom',
+  'rightHand',
+  'leftHand',
+] as const;
 
 interface StoredRosterRecord {
   students: unknown[];
@@ -151,6 +169,105 @@ export default {
       };
 
       await cacheSet(ROSTER_CACHE_KEY, record, ROSTER_TTL_SECONDS);
+
+      return jsonResponse({
+        ok: true,
+        updatedAt,
+      });
+    }
+
+    if (method === 'PATCH') {
+      let body: unknown;
+      try {
+        body = await request.json();
+      } catch {
+        return jsonResponse(
+          { ok: false, error: '올바른 JSON 요청 본문이 필요합니다.' },
+          400,
+        );
+      }
+
+      if (
+        !isPlainObject(body) ||
+        typeof body.studentId !== 'string' ||
+        !(STUDENT_IDS as readonly string[]).includes(body.studentId)
+      ) {
+        return jsonResponse(
+          { ok: false, error: '올바른 studentId(s1~s3)가 필요합니다.' },
+          400,
+        );
+      }
+
+      const record = await cacheGet<StoredRosterRecord>(ROSTER_CACHE_KEY);
+      if (!record || !isValidRosterArray(record.students)) {
+        return jsonResponse({
+          ok: true,
+          skipped: true,
+        });
+      }
+
+      const targetId = body.studentId;
+      const nextStudents = record.students.map((entry) => {
+        if (!isPlainObject(entry) || entry.id !== targetId) {
+          // 다른 학생 2명의 데이터는 절대 건드리지 않는다.
+          return entry;
+        }
+
+        const updated: Record<string, unknown> = { ...entry };
+
+        if (
+          typeof body.coins === 'number' &&
+          Number.isFinite(body.coins) &&
+          body.coins >= 0
+        ) {
+          updated.coins = Math.floor(body.coins);
+        }
+
+        if (Array.isArray(body.ownedItemIds)) {
+          const sanitized = Array.from(
+            new Set(
+              body.ownedItemIds
+                .filter(
+                  (id): id is string =>
+                    typeof id === 'string' && id.trim().length > 0,
+                )
+                .map((id) => id.trim()),
+            ),
+          );
+          if (sanitized.length > 0) {
+            updated.ownedItemIds = sanitized;
+          }
+        }
+
+        if (isPlainObject(body.equipment)) {
+          const prevEquipment = isPlainObject(entry.equipment)
+            ? { ...entry.equipment }
+            : {};
+          for (const key of EQUIPMENT_KEYS) {
+            const val = body.equipment[key];
+            if (typeof val === 'string' && val.trim().length > 0) {
+              prevEquipment[key] = val.trim();
+            }
+          }
+          updated.equipment = prevEquipment;
+        }
+
+        if (
+          typeof body.hat === 'string' &&
+          (VALID_STUDENT_HATS as readonly string[]).includes(body.hat)
+        ) {
+          updated.hat = body.hat;
+        }
+
+        return updated;
+      });
+
+      const updatedAt = Date.now();
+      await cacheSet(
+        ROSTER_CACHE_KEY,
+        { students: nextStudents, updatedAt },
+        ROSTER_TTL_SECONDS,
+      );
 
       return jsonResponse({
         ok: true,
