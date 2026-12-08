@@ -1162,7 +1162,12 @@ export type SoloGameId =
   | 'memory'
   | 'meteor'
   | 'bumper'
-  | 'slide';
+  | 'slide'
+  | 'claw'
+  | 'coaster'
+  | 'mole'
+  | 'fruit'
+  | 'froggy';
 
 const SOLO_HIGH_SCORES_STORAGE_KEY = 'classplay.soloHighScores.v1';
 const SOLO_GAME_IDS: readonly SoloGameId[] = [
@@ -1174,6 +1179,11 @@ const SOLO_GAME_IDS: readonly SoloGameId[] = [
   'meteor',
   'bumper',
   'slide',
+  'claw',
+  'coaster',
+  'mole',
+  'fruit',
+  'froggy',
 ];
 
 function createDefaultSoloHighScores(): Record<SoloGameId, number> {
@@ -1186,6 +1196,11 @@ function createDefaultSoloHighScores(): Record<SoloGameId, number> {
     meteor: 0,
     bumper: 0,
     slide: 0,
+    claw: 0,
+    coaster: 0,
+    mole: 0,
+    fruit: 0,
+    froggy: 0,
   };
 }
 

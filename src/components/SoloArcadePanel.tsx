@@ -22,8 +22,13 @@ import { CoinSvg } from './ShopItemArt';
 import { NeonNameTag, StudentAvatar } from './StudentAvatar';
 import { SoloBumper3D } from './solo/SoloBumper3D';
 import { SoloCatch3D } from './solo/SoloCatch3D';
+import { SoloClaw3D } from './solo/SoloClaw3D';
+import { SoloCoaster3D } from './solo/SoloCoaster3D';
+import { SoloFroggy3D } from './solo/SoloFroggy3D';
+import { SoloFruit3D } from './solo/SoloFruit3D';
 import { SoloMemory3D } from './solo/SoloMemory3D';
 import { SoloMeteor3D } from './solo/SoloMeteor3D';
+import { SoloMole3D } from './solo/SoloMole3D';
 import {
   getDifficultyTuning,
   SoloRunner3D,
@@ -105,6 +110,41 @@ const SOLO_GAMES: SoloGameMeta[] = [
     title: '무지개 터보 슬라이드',
     stars: 3,
     blockGradient: 'from-[#5EEAD4] to-[#0D9488]',
+  },
+  {
+    id: 'claw',
+    code: 'S9',
+    title: '3D 장난감 인형뽑기',
+    stars: 1,
+    blockGradient: 'from-[#FBCFE8] to-[#EC4899]',
+  },
+  {
+    id: 'coaster',
+    code: 'S10',
+    title: '3D 무지개 코스터 점프',
+    stars: 3,
+    blockGradient: 'from-[#93C5FD] to-[#2563EB]',
+  },
+  {
+    id: 'mole',
+    code: 'S11',
+    title: '3D 두더지 해머 대소동',
+    stars: 2,
+    blockGradient: 'from-[#FDE68A] to-[#D97706]',
+  },
+  {
+    id: 'fruit',
+    code: 'S12',
+    title: '3D 과일 닌자 팡팡',
+    stars: 2,
+    blockGradient: 'from-[#FCA5A5] to-[#EF4444]',
+  },
+  {
+    id: 'froggy',
+    code: 'S13',
+    title: '3D 개구리 징검다리',
+    stars: 2,
+    blockGradient: 'from-[#6EE7B7] to-[#059669]',
   },
 ];
 
@@ -450,6 +490,86 @@ function SoloGameIconSvg({
             <circle cx="0" cy="0" r="10.5" fill="#FFFFFF" stroke="#1e293b" strokeWidth="3.2" />
             <circle cx="0" cy="0" r="5.5" fill="#EC4899" />
             <circle cx="-2.5" cy="-2.5" r="2.2" fill="#FFFFFF" />
+          </g>
+        </svg>
+      );
+    case 'claw':
+      // S9. 크레인 집게가 내려와 캡슐·황금 곰인형을 집는 애니메이션
+      return (
+        <svg viewBox="0 0 120 100" className={className} aria-hidden="true">
+          <rect x="14" y="10" width="92" height="80" rx="14" fill="#FFFDF9" stroke="#1e293b" strokeWidth="4" />
+          <line x1="18" y1="22" x2="102" y2="22" stroke="#EF4444" strokeWidth="6" strokeLinecap="round" />
+          <g className="solo-basket-sway">
+            <line x1="60" y1="22" x2="60" y2="48" stroke="#475569" strokeWidth="4" />
+            <circle cx="60" cy="48" r="7" fill="#EF4444" stroke="#1e293b" strokeWidth="3" />
+            <path d="M54 52 L44 68 L52 72" fill="none" stroke="#1e293b" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M66 52 L76 68 L68 72" fill="none" stroke="#1e293b" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx="60" cy="68" r="11" fill="#FACC15" stroke="#1e293b" strokeWidth="3" />
+          </g>
+          <circle cx="34" cy="76" r="10" fill="#38BDF8" stroke="#1e293b" strokeWidth="3" />
+          <circle cx="86" cy="76" r="10" fill="#F472B6" stroke="#1e293b" strokeWidth="3" />
+        </svg>
+      );
+    case 'coaster':
+      // S10. 구름 위 무지개 레일을 카트가 점프하며 별 고리를 통과하는 애니메이션
+      return (
+        <svg viewBox="0 0 120 100" className={className} aria-hidden="true">
+          <path d="M8 76 Q34 52 54 74" fill="none" stroke="#FB7185" strokeWidth="9" strokeLinecap="round" />
+          <path d="M72 74 Q94 54 112 72" fill="none" stroke="#38BDF8" strokeWidth="9" strokeLinecap="round" />
+          <ellipse cx="64" cy="36" rx="16" ry="16" fill="none" stroke="#FACC15" strokeWidth="6" />
+          <g className="solo-slime-body">
+            <rect x="40" y="42" width="32" height="18" rx="6" fill="#EF4444" stroke="#1e293b" strokeWidth="3.2" />
+            <circle cx="48" cy="62" r="5" fill="#1e293b" />
+            <circle cx="64" cy="62" r="5" fill="#1e293b" />
+            <circle cx="56" cy="36" r="8" fill="#FEF08A" stroke="#1e293b" strokeWidth="2.8" />
+          </g>
+        </svg>
+      );
+    case 'mole':
+      // S11. 두더지 + 거대 빨강 뿅망치 타격 애니메이션
+      return (
+        <svg viewBox="0 0 120 100" className={className} aria-hidden="true">
+          <ellipse cx="56" cy="82" rx="34" ry="10" fill="#92400E" stroke="#1e293b" strokeWidth="3.5" />
+          <g className="solo-slime-body">
+            <path d="M36 80 V52 A20 20 0 0 1 76 52 V80 Z" fill="#B45309" stroke="#1e293b" strokeWidth="3.4" />
+            <path d="M36 52 A20 18 0 0 1 76 52 Z" fill="#38BDF8" stroke="#1e293b" strokeWidth="3.2" />
+            <circle cx="48" cy="60" r="3" fill="#1e293b" />
+            <circle cx="64" cy="60" r="3" fill="#1e293b" />
+            <circle cx="56" cy="66" r="4" fill="#FB7185" />
+          </g>
+          <g className="solo-card-swap-a">
+            <rect x="74" y="16" width="28" height="18" rx="6" fill="#EF4444" stroke="#1e293b" strokeWidth="3.2" />
+            <line x1="88" y1="34" x2="88" y2="56" stroke="#FACC15" strokeWidth="6" strokeLinecap="round" />
+          </g>
+        </svg>
+      );
+    case 'fruit':
+      // S12. 수박·파인애플을 무지개 칼날이 싹둑 가르는 애니메이션
+      return (
+        <svg viewBox="0 0 120 100" className={className} aria-hidden="true">
+          <g className="solo-bumper-left">
+            <path d="M22 60 A26 26 0 0 1 68 38 Z" fill="#EF4444" stroke="#16A34A" strokeWidth="6" />
+          </g>
+          <g className="solo-bumper-right">
+            <path d="M74 44 A26 26 0 0 1 30 68 Z" fill="#EF4444" stroke="#16A34A" strokeWidth="6" />
+          </g>
+          <path d="M14 82 Q60 44 108 16" fill="none" stroke="#FACC15" strokeWidth="7" strokeLinecap="round" className="solo-speed-dash" />
+          <circle cx="94" cy="24" r="6" fill="#FFFFFF" stroke="#1e293b" strokeWidth="2.4" />
+        </svg>
+      );
+    case 'froggy':
+      // S13. 강물 위 연잎·오리배를 통통 건너는 개구리 징검다리 애니메이션
+      return (
+        <svg viewBox="0 0 120 100" className={className} aria-hidden="true">
+          <rect x="8" y="42" width="104" height="46" rx="14" fill="#38BDF8" stroke="#1e293b" strokeWidth="3.5" />
+          <ellipse cx="34" cy="72" rx="18" ry="8" fill="#4ADE80" stroke="#1e293b" strokeWidth="3" />
+          <ellipse cx="86" cy="60" rx="18" ry="8" fill="#FACC15" stroke="#1e293b" strokeWidth="3" />
+          <g className="solo-slime-body">
+            <circle cx="60" cy="48" r="16" fill="#22C55E" stroke="#1e293b" strokeWidth="3.4" />
+            <circle cx="52" cy="36" r="6" fill="#FFFFFF" stroke="#1e293b" strokeWidth="2.6" />
+            <circle cx="68" cy="36" r="6" fill="#FFFFFF" stroke="#1e293b" strokeWidth="2.6" />
+            <circle cx="52" cy="36" r="2.5" fill="#1e293b" />
+            <circle cx="68" cy="36" r="2.5" fill="#1e293b" />
           </g>
         </svg>
       );
@@ -924,15 +1044,60 @@ export function SoloArcadePanel({
               onFinish={handleFinishGame}
             />
           )}
+          {activeGameId === 'claw' && (
+            <SoloClaw3D
+              key={`claw-${difficulty}-${playKey}`}
+              student={student}
+              muted={muted}
+              difficulty={difficulty}
+              onFinish={handleFinishGame}
+            />
+          )}
+          {activeGameId === 'coaster' && (
+            <SoloCoaster3D
+              key={`coaster-${difficulty}-${playKey}`}
+              student={student}
+              muted={muted}
+              difficulty={difficulty}
+              onFinish={handleFinishGame}
+            />
+          )}
+          {activeGameId === 'mole' && (
+            <SoloMole3D
+              key={`mole-${difficulty}-${playKey}`}
+              student={student}
+              muted={muted}
+              difficulty={difficulty}
+              onFinish={handleFinishGame}
+            />
+          )}
+          {activeGameId === 'fruit' && (
+            <SoloFruit3D
+              key={`fruit-${difficulty}-${playKey}`}
+              student={student}
+              muted={muted}
+              difficulty={difficulty}
+              onFinish={handleFinishGame}
+            />
+          )}
+          {activeGameId === 'froggy' && (
+            <SoloFroggy3D
+              key={`froggy-${difficulty}-${playKey}`}
+              student={student}
+              muted={muted}
+              difficulty={difficulty}
+              onFinish={handleFinishGame}
+            />
+          )}
         </div>
       </div>
     );
   }
 
-  // 3) 8종 3D 게임 팩 선택 화면 (태블릿 4×2 대칭 + 폰 2×4 반응형 그리드)
+  // 3) 13종 3D 게임 팩 선택 화면 (태블릿 4열 + 폰 2열 스크롤 가능 장난감 블록 그리드)
   return (
-    <section className="flex min-h-0 flex-1 flex-col">
-      <div className="grid min-h-0 flex-1 grid-cols-2 auto-rows-[minmax(172px,1fr)] gap-3 md:grid-cols-4 md:grid-rows-2 md:auto-rows-auto md:gap-4">
+    <section className="flex min-h-0 flex-1 flex-col overflow-y-auto pr-0.5 pb-4">
+      <div className="grid grid-cols-2 auto-rows-[minmax(178px,215px)] gap-3 md:grid-cols-4 md:auto-rows-[minmax(200px,240px)] md:gap-4">
         {SOLO_GAMES.map((game) => {
           const best = highScores[game.id] ?? 0;
           return (
