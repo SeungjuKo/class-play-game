@@ -1189,6 +1189,461 @@ html[data-high-contrast="true"] {
   animation: stage-zoom-enter 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* =========================================================
+   게임 선택 화면 8종 생동감 애니메이션 아이콘 키프레임
+   ========================================================= */
+@keyframes solo-icon-boing {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1, 1);
+  }
+  45% {
+    transform: translateY(-5px) scale(0.98, 1.03);
+  }
+  70% {
+    transform: translateY(1px) scale(1.03, 0.97);
+  }
+}
+
+.solo-icon-boing {
+  animation: solo-icon-boing 2.2s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+}
+
+/* S2. 슬라임 제자리 통통 점프 (스쿼시 & 스트레치) */
+@keyframes solo-slime-bounce {
+  0%,
+  100% {
+    transform: translateY(0px) scaleX(1.16) scaleY(0.8);
+  }
+  18% {
+    transform: translateY(-20px) scaleX(0.88) scaleY(1.15);
+  }
+  42% {
+    transform: translateY(-24px) scaleX(0.96) scaleY(1.04);
+  }
+  68% {
+    transform: translateY(1px) scaleX(1.18) scaleY(0.78);
+  }
+  82% {
+    transform: translateY(-5px) scaleX(0.97) scaleY(1.04);
+  }
+}
+
+@keyframes solo-slime-shadow {
+  0%,
+  100% {
+    transform: scaleX(1.12);
+    opacity: 0.34;
+  }
+  36% {
+    transform: scaleX(0.62);
+    opacity: 0.16;
+  }
+  68% {
+    transform: scaleX(1.18);
+    opacity: 0.36;
+  }
+}
+
+.solo-slime-body {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: solo-slime-bounce 1.25s cubic-bezier(0.34, 1.4, 0.64, 1) infinite;
+}
+
+.solo-slime-shadow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: solo-slime-shadow 1.25s cubic-bezier(0.34, 1.4, 0.64, 1) infinite;
+}
+
+/* S3. 하늘에서 떨어지는 별 + 바구니 */
+@keyframes solo-star-fall {
+  0% {
+    transform: translateY(-26px) rotate(-18deg) scale(0.75);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    transform: translateY(44px) rotate(22deg) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(56px) rotate(36deg) scale(0.55);
+    opacity: 0;
+  }
+}
+
+@keyframes solo-basket-sway {
+  0%,
+  100% {
+    transform: translateX(-8px) rotate(-3deg);
+  }
+  50% {
+    transform: translateX(8px) rotate(3deg);
+  }
+}
+
+.solo-star-fall-1 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: solo-star-fall 1.8s ease-in infinite;
+}
+
+.solo-star-fall-2 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: solo-star-fall 1.8s ease-in 0.6s infinite;
+}
+
+.solo-star-fall-3 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: solo-star-fall 1.8s ease-in 1.2s infinite;
+}
+
+.solo-basket-sway {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: solo-basket-sway 2.1s ease-in-out infinite;
+}
+
+/* S4. 무지개 블록 차곡차곡 쌓기 */
+@keyframes solo-stack-drop-1 {
+  0%,
+  8% {
+    transform: translateY(-48px) scale(0.92);
+    opacity: 0;
+  }
+  18% {
+    transform: translateY(2px) scaleX(1.06) scaleY(0.92);
+    opacity: 1;
+  }
+  23%,
+  86% {
+    transform: translateY(0px) scale(1);
+    opacity: 1;
+  }
+  96%,
+  100% {
+    transform: translateY(6px) scale(0.9);
+    opacity: 0;
+  }
+}
+
+@keyframes solo-stack-drop-2 {
+  0%,
+  26% {
+    transform: translateY(-48px) scale(0.92);
+    opacity: 0;
+  }
+  36% {
+    transform: translateY(2px) scaleX(1.06) scaleY(0.92);
+    opacity: 1;
+  }
+  41%,
+  86% {
+    transform: translateY(0px) scale(1);
+    opacity: 1;
+  }
+  96%,
+  100% {
+    transform: translateY(6px) scale(0.9);
+    opacity: 0;
+  }
+}
+
+@keyframes solo-stack-drop-3 {
+  0%,
+  44% {
+    transform: translateY(-48px) scale(0.92);
+    opacity: 0;
+  }
+  54% {
+    transform: translateY(2px) scaleX(1.06) scaleY(0.92);
+    opacity: 1;
+  }
+  59%,
+  86% {
+    transform: translateY(0px) scale(1);
+    opacity: 1;
+  }
+  96%,
+  100% {
+    transform: translateY(6px) scale(0.9);
+    opacity: 0;
+  }
+}
+
+@keyframes solo-stack-drop-4 {
+  0%,
+  62% {
+    transform: translateY(-48px) scale(0.92);
+    opacity: 0;
+  }
+  72% {
+    transform: translateY(2px) scaleX(1.08) scaleY(0.9);
+    opacity: 1;
+  }
+  77%,
+  86% {
+    transform: translateY(0px) scale(1);
+    opacity: 1;
+  }
+  96%,
+  100% {
+    transform: translateY(6px) scale(0.9);
+    opacity: 0;
+  }
+}
+
+.solo-stack-1 {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: solo-stack-drop-1 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.solo-stack-2 {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: solo-stack-drop-2 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.solo-stack-3 {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: solo-stack-drop-3 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.solo-stack-4 {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: solo-stack-drop-4 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* S5. 보물 카드 위아래 교차 스왑 */
+@keyframes solo-card-swap-a {
+  0%,
+  100% {
+    transform: translate(0px, -13px) rotate(-6deg) scale(1.03);
+  }
+  25% {
+    transform: translate(-12px, 0px) rotate(-11deg) scale(0.97);
+  }
+  50% {
+    transform: translate(0px, 14px) rotate(5deg) scale(0.96);
+  }
+  75% {
+    transform: translate(12px, 0px) rotate(8deg) scale(1.04);
+  }
+}
+
+@keyframes solo-card-swap-b {
+  0%,
+  100% {
+    transform: translate(0px, 14px) rotate(6deg) scale(0.96);
+  }
+  25% {
+    transform: translate(12px, 0px) rotate(11deg) scale(1.04);
+  }
+  50% {
+    transform: translate(0px, -13px) rotate(-5deg) scale(1.03);
+  }
+  75% {
+    transform: translate(-12px, 0px) rotate(-8deg) scale(0.97);
+  }
+}
+
+.solo-card-swap-a {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: solo-card-swap-a 2.2s ease-in-out infinite;
+}
+
+.solo-card-swap-b {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: solo-card-swap-b 2.2s ease-in-out infinite;
+}
+
+/* S6. 로켓 부스터 분출 */
+@keyframes solo-rocket-vibe {
+  0%,
+  100% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  25% {
+    transform: translate(1.5px, -2px) rotate(1.5deg);
+  }
+  50% {
+    transform: translate(-1px, -3.5px) rotate(-1deg);
+  }
+  75% {
+    transform: translate(1px, -1.5px) rotate(1deg);
+  }
+}
+
+@keyframes solo-booster-flame {
+  0%,
+  100% {
+    transform: scaleY(0.85) scaleX(0.92);
+  }
+  50% {
+    transform: scaleY(1.38) scaleX(1.12);
+  }
+}
+
+@keyframes solo-booster-puff {
+  0% {
+    transform: translate(0px, 0px) scale(0.5);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(-22px, 20px) scale(1.45);
+    opacity: 0;
+  }
+}
+
+.solo-rocket-vibe {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: solo-rocket-vibe 0.65s ease-in-out infinite;
+}
+
+.solo-booster-flame {
+  transform-box: fill-box;
+  transform-origin: right top;
+  animation: solo-booster-flame 0.22s ease-in-out infinite;
+}
+
+.solo-booster-puff-1 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: solo-booster-puff 0.75s ease-out infinite;
+}
+
+.solo-booster-puff-2 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: solo-booster-puff 0.75s ease-out 0.36s infinite;
+}
+
+/* S7. 범퍼 아레나 원 안에서 공 충돌 */
+@keyframes solo-bumper-left {
+  0%,
+  100% {
+    transform: translateX(-11px) scale(1);
+  }
+  38% {
+    transform: translateX(-13px) scale(0.95, 1.05);
+  }
+  50% {
+    transform: translateX(7px) scale(0.84, 1.16);
+  }
+  66% {
+    transform: translateX(-15px) scale(1.08, 0.94);
+  }
+}
+
+@keyframes solo-bumper-right {
+  0%,
+  100% {
+    transform: translateX(11px) scale(1);
+  }
+  38% {
+    transform: translateX(13px) scale(0.95, 1.05);
+  }
+  50% {
+    transform: translateX(-7px) scale(0.84, 1.16);
+  }
+  66% {
+    transform: translateX(15px) scale(1.08, 0.94);
+  }
+}
+
+@keyframes solo-bumper-spark {
+  0%,
+  44%,
+  72%,
+  100% {
+    transform: scale(0.15) rotate(0deg);
+    opacity: 0;
+  }
+  51% {
+    transform: scale(1.25) rotate(22deg);
+    opacity: 1;
+  }
+  63% {
+    transform: scale(0.9) rotate(45deg);
+    opacity: 0.7;
+  }
+}
+
+.solo-bumper-left {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: solo-bumper-left 1.35s cubic-bezier(0.34, 1.4, 0.64, 1) infinite;
+}
+
+.solo-bumper-right {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: solo-bumper-right 1.35s cubic-bezier(0.34, 1.4, 0.64, 1) infinite;
+}
+
+.solo-bumper-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: solo-bumper-spark 1.35s ease-out infinite;
+}
+
+/* S8. 무지개 터보 슬라이드 속도선 & 부스트 화살표 */
+@keyframes solo-speed-dash {
+  0% {
+    stroke-dashoffset: 36;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes solo-chevron-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.16);
+  }
+}
+
+.solo-speed-dash {
+  stroke-dasharray: 10 8;
+  animation: solo-speed-dash 0.7s linear infinite;
+}
+
+.solo-chevron-1 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: solo-chevron-pulse 0.8s ease-in-out infinite;
+}
+
+.solo-chevron-2 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: solo-chevron-pulse 0.8s ease-in-out 0.25s infinite;
+}
+
+.solo-chevron-3 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: solo-chevron-pulse 0.8s ease-in-out 0.5s infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-idle-bob,
   .animate-celebrate-jump,
@@ -1206,7 +1661,31 @@ html[data-high-contrast="true"] {
   .animate-spring-boing,
   .animate-rainbow-float,
   .animate-cloud-drift,
-  .animate-planet-float {
+  .animate-planet-float,
+  .solo-icon-boing,
+  .solo-slime-body,
+  .solo-slime-shadow,
+  .solo-star-fall-1,
+  .solo-star-fall-2,
+  .solo-star-fall-3,
+  .solo-basket-sway,
+  .solo-stack-1,
+  .solo-stack-2,
+  .solo-stack-3,
+  .solo-stack-4,
+  .solo-card-swap-a,
+  .solo-card-swap-b,
+  .solo-rocket-vibe,
+  .solo-booster-flame,
+  .solo-booster-puff-1,
+  .solo-booster-puff-2,
+  .solo-bumper-left,
+  .solo-bumper-right,
+  .solo-bumper-spark,
+  .solo-speed-dash,
+  .solo-chevron-1,
+  .solo-chevron-2,
+  .solo-chevron-3 {
     animation: none;
   }
 }

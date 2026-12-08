@@ -110,93 +110,347 @@ const SOLO_GAMES: SoloGameMeta[] = [
 
 function SoloGameIconSvg({
   id,
-  className = 'h-22 w-22 sm:h-24 sm:w-24',
+  className = 'h-[clamp(108px,17vh,148px)] w-[clamp(128px,21vh,176px)]',
 }: {
   id: SoloGameId;
   className?: string;
 }) {
   switch (id) {
     case 'runner':
+      // S1. 꼬불꼬불 긴 황금 길 + 공이 그 위를 달리는 애니메이션
       return (
-        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-          <path d="M12 40 L20 10 L28 10 L36 40 Z" fill="#FFFBEB" stroke="#1e293b" strokeWidth="2.6" strokeLinejoin="round" />
-          <line x1="24" y1="14" x2="24" y2="36" stroke="#EA580C" strokeWidth="2.6" strokeDasharray="4 3" />
-          <circle cx="24" cy="24" r="7" fill="#FACC15" stroke="#1e293b" strokeWidth="2.6" />
+        <svg viewBox="0 0 120 100" className={className} aria-hidden="true">
+          {/* 외곽 테두리 도로 */}
+          <path
+            d="M 16 90 C 12 68, 102 72, 100 50 C 98 30, 22 36, 26 16 C 28 9, 58 8, 86 12"
+            fill="none"
+            stroke="#1e293b"
+            strokeWidth="22"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {/* 황금빛 도로 내부 */}
+          <path
+            d="M 16 90 C 12 68, 102 72, 100 50 C 98 30, 22 36, 26 16 C 28 9, 58 8, 86 12"
+            fill="none"
+            stroke="#FEF3C7"
+            strokeWidth="15"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {/* 주황 점선 중앙선 */}
+          <path
+            d="M 16 90 C 12 68, 102 72, 100 50 C 98 30, 22 36, 26 16 C 28 9, 58 8, 86 12"
+            fill="none"
+            stroke="#F97316"
+            strokeWidth="3.2"
+            strokeLinecap="round"
+            strokeDasharray="6 6"
+            className="solo-speed-dash"
+          />
+          {/* 도착 깃발 */}
+          <g transform="translate(88, 4)">
+            <line x1="2" y1="2" x2="2" y2="20" stroke="#1e293b" strokeWidth="3" strokeLinecap="round" />
+            <path d="M 3 3 L 18 7 L 3 13 Z" fill="#EF4444" stroke="#1e293b" strokeWidth="2.2" strokeLinejoin="round" />
+          </g>
+          {/* 길 위를 굴러 달리는 황금 공 */}
+          <g>
+            <animateMotion
+              dur="2.5s"
+              repeatCount="indefinite"
+              path="M 16 90 C 12 68, 102 72, 100 50 C 98 30, 22 36, 26 16 C 28 9, 58 8, 86 12"
+            />
+            <circle cx="0" cy="0" r="11" fill="#FACC15" stroke="#1e293b" strokeWidth="3" />
+            <circle cx="-3.5" cy="-3.5" r="3.2" fill="#FEF9C3" />
+            <circle cx="3" cy="2" r="1.8" fill="#D97706" />
+          </g>
         </svg>
       );
     case 'whack':
+      // S2. 슬라임이 제자리에서 통통 튀는 애니메이션
       return (
-        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-          <path
-            d="M24 8 C27 13 30 14 28 18 C36 19 41 25 41 33 C41 39 34 41 24 41 C14 41 7 39 7 33 C7 25 12 19 20 18 C18 14 21 12 24 8 Z"
-            fill="#4ADE80"
-            stroke="#1e293b"
-            strokeWidth="2.6"
-            strokeLinejoin="round"
-          />
-          <circle cx="18" cy="30" r="2.6" fill="#1e293b" />
-          <circle cx="30" cy="30" r="2.6" fill="#1e293b" />
-          <path d="M20 34 Q24 37 28 34" fill="none" stroke="#1e293b" strokeWidth="2.4" strokeLinecap="round" />
+        <svg viewBox="0 0 120 100" className={className} aria-hidden="true">
+          {/* 바닥 그림자 */}
+          <ellipse cx="60" cy="88" rx="34" ry="7" fill="#1e293b" className="solo-slime-shadow" />
+          {/* 제자리 통통 튀는 슬라임 본체 */}
+          <g className="solo-slime-body">
+            <path
+              d="M 60 20 C 66 29 71 32 68 38 C 86 40 96 52 96 68 C 96 81 82 86 60 86 C 38 86 24 81 24 68 C 24 52 34 40 52 38 C 49 32 54 28 60 20 Z"
+              fill="#4ADE80"
+              stroke="#1e293b"
+              strokeWidth="3.6"
+              strokeLinejoin="round"
+            />
+            {/* 말랑 하이라이트 */}
+            <ellipse cx="44" cy="52" rx="7" ry="4.2" transform="rotate(-24 44 52)" fill="#DCFCE7" />
+            <circle cx="37" cy="60" r="2.6" fill="#DCFCE7" />
+            {/* 귀여운 눈과 볼터치 */}
+            <circle cx="47" cy="63" r="4.4" fill="#1e293b" />
+            <circle cx="73" cy="63" r="4.4" fill="#1e293b" />
+            <circle cx="45.6" cy="61.4" r="1.6" fill="#FFFFFF" />
+            <circle cx="71.6" cy="61.4" r="1.6" fill="#FFFFFF" />
+            <ellipse cx="38" cy="70" rx="5" ry="2.8" fill="#FB7185" opacity="0.65" />
+            <ellipse cx="82" cy="70" rx="5" ry="2.8" fill="#FB7185" opacity="0.65" />
+            <path d="M 52 71 Q 60 78 68 71" fill="none" stroke="#1e293b" strokeWidth="3.2" strokeLinecap="round" />
+          </g>
         </svg>
       );
     case 'catch':
+      // S3. 하늘에서 별들이 떨어지고 아래 바구니가 받는 애니메이션
       return (
-        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-          <polygon
-            points="24,6 28.2,15.8 39,16.8 30.8,23.8 33.2,34.4 24,28.8 14.8,34.4 17.2,23.8 9,16.8 19.8,15.8"
-            fill="#FACC15"
-            stroke="#1e293b"
-            strokeWidth="2.6"
-            strokeLinejoin="round"
-          />
-          <path d="M10 39 H38" stroke="#FFFFFF" strokeWidth="4" strokeLinecap="round" />
+        <svg viewBox="0 0 120 100" className={className} aria-hidden="true">
+          {/* 떨어지는 별 1 (중앙 대형) */}
+          <g className="solo-star-fall-1">
+            <polygon
+              points="60,8 65.5,20.5 79,21.8 68.8,30.6 71.8,44 60,36.8 48.2,44 51.2,30.6 41,21.8 54.5,20.5"
+              fill="#FACC15"
+              stroke="#1e293b"
+              strokeWidth="3"
+              strokeLinejoin="round"
+            />
+            <circle cx="57" cy="24" r="2.2" fill="#FEF9C3" />
+          </g>
+          {/* 떨어지는 별 2 (왼쪽) */}
+          <g className="solo-star-fall-2">
+            <polygon
+              points="30,10 33.8,18.5 43,19.4 36,25.5 38,34.5 30,29.6 22,34.5 24,25.5 17,19.4 26.2,18.5"
+              fill="#FDE047"
+              stroke="#1e293b"
+              strokeWidth="2.6"
+              strokeLinejoin="round"
+            />
+          </g>
+          {/* 떨어지는 별 3 (오른쪽) */}
+          <g className="solo-star-fall-3">
+            <polygon
+              points="91,12 94.6,20 103,20.8 96.6,26.4 98.5,34.8 91,30.2 83.5,34.8 85.4,26.4 79,20.8 87.4,20"
+              fill="#FBBF24"
+              stroke="#1e293b"
+              strokeWidth="2.6"
+              strokeLinejoin="round"
+            />
+          </g>
+          {/* 별을 받는 하단 바구니 */}
+          <g className="solo-basket-sway">
+            <path
+              d="M 28 74 L 92 74 L 84 92 Q 60 96 36 92 Z"
+              fill="#FFFFFF"
+              stroke="#1e293b"
+              strokeWidth="3.4"
+              strokeLinejoin="round"
+            />
+            <rect x="24" y="69" width="72" height="9" rx="4.5" fill="#F97316" stroke="#1e293b" strokeWidth="3" />
+            <line x1="48" y1="78" x2="50" y2="91" stroke="#CBD5E1" strokeWidth="2.5" strokeLinecap="round" />
+            <line x1="60" y1="78" x2="60" y2="92" stroke="#CBD5E1" strokeWidth="2.5" strokeLinecap="round" />
+            <line x1="72" y1="78" x2="70" y2="91" stroke="#CBD5E1" strokeWidth="2.5" strokeLinecap="round" />
+          </g>
         </svg>
       );
     case 'stack':
+      // S4. 무지개 블록이 위에서 차곡차곡 쌓이는 애니메이션
       return (
-        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-          <rect x="8" y="32" width="32" height="8" rx="2" fill="#FB7185" stroke="#1e293b" strokeWidth="2.6" />
-          <rect x="11" y="23" width="26" height="8" rx="2" fill="#FACC15" stroke="#1e293b" strokeWidth="2.6" />
-          <rect x="14" y="14" width="20" height="8" rx="2" fill="#4ADE80" stroke="#1e293b" strokeWidth="2.6" />
-          <rect x="18" y="6" width="12" height="7" rx="2" fill="#38BDF8" stroke="#1e293b" strokeWidth="2.6" />
+        <svg viewBox="0 0 120 100" className={className} aria-hidden="true">
+          {/* 바닥 고정 1층 빨강 블록 */}
+          <rect x="18" y="76" width="84" height="16" rx="4" fill="#FB7185" stroke="#1e293b" strokeWidth="3.2" />
+          <line x1="24" y1="81" x2="96" y2="81" stroke="#FECDD3" strokeWidth="2.4" strokeLinecap="round" />
+          {/* 2층 주황 블록 */}
+          <g className="solo-stack-1">
+            <rect x="24" y="59" width="72" height="16" rx="4" fill="#FB923C" stroke="#1e293b" strokeWidth="3.2" />
+            <line x1="30" y1="64" x2="90" y2="64" stroke="#FED7AA" strokeWidth="2.4" strokeLinecap="round" />
+          </g>
+          {/* 3층 노랑 블록 */}
+          <g className="solo-stack-2">
+            <rect x="30" y="42" width="60" height="16" rx="4" fill="#FACC15" stroke="#1e293b" strokeWidth="3.2" />
+            <line x1="36" y1="47" x2="84" y2="47" stroke="#FEF08A" strokeWidth="2.4" strokeLinecap="round" />
+          </g>
+          {/* 4층 초록 블록 */}
+          <g className="solo-stack-3">
+            <rect x="36" y="25" width="48" height="16" rx="4" fill="#4ADE80" stroke="#1e293b" strokeWidth="3.2" />
+            <line x1="42" y1="30" x2="78" y2="30" stroke="#BBF7D0" strokeWidth="2.4" strokeLinecap="round" />
+          </g>
+          {/* 5층 하늘 블록 */}
+          <g className="solo-stack-4">
+            <rect x="43" y="8" width="34" height="16" rx="4" fill="#38BDF8" stroke="#1e293b" strokeWidth="3.2" />
+            <line x1="49" y1="13" x2="71" y2="13" stroke="#BAE6FD" strokeWidth="2.4" strokeLinecap="round" />
+          </g>
         </svg>
       );
     case 'memory':
+      // S5. 보물 카드 2장이 위아래로 계속 바뀌는 애니메이션
       return (
-        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-          <rect x="8" y="10" width="18" height="24" rx="3" fill="#92400E" stroke="#1e293b" strokeWidth="2.6" />
-          <rect x="22" y="14" width="18" height="24" rx="3" fill="#FEF9C3" stroke="#1e293b" strokeWidth="2.6" />
-          <polygon
-            points="31,20 33,24.6 38,25.2 34.2,28.4 35.4,33.2 31,30.6 26.6,33.2 27.8,28.4 24,25.2 29,24.6"
-            fill="#FACC15"
-            stroke="#1e293b"
-            strokeWidth="1.8"
-            strokeLinejoin="round"
-          />
+        <svg viewBox="0 0 120 100" className={className} aria-hidden="true">
+          {/* 카드 A (뒷면 보물 카드) */}
+          <g className="solo-card-swap-a">
+            <rect x="26" y="24" width="46" height="54" rx="8" fill="#92400E" stroke="#1e293b" strokeWidth="3.4" />
+            <rect x="32" y="30" width="34" height="42" rx="4" fill="#B45309" stroke="#FDE68A" strokeWidth="2" strokeDasharray="4 3" />
+            <text
+              x="49"
+              y="60"
+              textAnchor="middle"
+              fill="#FEF08A"
+              fontSize="26"
+              fontWeight="900"
+              fontFamily="Jua, sans-serif"
+            >
+              ?
+            </text>
+          </g>
+          {/* 카드 B (앞면 황금 별 카드) */}
+          <g className="solo-card-swap-b">
+            <rect x="48" y="24" width="46" height="54" rx="8" fill="#FEF9C3" stroke="#1e293b" strokeWidth="3.4" />
+            <polygon
+              points="71,34 75.2,43.8 86,44.8 77.8,51.8 80.2,62.4 71,56.8 61.8,62.4 64.2,51.8 56,44.8 66.8,43.8"
+              fill="#FACC15"
+              stroke="#1e293b"
+              strokeWidth="2.6"
+              strokeLinejoin="round"
+            />
+          </g>
         </svg>
       );
     case 'meteor':
+      // S6. 실제로 뒤에 부스터 불꽃과 연기가 힘차게 분출되는 로켓 슈터
       return (
-        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-          <path d="M24 6 L34 27 L24 22 L14 27 Z" fill="#38BDF8" stroke="#1e293b" strokeWidth="2.6" strokeLinejoin="round" />
-          <path d="M19 28 L24 41 L29 28 Z" fill="#FACC15" stroke="#1e293b" strokeWidth="2.4" strokeLinejoin="round" />
-          <circle cx="37" cy="14" r="5.5" fill="#F472B6" stroke="#1e293b" strokeWidth="2.4" />
+        <svg viewBox="0 0 120 100" className={className} aria-hidden="true">
+          {/* 분홍 운석 타깃 */}
+          <g transform="translate(92, 18)">
+            <circle cx="0" cy="0" r="11" fill="#F472B6" stroke="#1e293b" strokeWidth="3" />
+            <circle cx="-3" cy="-3" r="3" fill="#FBCFE8" />
+            <circle cx="4" cy="3" r="2.2" fill="#DB2777" />
+          </g>
+          {/* 뒤로 뿜어져 나오는 연기 구름 */}
+          <circle cx="34" cy="70" r="8" fill="#FFFFFF" stroke="#1e293b" strokeWidth="2.2" className="solo-booster-puff-1" />
+          <circle cx="42" cy="74" r="6.5" fill="#E0F2FE" stroke="#1e293b" strokeWidth="2" className="solo-booster-puff-2" />
+          {/* 대각선으로 솟구치는 로켓 본체 + 부스터 */}
+          <g className="solo-rocket-vibe">
+            {/* 바깥쪽 주황/빨강 부스터 불꽃 */}
+            <g className="solo-booster-flame">
+              <path
+                d="M 42 54 L 16 86 L 52 64 Z"
+                fill="#F97316"
+                stroke="#1e293b"
+                strokeWidth="2.8"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M 44 56 L 26 77 L 50 62 Z"
+                fill="#FDE047"
+              />
+            </g>
+            {/* 로켓 날개 */}
+            <path d="M 46 44 L 30 50 L 42 60 Z" fill="#EF4444" stroke="#1e293b" strokeWidth="3" strokeLinejoin="round" />
+            <path d="M 62 60 L 56 76 L 46 64 Z" fill="#EF4444" stroke="#1e293b" strokeWidth="3" strokeLinejoin="round" />
+            {/* 로켓 몸체 */}
+            <path
+              d="M 82 22 C 74 22 58 30 44 46 L 60 62 C 76 48 84 32 82 22 Z"
+              fill="#F8FAFC"
+              stroke="#1e293b"
+              strokeWidth="3.4"
+              strokeLinejoin="round"
+            />
+            {/* 앞코(노즈콘) */}
+            <path
+              d="M 82 22 C 76 22 70 25 65 29 L 77 41 C 81 36 83 28 82 22 Z"
+              fill="#38BDF8"
+              stroke="#1e293b"
+              strokeWidth="3"
+              strokeLinejoin="round"
+            />
+            {/* 동그란 창문 */}
+            <circle cx="62" cy="44" r="7" fill="#38BDF8" stroke="#1e293b" strokeWidth="2.8" />
+            <circle cx="60" cy="42" r="2.3" fill="#E0F2FE" />
+            {/* 부스터 노즐 */}
+            <path d="M 43 49 L 38 55 L 51 68 L 57 63 Z" fill="#64748B" stroke="#1e293b" strokeWidth="2.8" strokeLinejoin="round" />
+          </g>
         </svg>
       );
     case 'bumper':
+      // S7. 원형 아레나 안에서 공 2개가 서로 부딪히며 팡! 튕기는 애니메이션
       return (
-        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-          <circle cx="24" cy="24" r="17" fill="#FEF3C7" stroke="#1e293b" strokeWidth="3" />
-          <circle cx="19" cy="22" r="6.5" fill="#EC4899" stroke="#1e293b" strokeWidth="2.4" />
-          <circle cx="31" cy="27" r="5.5" fill="#4ADE80" stroke="#1e293b" strokeWidth="2.4" />
+        <svg viewBox="0 0 120 100" className={className} aria-hidden="true">
+          {/* 원형 아레나 링 */}
+          <circle cx="60" cy="50" r="42" fill="#FEF3C7" stroke="#1e293b" strokeWidth="4.5" />
+          <circle cx="60" cy="50" r="32" fill="none" stroke="#F59E0B" strokeWidth="2.6" strokeDasharray="7 5" />
+          {/* 왼쪽 분홍 범퍼 공 */}
+          <g className="solo-bumper-left">
+            <circle cx="48" cy="50" r="16" fill="#EC4899" stroke="#1e293b" strokeWidth="3.2" />
+            <circle cx="43" cy="44" r="4" fill="#FBCFE8" />
+            <circle cx="53" cy="48" r="2.6" fill="#1e293b" />
+            <circle cx="53" cy="54" r="2.6" fill="#1e293b" />
+          </g>
+          {/* 오른쪽 초록 범퍼 공 */}
+          <g className="solo-bumper-right">
+            <circle cx="72" cy="50" r="15" fill="#4ADE80" stroke="#1e293b" strokeWidth="3.2" />
+            <circle cx="77" cy="44" r="3.8" fill="#DCFCE7" />
+            <circle cx="67" cy="48" r="2.5" fill="#1e293b" />
+            <circle cx="67" cy="54" r="2.5" fill="#1e293b" />
+          </g>
+          {/* 충돌 순간 번쩍이는 중앙 충격 스파크 */}
+          <g className="solo-bumper-spark">
+            <polygon
+              points="60,26 64,41 79,44 66,52 70,67 60,57 50,67 54,52 41,44 56,41"
+              fill="#FACC15"
+              stroke="#1e293b"
+              strokeWidth="2.6"
+              strokeLinejoin="round"
+            />
+          </g>
         </svg>
       );
     case 'slide':
+      // S8. 역동적인 3색 무지개 터보 슬라이드 + 스피드 라인 + 질주하는 터보 레이서
       return (
-        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-          <path d="M8 38 Q24 8 40 38" fill="none" stroke="#FB7185" strokeWidth="5" strokeLinecap="round" />
-          <path d="M12 38 Q24 16 36 38" fill="none" stroke="#FACC15" strokeWidth="5" strokeLinecap="round" />
-          <path d="M16 38 Q24 24 32 38" fill="none" stroke="#38BDF8" strokeWidth="5" strokeLinecap="round" />
+        <svg viewBox="0 0 120 100" className={className} aria-hidden="true">
+          {/* 속도선 (바람 가르는 느낌) */}
+          <line x1="16" y1="14" x2="46" y2="14" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" className="solo-speed-dash" />
+          <line x1="74" y1="22" x2="108" y2="22" stroke="#FEF08A" strokeWidth="3" strokeLinecap="round" className="solo-speed-dash" />
+          {/* 외곽 그림자 레일 */}
+          <path
+            d="M 10 24 C 38 18, 44 74, 78 68 C 94 65, 102 74, 110 86"
+            fill="none"
+            stroke="#1e293b"
+            strokeWidth="30"
+            strokeLinecap="round"
+          />
+          {/* 빨강 레인 */}
+          <path
+            d="M 10 18 C 38 12, 44 68, 78 62 C 94 59, 102 68, 110 80"
+            fill="none"
+            stroke="#FB7185"
+            strokeWidth="8"
+            strokeLinecap="round"
+          />
+          {/* 노랑 레인 */}
+          <path
+            d="M 10 25 C 38 19, 44 75, 78 69 C 94 66, 102 75, 110 87"
+            fill="none"
+            stroke="#FACC15"
+            strokeWidth="8"
+            strokeLinecap="round"
+          />
+          {/* 하늘 레인 */}
+          <path
+            d="M 10 32 C 38 26, 44 82, 78 76 C 94 73, 102 82, 110 94"
+            fill="none"
+            stroke="#38BDF8"
+            strokeWidth="8"
+            strokeLinecap="round"
+          />
+          {/* 반짝이는 부스트 화살표 */}
+          <path d="M 32 34 L 40 40 L 32 46" fill="none" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" className="solo-chevron-1" />
+          <path d="M 54 62 L 64 66 L 56 74" fill="none" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" className="solo-chevron-2" />
+          <path d="M 86 64 L 96 70 L 88 78" fill="none" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" className="solo-chevron-3" />
+          {/* 무지개 트랙 위를 슝— 미끄러져 내려오는 터보 레이서 */}
+          <g>
+            <animateMotion
+              dur="1.45s"
+              repeatCount="indefinite"
+              path="M 10 25 C 38 19, 44 75, 78 69 C 94 66, 102 75, 110 87"
+            />
+            <circle cx="0" cy="0" r="10.5" fill="#FFFFFF" stroke="#1e293b" strokeWidth="3.2" />
+            <circle cx="0" cy="0" r="5.5" fill="#EC4899" />
+            <circle cx="-2.5" cy="-2.5" r="2.2" fill="#FFFFFF" />
+          </g>
         </svg>
       );
   }
@@ -620,17 +874,17 @@ export function SoloArcadePanel({
                 </span>
               </div>
 
-              {/* 2) 중앙 대형 비주얼 (88~104px + 은은한 원형 후광) */}
-              <div className="relative flex min-h-0 flex-1 items-center justify-center">
+              {/* 2) 중앙 대형 통통 튀는 애니메이션 비주얼 + 원형 후광 */}
+              <div className="relative flex min-h-0 flex-1 w-full items-center justify-center overflow-visible">
                 <div
-                  className="pointer-events-none absolute h-24 w-24 rounded-full sm:h-28 sm:w-28"
+                  className="pointer-events-none absolute h-32 w-32 rounded-full sm:h-40 sm:w-40"
                   style={{
                     background:
-                      'radial-gradient(circle, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0.22) 55%, transparent 74%)',
+                      'radial-gradient(circle, rgba(255,255,255,0.88) 0%, rgba(255,255,255,0.24) 56%, transparent 74%)',
                   }}
                   aria-hidden="true"
                 />
-                <div className="relative z-10 drop-shadow-[0_4px_0_rgba(30,41,59,0.35)]">
+                <div className="solo-icon-boing relative z-10 drop-shadow-[0_5px_0_rgba(30,41,59,0.32)]">
                   <SoloGameIconSvg id={game.id} />
                 </div>
               </div>
