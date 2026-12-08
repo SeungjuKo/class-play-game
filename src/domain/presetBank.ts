@@ -1,3 +1,4 @@
+import { GRADE1_SEM2_MATH_SETS } from './grade1Sem2Math';
 import type { QuizSet } from './types';
 
 function toSvgDataUrl(svg: string): string {
@@ -408,4 +409,5 @@ export const PRESET_QUIZ_BANK: QuizSet[] = [
       },
     ],
   },
+  ...GRADE1_SEM2_MATH_SETS,
 ];

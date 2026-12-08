@@ -1246,8 +1246,8 @@ export function HostPage({
                 </div>
 
                 {/* 문제 세트 선택 */}
-                <div>
-                  <div className="mb-2 flex items-center justify-between">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
                     <label
                       htmlFor="host-quiz-select"
                       className="text-base font-extrabold tracking-tight text-[var(--text)]"
@@ -1263,6 +1263,61 @@ export function HostPage({
                     </button>
                   </div>
 
+                  {/* 1학년 2학기 수학 단원 바로 열기 (원클릭 7종) */}
+                  {(() => {
+                    const g1s2Sets = quizSets.filter((s) => s.id.startsWith('g1s2-'));
+                    if (g1s2Sets.length === 0) return null;
+                    const shortUnitLabel: Record<string, string> = {
+                      'g1s2-u1': '1단원 · 100까지의 수',
+                      'g1s2-u2': '2단원 · 덧셈과 뺄셈(1)',
+                      'g1s2-u3': '3단원 · 모양과 시각',
+                      'g1s2-u4': '4단원 · 덧셈과 뺄셈(2)',
+                      'g1s2-u5': '5단원 · 규칙 찾기',
+                      'g1s2-u6': '6단원 · 덧셈과 뺄셈(3)',
+                      'g1s2-all': '전 단원 종합',
+                    };
+                    return (
+                      <div className="rounded border border-[var(--border)] bg-[var(--bg)] p-3">
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-[var(--text)]">
+                            1학년 2학기 수학 단원 바로 열기
+                          </span>
+                          <span className="text-[11px] font-bold tabular-nums text-[var(--muted)]">
+                            원클릭 {g1s2Sets.length}종
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4">
+                          {g1s2Sets.map((set) => {
+                            const active = activeQuizSet.id === set.id;
+                            return (
+                              <button
+                                key={set.id}
+                                type="button"
+                                onClick={() => handleSelectQuiz(set.id)}
+                                className={`flex min-h-[44px] flex-col items-start justify-center rounded border px-2.5 py-1.5 text-left transition-colors ${
+                                  active
+                                    ? 'border-[#18181B] bg-[var(--accent)] text-white'
+                                    : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]'
+                                }`}
+                              >
+                                <span className="text-xs font-extrabold leading-tight">
+                                  {shortUnitLabel[set.id] ?? set.title}
+                                </span>
+                                <span
+                                  className={`mt-0.5 text-[10px] font-bold tabular-nums ${
+                                    active ? 'text-white/85' : 'text-[var(--muted)]'
+                                  }`}
+                                >
+                                  {set.questions.length}문항
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   <select
                     id="host-quiz-select"
                     value={activeQuizSet.id}
@@ -1276,7 +1331,7 @@ export function HostPage({
                     ))}
                   </select>
 
-                  <p className="mt-2 text-xs tabular-nums text-[var(--muted)]">
+                  <p className="text-xs tabular-nums text-[var(--muted)]">
                     선택된 세트: {activeQuizSet.title} · 총 {activeQuizSet.questions.length}문항
                   </p>
                 </div>

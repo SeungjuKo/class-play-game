@@ -57,14 +57,15 @@ function createShortQuizSet(): QuizSet {
 }
 
 describe('DEFAULT_QUIZ_SETS 검증', () => {
-  it('기본 문제 세트 2종이 4가지 유형을 모두 포함하고 그림 문항은 인라인 SVG DataURL을 사용한다', () => {
-    expect(DEFAULT_QUIZ_SETS).toHaveLength(2);
+  it('기본 문제 세트 9종(기본 2종 + 1-2 수학 7종 52문항)과 모든 그림 문항의 안전한 인라인 SVG DataURL을 검증한다', () => {
+    expect(DEFAULT_QUIZ_SETS).toHaveLength(9);
 
-    const [set1, set2] = DEFAULT_QUIZ_SETS;
+    // 기존 기본 2종: 4가지 유형 모두 포함
+    const [set1, set2, ...g1s2Sets] = DEFAULT_QUIZ_SETS;
     expect(set1.questions).toHaveLength(8);
     expect(set2.questions).toHaveLength(6);
 
-    for (const set of DEFAULT_QUIZ_SETS) {
+    for (const set of [set1, set2]) {
       const types = new Set(set.questions.map((q) => q.type));
       expect(types.has('ox')).toBe(true);
       expect(types.has('multiple')).toBe(true);
@@ -73,8 +74,23 @@ describe('DEFAULT_QUIZ_SETS 검증', () => {
 
       const imageQuestions = set.questions.filter((q) => q.type === 'image');
       expect(imageQuestions.length).toBeGreaterThanOrEqual(1);
-      for (const imgQ of imageQuestions) {
+    }
+
+    // 1학년 2학기 수학 7종(g1s2-*): 총 52문항
+    expect(g1s2Sets).toHaveLength(7);
+    const totalG1S2Questions = g1s2Sets.reduce((sum, s) => sum + s.questions.length, 0);
+    expect(totalG1S2Questions).toBe(52);
+    for (const set of g1s2Sets) {
+      expect(set.id).toMatch(/^g1s2-/);
+      expect(set.subject).toBe('1학년 2학기 수학');
+    }
+
+    // 전체 9종 내 모든 image 문항은 안전한 인라인 SVG DataURL 사용
+    const dangerousPattern = /<script|javascript:|<foreignObject|\bon[a-z]+\s*=/i;
+    for (const set of DEFAULT_QUIZ_SETS) {
+      for (const imgQ of set.questions.filter((q) => q.type === 'image')) {
         expect(imgQ.imageDataUrl).toMatch(/^data:image\/svg\+xml;utf8,/);
+        expect(decodeURIComponent(imgQ.imageDataUrl ?? '')).not.toMatch(dangerousPattern);
       }
     }
   });

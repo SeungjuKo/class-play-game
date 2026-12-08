@@ -609,7 +609,17 @@ export function loadQuizSets(defaultSets: QuizSet[]): QuizSet[] {
       return cloneQuizSets(defaultSets);
     }
 
-    return validSets;
+    // 기존 저장 세트를 보존하면서 신규 1학년 2학기 수학 기본 세트('g1s2-') 누락분만 자동 합류시킨다.
+    const existingIds = new Set(validSets.map((set) => set.id));
+    const missingG1s2Sets = cloneQuizSets(
+      defaultSets.filter(
+        (set) => set.id.startsWith('g1s2-') && !existingIds.has(set.id),
+      ),
+    );
+
+    return missingG1s2Sets.length > 0
+      ? [...validSets, ...missingG1s2Sets]
+      : validSets;
   } catch {
     return cloneQuizSets(defaultSets);
   }
