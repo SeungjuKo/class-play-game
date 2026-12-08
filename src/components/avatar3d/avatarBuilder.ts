@@ -379,6 +379,79 @@ function buildHatMesh(hatId: string): THREE.Group {
     );
     gem.position.set(0, 0.67, 0.41);
     g.add(gem);
+  } else if (hatId === 'hat-bunny') {
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.11, 0.42, 6, 10),
+        makeStandardMat('#F8FAFC'),
+      );
+      ear.position.set(side * 0.24, 0.88, 0.02);
+      ear.rotation.z = -side * 0.14;
+      g.add(ear);
+      const inner = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.055, 0.26, 6, 8),
+        makeStandardMat('#F9A8D4'),
+      );
+      inner.position.set(side * 0.24, 0.87, 0.08);
+      inner.rotation.z = -side * 0.14;
+      g.add(inner);
+    }
+  } else if (hatId === 'hat-unicorn') {
+    const horn = new THREE.Mesh(
+      new THREE.ConeGeometry(0.12, 0.56, 10),
+      makeStandardMat('#FDE047', { metalness: 0.45, roughness: 0.2, emissive: '#FACC15', emissiveIntensity: 0.35 }),
+    );
+    horn.position.set(0, 0.9, 0.18);
+    horn.rotation.x = 0.24;
+    g.add(horn);
+    for (const side of [-1, 1]) {
+      const puff = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 10, 10),
+        makeStandardMat(side === -1 ? '#F472B6' : '#A855F7'),
+      );
+      puff.position.set(side * 0.34, 0.66, 0.08);
+      g.add(puff);
+    }
+  } else if (hatId === 'hat-angel') {
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.38, 0.055, 10, 28),
+      makeStandardMat('#FDE047', { emissive: '#FACC15', emissiveIntensity: 0.85, roughness: 0.15 }),
+    );
+    halo.rotation.x = Math.PI / 2;
+    halo.position.y = 0.96;
+    g.add(halo);
+  } else if (hatId === 'hat-dragon') {
+    const helm = new THREE.Mesh(
+      new THREE.SphereGeometry(0.62, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      makeStandardMat('#DC2626', { metalness: 0.45, roughness: 0.28 }),
+    );
+    helm.position.y = 0.22;
+    g.add(helm);
+    for (const side of [-1, 1]) {
+      const horn = new THREE.Mesh(
+        new THREE.ConeGeometry(0.12, 0.48, 8),
+        makeStandardMat('#FACC15', { metalness: 0.6, roughness: 0.2, emissive: '#F59E0B', emissiveIntensity: 0.35 }),
+      );
+      horn.position.set(side * 0.42, 0.84, 0.02);
+      horn.rotation.z = -side * 0.42;
+      g.add(horn);
+    }
+  } else if (hatId === 'hat-galaxy-crown') {
+    const band = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.4, 0.22, 18),
+      makeStandardMat('#6366F1', { metalness: 0.6, roughness: 0.18, emissive: '#38BDF8', emissiveIntensity: 0.45 }),
+    );
+    band.position.y = 0.66;
+    g.add(band);
+    for (let i = 0; i < 6; i += 1) {
+      const ang = (i / 6) * Math.PI * 2;
+      const spike = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.14),
+        makeStandardMat(i % 2 === 0 ? '#38BDF8' : '#F472B6', { emissive: '#38BDF8', emissiveIntensity: 0.55, metalness: 0.5 }),
+      );
+      spike.position.set(Math.cos(ang) * 0.36, 0.88, Math.sin(ang) * 0.36);
+      g.add(spike);
+    }
   } else if (hatId === 'hat-cat') {
     for (const side of [-1, 1]) {
       const ear = new THREE.Mesh(
@@ -540,6 +613,55 @@ function buildRightHandProp3D(itemId: string): THREE.Group {
     );
     grip.position.y = -0.04;
     g.add(grip);
+  } else if (itemId === 'rh-lollipop') {
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.46, 8), makeStandardMat('#FFFFFF'));
+    stick.position.y = 0.2;
+    g.add(stick);
+    const candy = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.08, 16), makeStandardMat('#F43F5E'));
+    candy.rotation.x = Math.PI / 2;
+    candy.position.y = 0.52;
+    g.add(candy);
+  } else if (itemId === 'rh-hammer') {
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.48, 8), makeStandardMat('#FACC15'));
+    handle.position.y = 0.22;
+    g.add(handle);
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.44, 12), makeStandardMat('#EF4444'));
+    head.rotation.z = Math.PI / 2;
+    head.position.y = 0.5;
+    g.add(head);
+  } else if (itemId === 'rh-lightsaber') {
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.22, 10), makeStandardMat('#1E293B', { metalness: 0.6 }));
+    grip.position.y = 0.02;
+    g.add(grip);
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.045, 0.045, 0.85, 10),
+      makeStandardMat('#38BDF8', { emissive: '#38BDF8', emissiveIntensity: 1.2, roughness: 0.1 }),
+    );
+    beam.position.y = 0.54;
+    g.add(beam);
+  } else if (itemId === 'rh-dragon-staff') {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.72, 10), makeStandardMat('#92400E'));
+    pole.position.y = 0.34;
+    g.add(pole);
+    const orb = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.2),
+      makeStandardMat('#DC2626', { emissive: '#F97316', emissiveIntensity: 0.85, metalness: 0.4 }),
+    );
+    orb.position.y = 0.74;
+    g.add(orb);
+  } else if (itemId === 'rh-galaxy-blade') {
+    const blade = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.86, 0.05),
+      makeStandardMat('#6366F1', { emissive: '#38BDF8', emissiveIntensity: 0.85, metalness: 0.65, roughness: 0.15 }),
+    );
+    blade.position.y = 0.5;
+    g.add(blade);
+    const guard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.36, 0.09, 0.09),
+      makeStandardMat('#FACC15', { metalness: 0.6, emissive: '#F59E0B', emissiveIntensity: 0.35 }),
+    );
+    guard.position.y = 0.08;
+    g.add(guard);
   } else if (itemId === 'rh-wand') {
     const stick = new THREE.Mesh(
       new THREE.CylinderGeometry(0.03, 0.03, 0.58, 10),
@@ -620,6 +742,40 @@ function buildLeftHandProp3D(itemId: string): THREE.Group {
     );
     emblem.position.set(0.06, 0.05, 0.18);
     g.add(emblem);
+  } else if (itemId === 'lh-donut') {
+    const donut = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.08, 10, 20), makeStandardMat('#F472B6'));
+    donut.position.set(0.06, 0.06, 0.1);
+    g.add(donut);
+  } else if (itemId === 'lh-cat-plush') {
+    const cat = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 14), makeStandardMat('#FACC15', { metalness: 0.25 }));
+    cat.position.set(0.06, 0.08, 0.08);
+    g.add(cat);
+  } else if (itemId === 'lh-crystal-orb') {
+    const orb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.2, 16, 16),
+      makeStandardMat('#A855F7', { emissive: '#38BDF8', emissiveIntensity: 0.7, roughness: 0.12 }),
+    );
+    orb.position.set(0.06, 0.1, 0.1);
+    g.add(orb);
+  } else if (itemId === 'lh-dragon-shield' || itemId === 'lh-phoenix-wing') {
+    const isPhoenix = itemId === 'lh-phoenix-wing';
+    const shield = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.32, 0.09, 8),
+      makeStandardMat(isPhoenix ? '#F97316' : '#B91C1C', {
+        metalness: 0.55,
+        emissive: isPhoenix ? '#FACC15' : '#DC2626',
+        emissiveIntensity: 0.45,
+      }),
+    );
+    shield.rotation.x = Math.PI / 2;
+    shield.position.set(0.06, 0.06, 0.14);
+    g.add(shield);
+    const core = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.14),
+      makeStandardMat('#FEF08A', { emissive: '#FACC15', emissiveIntensity: 0.75 }),
+    );
+    core.position.set(0.06, 0.06, 0.21);
+    g.add(core);
   } else if (itemId === 'lh-balloon') {
     const stringMesh = new THREE.Mesh(
       new THREE.CylinderGeometry(0.012, 0.012, 0.55, 6),
@@ -702,14 +858,24 @@ export function build3DAvatarRig({
               ? '#CBD5E1'
               : equipment.bottom === 'bottom-knight'
                 ? '#475569'
-                : '#334155';
+                : equipment.bottom === 'bottom-ninja'
+                  ? '#1E293B'
+                  : equipment.bottom === 'bottom-roller'
+                    ? '#EC4899'
+                    : equipment.bottom === 'bottom-angel'
+                      ? '#F8FAFC'
+                      : equipment.bottom === 'bottom-dragon'
+                        ? '#DC2626'
+                        : equipment.bottom === 'bottom-galaxy'
+                          ? '#312E81'
+                          : '#334155';
 
   const shoeColor =
-    equipment.bottom === 'bottom-space'
-      ? '#0284C7'
-      : equipment.bottom === 'bottom-knight'
-        ? '#F59E0B'
-        : equipment.bottom === 'bottom-skirt'
+    equipment.bottom === 'bottom-space' || equipment.bottom === 'bottom-galaxy'
+      ? '#38BDF8'
+      : equipment.bottom === 'bottom-knight' || equipment.bottom === 'bottom-dragon' || equipment.bottom === 'bottom-angel'
+        ? '#FACC15'
+        : equipment.bottom === 'bottom-skirt' || equipment.bottom === 'bottom-roller'
           ? '#EC4899'
           : equipment.bottom === 'bottom-track'
             ? '#22C55E'
@@ -763,15 +929,61 @@ export function build3DAvatarRig({
                 ? '#5B21B6'
                 : equipment.top === 'top-knight'
                   ? '#64748B'
-                  : student.shirtColor || '#3B82F6';
+                  : equipment.top === 'top-ninja'
+                    ? '#1E293B'
+                    : equipment.top === 'top-angel'
+                      ? '#FFFFFF'
+                      : equipment.top === 'top-dragon'
+                        ? '#B91C1C'
+                        : equipment.top === 'top-galaxy'
+                          ? '#312E81'
+                          : equipment.top === 'top-rainbow-hero'
+                            ? '#F43F5E'
+                            : student.shirtColor || '#3B82F6';
+
+  const isLuxuryTop =
+    equipment.top === 'top-angel' ||
+    equipment.top === 'top-dragon' ||
+    equipment.top === 'top-galaxy' ||
+    equipment.top === 'top-rainbow-hero';
 
   const torsoGeo =
     equipment.top === 'top-princess' || equipment.top === 'top-wizard'
       ? new THREE.CylinderGeometry(0.32, 0.52, 0.74, 22)
       : new THREE.CapsuleGeometry(0.36, 0.34, 12, 20);
-  const torso = new THREE.Mesh(torsoGeo, makeStandardMat(topColor));
+  const torso = new THREE.Mesh(
+    torsoGeo,
+    makeStandardMat(topColor, isLuxuryTop ? { metalness: 0.35, roughness: 0.25, emissive: topColor, emissiveIntensity: 0.18 } : undefined),
+  );
   torso.position.y = 0.88;
   root.add(torso);
+
+  if (equipment.top === 'top-angel') {
+    for (const s of [-1, 1]) {
+      const wing = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55, 0.34, 0.08),
+        makeStandardMat('#FFFFFF', { emissive: '#FEF08A', emissiveIntensity: 0.45 }),
+      );
+      wing.position.set(s * 0.48, 1.0, -0.34);
+      wing.rotation.y = s * 0.35;
+      wing.rotation.z = s * 0.25;
+      root.add(wing);
+    }
+  } else if (equipment.top === 'top-dragon' || equipment.top === 'top-rainbow-hero' || equipment.top === 'top-galaxy') {
+    const capeColor =
+      equipment.top === 'top-dragon'
+        ? '#FACC15'
+        : equipment.top === 'top-galaxy'
+          ? '#38BDF8'
+          : '#F43F5E';
+    const cape = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.86, 0.07),
+      makeStandardMat(capeColor, { emissive: capeColor, emissiveIntensity: 0.35, metalness: 0.3 }),
+    );
+    cape.position.set(0, 0.82, -0.38);
+    cape.rotation.x = 0.16;
+    root.add(cape);
+  }
 
   if (equipment.top === 'top-knight') {
     for (const s of [-1, 1]) {

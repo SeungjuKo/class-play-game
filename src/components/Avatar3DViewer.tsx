@@ -259,15 +259,16 @@ export function Avatar3DViewer({
       <button
         type="button"
         onClick={handleResetView}
-        className="absolute top-2.5 right-2.5 z-10 inline-flex h-8 items-center gap-1 rounded border border-[var(--border)] bg-[var(--surface)]/95 px-2.5 text-xs font-extrabold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
+        className="toy-block-hud absolute top-2.5 right-2.5 z-10 inline-flex h-9 items-center gap-1 bg-white/95 px-2.5 text-xs font-bold text-[#1e293b]"
       >
         <RotateCcw className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
-        <span>정면 보기</span>
+        <span>정면</span>
       </button>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex justify-center px-2">
-        <span className="rounded border border-[var(--border)] bg-[var(--surface)]/92 px-2.5 py-1 text-[11px] font-bold text-[var(--muted)]">
-          마우스나 손가락으로 길게 눌러 360° 돌려보세요
+      <div className="pointer-events-none absolute bottom-2.5 left-2.5 flex items-center">
+        <span className="inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b]/30 bg-white/90 px-2.5 py-0.5 text-[11px] font-extrabold text-[#334155]">
+          <RotateCcw className="h-3 w-3" aria-hidden="true" />
+          <span>360°</span>
         </span>
       </div>
     </div>

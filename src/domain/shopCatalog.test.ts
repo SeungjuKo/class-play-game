@@ -95,11 +95,11 @@ describe('calculateCoinRewards & applyCoinRewardsToStudents', () => {
 
 describe('purchaseShopItem & equipShopItem', () => {
   it('코인이 충분하면 구매와 동시에 코인 차감·보유 추가·자동 장착(hat 동기화 포함)된다', () => {
-    const student = createStudent({ coins: 100 });
-    const res = purchaseShopItem(student, 'hat-dino'); // 50원
+    const student = createStudent({ coins: 300 });
+    const res = purchaseShopItem(student, 'hat-dino'); // 190원
 
     expect(res.ok).toBe(true);
-    expect(res.student.coins).toBe(50);
+    expect(res.student.coins).toBe(110);
     expect(res.student.ownedItemIds).toContain('hat-dino');
     expect(res.student.equipment?.hat).toBe('hat-dino');
     expect(res.student.hat).toBe('dino');
@@ -107,7 +107,7 @@ describe('purchaseShopItem & equipShopItem', () => {
     // 중복 구매 차단
     const dup = purchaseShopItem(res.student, 'hat-dino');
     expect(dup.ok).toBe(false);
-    expect(dup.student.coins).toBe(50);
+    expect(dup.student.coins).toBe(110);
   });
 
   it('코인이 부족하거나 존재하지 않는 아이템은 구매가 차단된다', () => {

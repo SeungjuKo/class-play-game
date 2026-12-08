@@ -641,6 +641,228 @@ export function ShopItemPreviewSvg({
   shirtColor?: string;
   size?: number;
 }) {
+  // 신규 25종 전용 고선명 SVG 일러스트 (전설·초희귀 아이템은 보석·광채·날개 디테일 포함)
+  switch (itemId) {
+    case 'hat-bunny':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <ellipse cx="22" cy="24" rx="7" ry="18" transform="rotate(-10 22 24)" fill="#F8FAFC" stroke="#1e293b" strokeWidth="2.8" />
+          <ellipse cx="22" cy="25" rx="3.5" ry="11" transform="rotate(-10 22 25)" fill="#F9A8D4" />
+          <ellipse cx="42" cy="24" rx="7" ry="18" transform="rotate(10 42 24)" fill="#F8FAFC" stroke="#1e293b" strokeWidth="2.8" />
+          <ellipse cx="42" cy="25" rx="3.5" ry="11" transform="rotate(10 42 25)" fill="#F9A8D4" />
+          <path d="M12 46 Q32 34 52 46" fill="none" stroke="#F472B6" strokeWidth="6" strokeLinecap="round" />
+        </svg>
+      );
+    case 'hat-unicorn':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <polygon points="32,6 24,38 40,38" fill="#FDE047" stroke="#1e293b" strokeWidth="2.8" strokeLinejoin="round" />
+          <line x1="27" y1="26" x2="37" y2="23" stroke="#EC4899" strokeWidth="3" />
+          <line x1="25" y1="33" x2="39" y2="30" stroke="#38BDF8" strokeWidth="3" />
+          <circle cx="18" cy="40" r="8" fill="#F472B6" stroke="#1e293b" strokeWidth="2.6" />
+          <circle cx="46" cy="40" r="8" fill="#A855F7" stroke="#1e293b" strokeWidth="2.6" />
+          <path d="M14 48 Q32 36 50 48" fill="none" stroke="#1e293b" strokeWidth="4" strokeLinecap="round" />
+        </svg>
+      );
+    case 'hat-angel':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <ellipse cx="32" cy="24" rx="22" ry="8" fill="none" stroke="#1e293b" strokeWidth="9" />
+          <ellipse cx="32" cy="24" rx="22" ry="8" fill="none" stroke="#FDE047" strokeWidth="5" />
+          <path d="M6 40 Q14 28 24 42 Q16 48 6 40 Z" fill="#FFFFFF" stroke="#1e293b" strokeWidth="2.5" />
+          <path d="M58 40 Q50 28 40 42 Q48 48 58 40 Z" fill="#FFFFFF" stroke="#1e293b" strokeWidth="2.5" />
+          <polygon points="32,36 34,42 40,42 35,46 37,52 32,48 27,52 29,46 24,42 30,42" fill="#FACC15" stroke="#1e293b" strokeWidth="1.8" />
+        </svg>
+      );
+    case 'hat-dragon':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <path d="M14 34 L6 10 L24 26 Z" fill="#FACC15" stroke="#1e293b" strokeWidth="2.8" strokeLinejoin="round" />
+          <path d="M50 34 L58 10 L40 26 Z" fill="#FACC15" stroke="#1e293b" strokeWidth="2.8" strokeLinejoin="round" />
+          <path d="M12 48 C12 24 52 24 52 48 Z" fill="#DC2626" stroke="#1e293b" strokeWidth="3" strokeLinejoin="round" />
+          <polygon points="32,20 38,34 32,42 26,34" fill="#FACC15" stroke="#1e293b" strokeWidth="2.2" />
+        </svg>
+      );
+    case 'hat-galaxy-crown':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <path d="M10 48 L14 20 L25 32 L32 10 L39 32 L50 20 L54 48 Z" fill="#38BDF8" stroke="#1e293b" strokeWidth="3" strokeLinejoin="round" />
+          <polygon points="32,22 37,32 32,40 27,32" fill="#F472B6" stroke="#1e293b" strokeWidth="2.2" />
+          <circle cx="19" cy="38" r="3.5" fill="#FDE047" stroke="#1e293b" strokeWidth="1.8" />
+          <circle cx="45" cy="38" r="3.5" fill="#FDE047" stroke="#1e293b" strokeWidth="1.8" />
+          <rect x="10" y="45" width="44" height="7" rx="3" fill="#6366F1" stroke="#1e293b" strokeWidth="2.6" />
+        </svg>
+      );
+    case 'top-ninja':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <path d="M16 14 L48 14 L56 32 L46 36 L44 54 L20 54 L18 36 L8 32 Z" fill="#1E293B" stroke="#0F172A" strokeWidth="3" strokeLinejoin="round" />
+          <path d="M22 14 L32 34 L42 14" fill="none" stroke="#38BDF8" strokeWidth="4" strokeLinecap="round" />
+          <rect x="20" y="38" width="24" height="6" fill="#38BDF8" stroke="#0F172A" strokeWidth="2" />
+        </svg>
+      );
+    case 'top-angel':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <path d="M4 26 Q14 10 26 26 L22 44 Q10 42 4 26 Z" fill="#FFFFFF" stroke="#1e293b" strokeWidth="2.5" />
+          <path d="M60 26 Q50 10 38 26 L42 44 Q54 42 60 26 Z" fill="#FFFFFF" stroke="#1e293b" strokeWidth="2.5" />
+          <rect x="20" y="16" width="24" height="36" rx="8" fill="#FEF9C3" stroke="#1e293b" strokeWidth="2.8" />
+          <polygon points="32,24 35,31 42,31 36,35 38,42 32,38 26,42 28,35 22,31 29,31" fill="#FACC15" stroke="#1e293b" strokeWidth="1.8" />
+        </svg>
+      );
+    case 'top-dragon':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <path d="M14 14 L50 14 L56 32 L46 36 L44 54 L20 54 L18 36 L8 32 Z" fill="#B91C1C" stroke="#1e293b" strokeWidth="3" strokeLinejoin="round" />
+          <polygon points="32,18 42,32 32,48 22,32" fill="#FACC15" stroke="#1e293b" strokeWidth="2.4" />
+          <circle cx="32" cy="32" r="5" fill="#EF4444" stroke="#1e293b" strokeWidth="2" />
+        </svg>
+      );
+    case 'top-galaxy':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <path d="M14 14 L50 14 L56 32 L46 36 L44 54 L20 54 L18 36 L8 32 Z" fill="#312E81" stroke="#1e293b" strokeWidth="3" strokeLinejoin="round" />
+          <ellipse cx="32" cy="34" rx="14" ry="6" transform="rotate(-20 32 34)" fill="none" stroke="#38BDF8" strokeWidth="3" />
+          <circle cx="32" cy="34" r="5" fill="#F472B6" stroke="#1e293b" strokeWidth="2" />
+          <circle cx="24" cy="22" r="2.2" fill="#FDE047" />
+          <circle cx="42" cy="44" r="2.2" fill="#FDE047" />
+        </svg>
+      );
+    case 'top-rainbow-hero':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <path d="M10 18 L54 18 L60 54 L4 54 Z" fill="#F43F5E" stroke="#1e293b" strokeWidth="2.8" strokeLinejoin="round" />
+          <rect x="18" y="14" width="28" height="38" rx="8" fill="#FACC15" stroke="#1e293b" strokeWidth="2.8" />
+          <rect x="18" y="24" width="28" height="8" fill="#38BDF8" />
+          <rect x="18" y="32" width="28" height="8" fill="#4ADE80" />
+          <polygon points="32,20 35,28 43,28 37,33 39,41 32,36 25,41 27,33 21,28 29,28" fill="#FFFFFF" stroke="#1e293b" strokeWidth="2" />
+        </svg>
+      );
+    case 'bottom-ninja':
+    case 'bottom-roller':
+    case 'bottom-angel':
+    case 'bottom-dragon':
+    case 'bottom-galaxy': {
+      const palette: Record<string, { main: string; accent: string; boot: string }> = {
+        'bottom-ninja': { main: '#1E293B', accent: '#FACC15', boot: '#0F172A' },
+        'bottom-roller': { main: '#EC4899', accent: '#38BDF8', boot: '#F472B6' },
+        'bottom-angel': { main: '#F8FAFC', accent: '#38BDF8', boot: '#FDE047' },
+        'bottom-dragon': { main: '#DC2626', accent: '#FACC15', boot: '#991B1B' },
+        'bottom-galaxy': { main: '#312E81', accent: '#38BDF8', boot: '#6366F1' },
+      };
+      const pal = palette[itemId];
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <path d="M16 12 H48 L50 44 H36 L32 28 L28 44 H14 Z" fill={pal.main} stroke="#1e293b" strokeWidth="3" strokeLinejoin="round" />
+          <rect x="13" y="42" width="16" height="12" rx="4" fill={pal.boot} stroke="#1e293b" strokeWidth="2.8" />
+          <rect x="35" y="42" width="16" height="12" rx="4" fill={pal.boot} stroke="#1e293b" strokeWidth="2.8" />
+          <line x1="16" y1="18" x2="48" y2="18" stroke={pal.accent} strokeWidth="4" />
+          {itemId === 'bottom-roller' && (
+            <>
+              <circle cx="18" cy="56" r="3.5" fill="#38BDF8" stroke="#1e293b" strokeWidth="1.8" />
+              <circle cx="26" cy="56" r="3.5" fill="#FACC15" stroke="#1e293b" strokeWidth="1.8" />
+              <circle cx="40" cy="56" r="3.5" fill="#38BDF8" stroke="#1e293b" strokeWidth="1.8" />
+              <circle cx="48" cy="56" r="3.5" fill="#FACC15" stroke="#1e293b" strokeWidth="1.8" />
+            </>
+          )}
+        </svg>
+      );
+    }
+    case 'rh-lollipop':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <line x1="32" y1="34" x2="32" y2="58" stroke="#FFFFFF" strokeWidth="6" strokeLinecap="round" />
+          <line x1="32" y1="34" x2="32" y2="58" stroke="#1e293b" strokeWidth="2" strokeLinecap="round" />
+          <circle cx="32" cy="24" r="16" fill="#F43F5E" stroke="#1e293b" strokeWidth="3" />
+          <circle cx="32" cy="24" r="10" fill="#FACC15" />
+          <circle cx="32" cy="24" r="5" fill="#38BDF8" />
+        </svg>
+      );
+    case 'rh-hammer':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <rect x="28" y="28" width="8" height="28" rx="3" fill="#FACC15" stroke="#1e293b" strokeWidth="2.8" />
+          <rect x="10" y="10" width="44" height="22" rx="8" fill="#EF4444" stroke="#1e293b" strokeWidth="3" />
+          <rect x="10" y="10" width="9" height="22" rx="4" fill="#FACC15" stroke="#1e293b" strokeWidth="2.5" />
+          <rect x="45" y="10" width="9" height="22" rx="4" fill="#FACC15" stroke="#1e293b" strokeWidth="2.5" />
+        </svg>
+      );
+    case 'rh-lightsaber':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <line x1="16" y1="48" x2="48" y2="12" stroke="#38BDF8" strokeWidth="12" strokeLinecap="round" opacity="0.4" />
+          <line x1="22" y1="42" x2="48" y2="12" stroke="#FFFFFF" strokeWidth="6" strokeLinecap="round" />
+          <line x1="22" y1="42" x2="48" y2="12" stroke="#0EA5E9" strokeWidth="3" strokeLinecap="round" />
+          <line x1="12" y1="54" x2="24" y2="40" stroke="#1e293b" strokeWidth="9" strokeLinecap="round" />
+          <circle cx="20" cy="44" r="2.5" fill="#EF4444" />
+        </svg>
+      );
+    case 'rh-dragon-staff':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <line x1="22" y1="56" x2="42" y2="20" stroke="#92400E" strokeWidth="7" strokeLinecap="round" />
+          <circle cx="44" cy="18" r="12" fill="#DC2626" stroke="#1e293b" strokeWidth="3" />
+          <polygon points="44,8 48,18 44,28 40,18" fill="#FACC15" stroke="#1e293b" strokeWidth="1.8" />
+        </svg>
+      );
+    case 'rh-galaxy-blade':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <polygon points="52,8 46,28 28,44 20,36 36,18" fill="#6366F1" stroke="#1e293b" strokeWidth="3" strokeLinejoin="round" />
+          <polygon points="52,8 44,24 30,38 26,34 40,20" fill="#38BDF8" />
+          <line x1="14" y1="30" x2="34" y2="50" stroke="#FACC15" strokeWidth="6" strokeLinecap="round" />
+          <line x1="12" y1="52" x2="24" y2="40" stroke="#1e293b" strokeWidth="7" strokeLinecap="round" />
+        </svg>
+      );
+    case 'lh-donut':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="32" r="20" fill="#FDE68A" stroke="#1e293b" strokeWidth="3" />
+          <circle cx="32" cy="32" r="16" fill="#F472B6" />
+          <circle cx="32" cy="32" r="7" fill="#FFFFFF" stroke="#1e293b" strokeWidth="2.8" />
+          <circle cx="24" cy="22" r="2.2" fill="#FACC15" />
+          <circle cx="42" cy="26" r="2.2" fill="#38BDF8" />
+          <circle cx="30" cy="44" r="2.2" fill="#4ADE80" />
+        </svg>
+      );
+    case 'lh-cat-plush':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <polygon points="16,28 18,12 30,22" fill="#FACC15" stroke="#1e293b" strokeWidth="2.6" strokeLinejoin="round" />
+          <polygon points="48,28 46,12 34,22" fill="#FACC15" stroke="#1e293b" strokeWidth="2.6" strokeLinejoin="round" />
+          <circle cx="32" cy="36" r="18" fill="#FACC15" stroke="#1e293b" strokeWidth="3" />
+          <circle cx="25" cy="34" r="2.8" fill="#1e293b" />
+          <circle cx="39" cy="34" r="2.8" fill="#1e293b" />
+          <path d="M27 42 Q32 46 37 42" fill="none" stroke="#1e293b" strokeWidth="2.5" strokeLinecap="round" />
+        </svg>
+      );
+    case 'lh-crystal-orb':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="28" r="18" fill="#A855F7" stroke="#1e293b" strokeWidth="3" />
+          <circle cx="26" cy="22" r="6" fill="#E9D5FF" opacity="0.8" />
+          <rect x="20" y="44" width="24" height="10" rx="4" fill="#FACC15" stroke="#1e293b" strokeWidth="2.8" />
+        </svg>
+      );
+    case 'lh-dragon-shield':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <path d="M12 12 H52 V32 C52 46 32 56 32 56 C32 56 12 46 12 32 Z" fill="#B91C1C" stroke="#1e293b" strokeWidth="3.2" strokeLinejoin="round" />
+          <path d="M18 18 H46 V31 C46 41 32 48 32 48 C32 48 18 41 18 31 Z" fill="none" stroke="#FACC15" strokeWidth="3" />
+          <polygon points="32,20 39,32 32,42 25,32" fill="#FACC15" stroke="#1e293b" strokeWidth="2.2" />
+        </svg>
+      );
+    case 'lh-phoenix-wing':
+      return (
+        <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+          <path d="M8 18 Q32 4 56 18 L48 52 Q32 60 16 52 Z" fill="#F97316" stroke="#1e293b" strokeWidth="3.2" strokeLinejoin="round" />
+          <polygon points="32,14 37,27 50,27 40,35 44,48 32,40 20,48 24,35 14,27 27,27" fill="#FEF08A" stroke="#1e293b" strokeWidth="2.2" />
+        </svg>
+      );
+    default:
+      break;
+  }
+
   // 모자 슬롯 미리보기
   if (itemId.startsWith('hat-')) {
     if (itemId === 'hat-none') {
@@ -653,6 +875,7 @@ export function ShopItemPreviewSvg({
         </svg>
       );
     }
+    const hatScale = Math.max(0.75, size / 64);
     return (
       <div
         className="relative flex items-center justify-center"
@@ -660,7 +883,10 @@ export function ShopItemPreviewSvg({
       >
         <div
           className="relative h-10 w-10 rounded-full border-2 border-dashed border-[var(--border)] bg-[var(--bg)]"
-          style={{ marginTop: itemId === 'hat-glasses' ? 0 : 12 }}
+          style={{
+            marginTop: itemId === 'hat-glasses' ? 0 : Math.round(12 * hatScale),
+            transform: `scale(${hatScale})`,
+          }}
         >
           <HatLayerSvg hatId={itemId} size={46} />
         </div>
@@ -681,7 +907,7 @@ export function ShopItemPreviewSvg({
           rightHandId="rh-none"
           leftHandId="lh-none"
           shirtColor={shirtColor}
-          size={68}
+          size={Math.round(size * 1.05)}
           isCheering={false}
         />
       </div>
@@ -701,7 +927,7 @@ export function ShopItemPreviewSvg({
           rightHandId="rh-none"
           leftHandId="lh-none"
           shirtColor="#E2E8F0"
-          size={68}
+          size={Math.round(size * 1.05)}
           isCheering={false}
         />
       </div>

@@ -1327,7 +1327,12 @@ export function StudentPage({
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+    <div
+      className={`min-h-screen text-[var(--text)] ${
+        activeRoomCode.length !== 4 ? 'toy-sky-bg' : 'bg-[var(--bg)]'
+      }`}
+      style={{ paddingBottom: 'max(28px, env(safe-area-inset-bottom))' }}
+    >
       {/* 상단 콤팩트 헤더 */}
       <header className="sticky top-0 z-20 border-b-[3px] border-[#1e293b] bg-[var(--surface)]">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2.5">
