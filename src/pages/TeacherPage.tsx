@@ -45,6 +45,8 @@ interface TeacherPageProps {
   onUpdateStudents: (next: StudentProfile[]) => void;
   onUpdateQuizSets: (next: QuizSet[]) => void;
   onNavigate: (path: string) => void;
+  embedded?: boolean;
+  onOpenHost?: () => void;
 }
 
 type ActiveTab = 'students' | 'quizzes' | 'history';
@@ -110,6 +112,8 @@ export function TeacherPage({
   onUpdateStudents,
   onUpdateQuizSets,
   onNavigate,
+  embedded = false,
+  onOpenHost,
 }: TeacherPageProps) {
   const [activeTab, setActiveTab] = useState<ActiveTab>('students');
   const [selectedSetId, setSelectedSetId] = useState<string>(
@@ -504,70 +508,68 @@ export function TeacherPage({
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
-      {/* 상단 바 */}
-      <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[var(--surface)]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => onNavigate('/')}
-              className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span>홈</span>
-            </button>
-            <div>
-              <h1 className="text-base font-extrabold tracking-tight text-[var(--text)] sm:text-lg">
+    <div className={embedded ? 'text-[#1e293b]' : 'toy-sky-bg min-h-screen text-[#1e293b]'}>
+      {/* 단독 진입 시 상단 바 (통합 허브 embedded 모드에서는 숨김) */}
+      {!embedded && (
+        <header className="px-4 pt-3 pb-1 sm:px-6">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => onNavigate('/')}
+                className="toy-block-hud inline-flex h-11 items-center gap-1.5 bg-[#FACC15] px-4 text-sm font-bold text-[#1e293b]"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span>홈으로</span>
+              </button>
+              <h1
+                className="font-jua text-2xl leading-none text-white sm:text-3xl"
+                style={{
+                  paintOrder: 'stroke fill',
+                  WebkitTextStroke: '5px #1e293b',
+                  textShadow: '0 4px 0 #1e293b',
+                }}
+              >
                 선생님 준비실
               </h1>
-              <p className="text-xs text-[var(--muted)]">
-                우리반 3명 얼굴 등록 · 수업 문제 세트 편집
-              </p>
             </div>
-          </div>
 
-          <div className="flex items-center gap-3">
-            <span className="hidden items-center gap-1.5 text-xs font-semibold text-[var(--muted)] sm:inline-flex">
-              <Check className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
-              {statusMessage}
-            </span>
             <button
               type="button"
-              onClick={() => onNavigate('/host')}
-              className="inline-flex h-10 items-center rounded border border-[var(--accent)] bg-[var(--accent)] px-4 text-xs font-extrabold text-[var(--accent-text)] hover:opacity-95"
+              onClick={() => (onOpenHost ? onOpenHost() : onNavigate('/host'))}
+              className="toy-block-hud inline-flex h-11 items-center bg-gradient-to-b from-[#FDE047] to-[#F59E0B] px-5 text-sm font-bold text-[#1e293b]"
             >
               전자칠판 수업 시작
             </button>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
 
-      <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
-        {/* 탭 전환 바 */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3">
-          <div className="inline-flex rounded border border-[var(--border)] bg-[var(--surface)] p-1">
+      <main className="mx-auto max-w-6xl space-y-5 px-4 py-4 sm:px-6 sm:py-5">
+        {/* 장난감 블록 서브탭 전환 바 (학생 상점·옷장 탭과 동일 스타일) */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setActiveTab('students')}
-              className={`min-h-[42px] rounded px-4 text-sm font-extrabold transition-colors ${
+              className={`toy-block-hud inline-flex min-h-[44px] items-center px-4 text-sm font-bold transition-transform sm:px-5 sm:text-base ${
                 activeTab === 'students'
-                  ? 'bg-[#18181B] text-white'
-                  : 'text-[var(--muted)] hover:text-[var(--text)]'
+                  ? 'bg-[#38BDF8] text-white'
+                  : 'bg-white/95 text-[#475569] hover:bg-white'
               }`}
             >
-              01 · 우리반 3명 얼굴 관리
+              우리반 3명 관리
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('quizzes')}
-              className={`min-h-[42px] rounded px-4 text-sm font-extrabold transition-colors ${
+              className={`toy-block-hud inline-flex min-h-[44px] items-center px-4 text-sm font-bold transition-transform sm:px-5 sm:text-base ${
                 activeTab === 'quizzes'
-                  ? 'bg-[#18181B] text-white'
-                  : 'text-[var(--muted)] hover:text-[var(--text)]'
+                  ? 'bg-[#A78BFA] text-white'
+                  : 'bg-white/95 text-[#475569] hover:bg-white'
               }`}
             >
-              02 · 문제 세트 편집기
+              문제 세트 편집
             </button>
             <button
               type="button"
@@ -575,18 +577,19 @@ export function TeacherPage({
                 setPlayHistory(loadPlayHistory());
                 setActiveTab('history');
               }}
-              className={`min-h-[42px] rounded px-4 text-sm font-extrabold transition-colors ${
+              className={`toy-block-hud inline-flex min-h-[44px] items-center px-4 text-sm font-bold transition-transform sm:px-5 sm:text-base ${
                 activeTab === 'history'
-                  ? 'bg-[#18181B] text-white'
-                  : 'text-[var(--muted)] hover:text-[var(--text)]'
+                  ? 'bg-[#FB923C] text-white'
+                  : 'bg-white/95 text-[#475569] hover:bg-white'
               }`}
             >
-              03 · 수업 기록 ({playHistory.length})
+              수업 기록 ({playHistory.length})
             </button>
           </div>
 
-          <span className="text-xs font-semibold text-[var(--muted)] sm:hidden">
-            {statusMessage}
+          <span className="inline-flex items-center gap-1.5 rounded-full border-[2.5px] border-[#1e293b] bg-white/95 px-3.5 py-1.5 text-xs font-extrabold text-[#1e293b] shadow-[0_3px_0_#1e293b]">
+            <Check className="h-3.5 w-3.5 text-[#16A34A]" aria-hidden="true" />
+            <span>{statusMessage}</span>
           </span>
         </div>
 

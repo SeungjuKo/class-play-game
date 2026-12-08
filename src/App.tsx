@@ -10,12 +10,11 @@ import {
 } from './data/storage';
 import { HomePage } from './pages/HomePage';
 import { SplashScreen } from './components/SplashScreen';
-import { HostPage } from './pages/HostPage';
 import { LocalSplitPlayPage } from './pages/LocalSplitPlayPage';
 import { ShopPage } from './pages/ShopPage';
 import { SoloArcadePage } from './pages/SoloArcadePage';
 import { StudentPage } from './pages/StudentPage';
-import { TeacherPage } from './pages/TeacherPage';
+import { TeacherHubPage } from './pages/TeacherHubPage';
 import { ToolsPage } from './pages/ToolsPage';
 import { WhiteboardPage } from './pages/WhiteboardPage';
 
@@ -122,12 +121,15 @@ export function App() {
         onNavigate={navigate}
       />
     );
-  } else if (route.pathname === '/host') {
+  } else if (route.pathname === '/host' || route.pathname === '/teacher') {
     pageNode = (
-      <HostPage
+      <TeacherHubPage
+        key={route.pathname}
+        initialTab={route.pathname === '/teacher' ? 'teacher' : 'host'}
         students={students}
         quizSets={quizSets}
         onUpdateStudents={handleUpdateStudents}
+        onUpdateQuizSets={handleUpdateQuizSets}
         onNavigate={navigate}
       />
     );
@@ -144,16 +146,6 @@ export function App() {
       <SoloArcadePage
         students={students}
         onUpdateStudents={handleUpdateStudents}
-        onNavigate={navigate}
-      />
-    );
-  } else if (route.pathname === '/teacher') {
-    pageNode = (
-      <TeacherPage
-        students={students}
-        quizSets={quizSets}
-        onUpdateStudents={handleUpdateStudents}
-        onUpdateQuizSets={handleUpdateQuizSets}
         onNavigate={navigate}
       />
     );

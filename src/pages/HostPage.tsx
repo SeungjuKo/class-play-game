@@ -92,7 +92,7 @@ import { ConfettiBurst } from '../components/ConfettiBurst';
 import { PodiumCeremony } from '../components/PodiumCeremony';
 import { ShapeMarker } from '../components/ShapeMarker';
 import { StageCurtainTransition } from '../components/StageCurtainTransition';
-import { NeonNameTag, StudentAvatar } from '../components/StudentAvatar';
+import { StudentAvatar } from '../components/StudentAvatar';
 import { BoardStage } from '../components/games/BoardStage';
 import { CafeStage } from '../components/games/CafeStage';
 import { CakeStage } from '../components/games/CakeStage';
@@ -110,6 +110,7 @@ interface HostPageProps {
   quizSets: QuizSet[];
   onUpdateStudents: (next: StudentProfile[]) => void;
   onNavigate: (path: string) => void;
+  embedded?: boolean;
 }
 
 const ARCADE_GAME_OPTIONS: {
@@ -277,6 +278,7 @@ export function HostPage({
   quizSets,
   onUpdateStudents,
   onNavigate,
+  embedded = false,
 }: HostPageProps) {
   const [fixedCode, setFixedCode] = useState<string | null>(() => loadFixedRoomCode());
   const [roomCode, setRoomCode] = useState<string>(
@@ -837,33 +839,35 @@ export function HostPage({
     roomState.currentQuestionIndex >= Math.max(0, roomState.questions.length - 1);
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
-      {/* 상단 고정 컨트롤 헤더 */}
-      <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[var(--surface)]">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => onNavigate('/')}
-              className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span>홈</span>
-            </button>
+    <div className={embedded ? 'text-[#1e293b]' : 'toy-sky-bg min-h-screen text-[#1e293b]'}>
+      {/* 학생 화면 스타일의 플로팅 Toy Block 수업 컨트롤 바 */}
+      <div className={embedded ? 'mx-auto max-w-7xl px-3 pt-1 pb-2 sm:px-6' : 'sticky top-0 z-20 px-3 pt-3 pb-2 sm:px-6'}>
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 rounded-[22px] border-[3.5px] border-[#1e293b] bg-white/95 px-3.5 py-2.5 shadow-[0_5px_0_#1e293b] sm:px-5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {!embedded && (
+              <button
+                type="button"
+                onClick={() => onNavigate('/')}
+                className="toy-block-hud inline-flex h-10 items-center gap-1.5 bg-[#FACC15] px-3.5 text-xs font-bold text-[#1e293b] hover:bg-[#FDE047]"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span>홈으로</span>
+              </button>
+            )}
 
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-[var(--muted)]">방 코드</span>
-              <span className="rounded border border-[#18181B] bg-[var(--bg)] px-2.5 py-1 text-base font-extrabold tracking-[0.14em] tabular-nums text-[var(--text)]">
+              <span className="text-xs font-extrabold text-[#475569]">방 코드</span>
+              <span className="font-hud rounded-xl border-[3px] border-[#1e293b] bg-[#FEF08A] px-3 py-1 text-lg tracking-[0.16em] tabular-nums text-[#1e293b] shadow-[0_3px_0_#1e293b]">
                 {roomCode}
               </span>
             </div>
 
-            <span className="hidden items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--muted)] sm:inline-flex">
+            <span className="hidden items-center gap-1.5 rounded-full border-2 border-[#1e293b] bg-[#E0F2FE] px-3 py-1 text-xs font-extrabold text-[#0369A1] sm:inline-flex">
               <span
-                className={`h-2 w-2 rounded-full ${
+                className={`h-2.5 w-2.5 rounded-full ${
                   transportStatus === 'online'
-                    ? 'bg-[var(--accent)]'
-                    : 'bg-[var(--muted)]'
+                    ? 'bg-[#22C55E]'
+                    : 'bg-[#94A3B8]'
                 }`}
                 aria-hidden="true"
               />
@@ -872,20 +876,20 @@ export function HostPage({
           </div>
 
           {/* 진행 중 요약 지표 + 음소거/로비 버튼 */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             {roomState.phase !== 'lobby' && (
               <>
-                <div className="hidden items-center gap-3 rounded border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-bold md:flex">
-                  <span className="text-[var(--muted)]">
+                <div className="hidden items-center gap-3 rounded-xl border-2 border-[#1e293b] bg-[#F0F9FF] px-3 py-1.5 text-xs font-extrabold md:flex">
+                  <span className="text-[#0369A1]">
                     {getGameTitle(roomState.gameType)}
                   </span>
-                  <span className="h-3 w-px bg-[var(--border)]" aria-hidden="true" />
-                  <span className="tabular-nums text-[var(--text)]">
+                  <span className="h-3 w-px bg-[#94A3B8]" aria-hidden="true" />
+                  <span className="tabular-nums text-[#1e293b]">
                     문항 {Math.min(roomState.currentQuestionIndex + 1, roomState.questions.length)} /{' '}
                     {roomState.questions.length}
                   </span>
-                  <span className="h-3 w-px bg-[var(--border)]" aria-hidden="true" />
-                  <span className="tabular-nums text-[var(--accent)]">
+                  <span className="h-3 w-px bg-[#94A3B8]" aria-hidden="true" />
+                  <span className="tabular-nums text-[#EA580C]">
                     팀 점수 {roomState.teamScore}점
                   </span>
                 </div>
@@ -893,10 +897,10 @@ export function HostPage({
                 <button
                   type="button"
                   onClick={handleTogglePause}
-                  className={`inline-flex h-10 items-center gap-1.5 rounded border px-3 text-xs font-extrabold transition-colors ${
+                  className={`toy-block-hud inline-flex h-10 items-center gap-1.5 px-3 text-xs font-bold ${
                     roomState.paused
-                      ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                      : 'border-[#18181B] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
+                      ? 'bg-[#FB7185] text-white'
+                      : 'bg-[#FACC15] text-[#1e293b]'
                   }`}
                 >
                   {roomState.paused ? (
@@ -910,10 +914,10 @@ export function HostPage({
                 <button
                   type="button"
                   onClick={handleReturnLobby}
-                  className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
+                  className="toy-block-hud inline-flex h-10 items-center gap-1.5 bg-white px-3 text-xs font-bold text-[#1e293b] hover:bg-[#F0F9FF]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>로비로</span>
+                  <span>대기실로</span>
                 </button>
               </>
             )}
@@ -924,17 +928,17 @@ export function HostPage({
                 type="button"
                 onClick={() => setVolumeOpen((prev) => !prev)}
                 aria-label="볼륨 조절"
-                className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
+                className="toy-block-hud inline-flex h-10 items-center gap-1.5 bg-[#E0F2FE] px-3 text-xs font-bold text-[#0369A1]"
               >
                 <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
                 <span className="hidden lg:inline">볼륨</span>
               </button>
 
               {volumeOpen && (
-                <div className="absolute top-12 right-0 z-30 w-60 space-y-3 rounded border border-[#18181B] bg-[var(--surface)] p-4">
+                <div className="toy-block absolute top-12 right-0 z-30 w-60 space-y-3 bg-white p-4">
                   <div className="flex items-center justify-between text-xs font-extrabold">
-                    <span className="text-[var(--text)]">BGM 볼륨</span>
-                    <span className="tabular-nums text-[var(--accent)]">{bgmVol}%</span>
+                    <span className="text-[#1e293b]">BGM 볼륨</span>
+                    <span className="tabular-nums text-[#0284C7]">{bgmVol}%</span>
                   </div>
                   <input
                     type="range"
@@ -946,12 +950,12 @@ export function HostPage({
                       setBgmVol(v);
                       setBgmVolume(v / 100);
                     }}
-                    className="h-2 w-full accent-[var(--accent)]"
+                    className="h-2 w-full accent-[#38BDF8]"
                   />
 
                   <div className="flex items-center justify-between text-xs font-extrabold">
-                    <span className="text-[var(--text)]">효과음 볼륨</span>
-                    <span className="tabular-nums text-[var(--accent)]">{sfxVol}%</span>
+                    <span className="text-[#1e293b]">효과음 볼륨</span>
+                    <span className="tabular-nums text-[#0284C7]">{sfxVol}%</span>
                   </div>
                   <input
                     type="range"
@@ -963,7 +967,7 @@ export function HostPage({
                       setSfxVol(v);
                       setSfxVolume(v / 100);
                     }}
-                    className="h-2 w-full accent-[var(--accent)]"
+                    className="h-2 w-full accent-[#38BDF8]"
                   />
                 </div>
               )}
@@ -973,15 +977,15 @@ export function HostPage({
               type="button"
               onClick={handleToggleBgm}
               aria-label={bgmMuted ? '배경음악 켜기' : '배경음악 끄기'}
-              className={`inline-flex h-10 items-center gap-1.5 rounded border px-3 text-xs font-bold transition-colors hover:bg-[var(--surface-subtle)] ${
+              className={`toy-block-hud inline-flex h-10 items-center gap-1.5 px-3 text-xs font-bold ${
                 bgmMuted
-                  ? 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)]'
-                  : 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  ? 'bg-[#E2E8F0] text-[#64748B]'
+                  : 'bg-[#A78BFA] text-white'
               }`}
             >
               <Music className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">
-                {bgmMuted ? 'BGM 꺼짐' : 'BGM 켜짐'}
+                {bgmMuted ? 'BGM 끔' : 'BGM'}
               </span>
             </button>
 
@@ -989,21 +993,25 @@ export function HostPage({
               type="button"
               onClick={() => setMuted((prev) => !prev)}
               aria-label={muted ? '효과음 켜기' : '효과음 끄기'}
-              className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
+              className={`toy-block-hud inline-flex h-10 items-center gap-1.5 px-3 text-xs font-bold ${
+                muted
+                  ? 'bg-[#E2E8F0] text-[#64748B]'
+                  : 'bg-[#38BDF8] text-white'
+              }`}
             >
               {muted ? (
-                <VolumeX className="h-4 w-4 text-[var(--muted)]" aria-hidden="true" />
+                <VolumeX className="h-4 w-4" aria-hidden="true" />
               ) : (
-                <Volume2 className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+                <Volume2 className="h-4 w-4" aria-hidden="true" />
               )}
-              <span className="hidden sm:inline">{muted ? '효과음 끔' : '효과음 켬'}</span>
+              <span className="hidden sm:inline">{muted ? '소리 끔' : '소리'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => void handleToggleFullscreen()}
               aria-label={isFullscreen ? '전체화면 나가기' : '전체화면'}
-              className="inline-flex h-10 w-10 items-center justify-center rounded border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
+              className="toy-block-hud inline-flex h-10 w-10 items-center justify-center bg-[#FEF08A] text-[#1e293b]"
             >
               {isFullscreen ? (
                 <Minimize2 className="h-4 w-4" aria-hidden="true" />
@@ -1013,7 +1021,7 @@ export function HostPage({
             </button>
           </div>
         </div>
-      </header>
+      </div>
 
       <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-6">
         {/* ======================== 1. 로비 화면 ======================== */}
@@ -1150,7 +1158,16 @@ export function HostPage({
                           size={76}
                           highlighted={isJoined}
                         />
-                        <NeonNameTag student={student} size="md" />
+                        <span
+                          className="font-jua text-lg leading-none text-white sm:text-xl"
+                          style={{
+                            paintOrder: 'stroke fill',
+                            WebkitTextStroke: '3.5px #1e293b',
+                            textShadow: '0 3px 0 #1e293b',
+                          }}
+                        >
+                          {student.name}
+                        </span>
                         <span
                           className={`text-xs font-bold ${
                             isJoined ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
@@ -1802,7 +1819,16 @@ export function HostPage({
                                   >
                                     {rank}등
                                   </span>
-                                  <NeonNameTag student={student} size="sm" />
+                                  <span
+                                    className="font-jua text-base leading-none text-white"
+                                    style={{
+                                      paintOrder: 'stroke fill',
+                                      WebkitTextStroke: '3px #1e293b',
+                                      textShadow: '0 2px 0 #1e293b',
+                                    }}
+                                  >
+                                    {student.name}
+                                  </span>
                                 </div>
                                 <span className="text-xs font-bold tabular-nums text-[var(--muted)]">
                                   {score}점

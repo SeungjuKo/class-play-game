@@ -27,7 +27,7 @@ import { loadPraiseStars, savePraiseStars } from '../data/storage';
 import type { QuizSet, StudentProfile } from '../domain/types';
 import { ConfettiBurst } from '../components/ConfettiBurst';
 import { CoinSvg } from '../components/ShopItemArt';
-import { NeonNameTag, StudentAvatar } from '../components/StudentAvatar';
+import { StudentAvatar } from '../components/StudentAvatar';
 
 interface HomePageProps {
   students: StudentProfile[];
@@ -122,28 +122,38 @@ export function HomePage({ students, quizSets: _quizSets, onNavigate }: HomePage
   };
 
   return (
-    <div className="min-h-screen text-[var(--text)]">
-      {/* 상단 내비게이션 바 */}
-      <header className="border-b-2 border-[var(--border)] bg-[var(--surface)]/95">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+    <div className="toy-sky-bg min-h-screen text-[#1e293b]">
+      {/* 학생 화면과 동일한 투명 플로팅 Toy Block 상단 HUD */}
+      <header className="px-4 pt-3 pb-1 sm:px-6 sm:pt-4">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border-2 border-[#B93C1E] bg-[var(--accent)] text-sm font-black text-white shadow-[0_3px_0_#B93C1E]">
-              원촌
-            </span>
-            <h1 className="text-lg font-black tracking-tight text-[var(--text)] sm:text-xl">
+            <img
+              src="/icon.svg"
+              alt="원촌게임방"
+              className="h-11 w-11 rounded-2xl border-[3px] border-[#1e293b] shadow-[0_4px_0_#1e293b]"
+              draggable={false}
+            />
+            <h1
+              className="font-jua text-2xl leading-none tracking-wide text-white sm:text-3xl"
+              style={{
+                paintOrder: 'stroke fill',
+                WebkitTextStroke: '5px #1e293b',
+                textShadow: '0 4px 0 #1e293b',
+              }}
+            >
               원촌게임방
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleToggleLargeText}
               aria-label="큰 글씨 전환"
-              className={`inline-flex min-h-[40px] items-center gap-1 rounded-full border-2 px-3 py-1.5 text-xs font-extrabold transition-colors ${
+              className={`toy-block-hud inline-flex h-10 items-center gap-1 px-3 text-xs font-bold ${
                 largeText
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)]'
+                  ? 'bg-[#FACC15] text-[#1e293b]'
+                  : 'bg-white/95 text-[#475569]'
               }`}
             >
               <Type className="h-4 w-4" aria-hidden="true" />
@@ -154,10 +164,10 @@ export function HomePage({ students, quizSets: _quizSets, onNavigate }: HomePage
               type="button"
               onClick={handleToggleHighContrast}
               aria-label="고대비 전환"
-              className={`inline-flex min-h-[40px] items-center gap-1 rounded-full border-2 px-3 py-1.5 text-xs font-extrabold transition-colors ${
+              className={`toy-block-hud inline-flex h-10 items-center gap-1 px-3 text-xs font-bold ${
                 highContrast
-                  ? 'border-[#3B302A] bg-[#3B302A] text-white'
-                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)]'
+                  ? 'bg-[#1e293b] text-white'
+                  : 'bg-white/95 text-[#475569]'
               }`}
             >
               <Contrast className="h-4 w-4" aria-hidden="true" />
@@ -168,37 +178,37 @@ export function HomePage({ students, quizSets: _quizSets, onNavigate }: HomePage
               type="button"
               onClick={handleToggleBgm}
               aria-label={bgmMuted ? '음악 켜기' : '음악 끄기'}
-              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border-2 px-3.5 py-1.5 text-xs font-extrabold transition-colors sm:text-sm ${
+              className={`toy-block-hud inline-flex h-10 items-center gap-1.5 px-3.5 text-xs font-bold sm:text-sm ${
                 bgmMuted
-                  ? 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)]'
-                  : 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  ? 'bg-[#E2E8F0] text-[#64748B]'
+                  : 'bg-[#A78BFA] text-white'
               }`}
             >
               <Music className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">
-                {bgmMuted ? '음악 꺼짐' : '음악 켜짐'}
+                {bgmMuted ? 'BGM 끔' : 'BGM'}
               </span>
             </button>
 
             <button
               type="button"
-              onClick={() => onNavigate('/teacher')}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-extrabold text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)] sm:text-sm"
+              onClick={() => onNavigate('/host')}
+              className="toy-block-hud inline-flex h-10 items-center gap-1.5 bg-[#FACC15] px-4 text-xs font-bold text-[#1e293b] hover:bg-[#FDE047] sm:text-sm"
             >
               <Settings2 className="h-4 w-4" aria-hidden="true" />
-              <span>선생님 준비실</span>
+              <span>선생님 화면</span>
             </button>
           </div>
         </div>
       </header>
 
       {/* 메인 본문 */}
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-5 sm:px-6 sm:py-7">
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.25fr_0.95fr]">
-          {/* 좌측: 원촌초등학교 1학년 게임방 + 우리반 3명 3D 아바타 + 수업 방 열기 */}
-          <section className="toy-card flex flex-col justify-between gap-6 p-5 sm:p-7">
+          {/* 좌측: 원촌초등학교 1학년 게임방 + 우리반 3명 3D 아바타 + 통합 선생님 화면 */}
+          <section className="toy-block flex flex-col justify-between gap-6 bg-white p-5 sm:p-7">
             <div className="space-y-5">
-              <h2 className="text-2xl font-black leading-snug tracking-tight text-[var(--text)] sm:text-4xl">
+              <h2 className="text-2xl font-black leading-snug tracking-tight text-[#1e293b] sm:text-4xl">
                 원촌초등학교 1학년 게임방
               </h2>
 
@@ -207,11 +217,20 @@ export function HomePage({ students, quizSets: _quizSets, onNavigate }: HomePage
                 {students.map((student) => (
                   <div
                     key={student.id}
-                    className="flex flex-col items-center gap-1 rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] px-2 py-3.5 text-center"
+                    className="flex flex-col items-center gap-1.5 rounded-2xl border-[3px] border-[#1e293b] bg-gradient-to-b from-[#E0F2FE] to-[#FFFFFF] px-2 py-3.5 text-center shadow-[0_4px_0_#1e293b]"
                   >
-                    <StudentAvatar student={student} size={74} />
-                    <NeonNameTag student={student} size="md" className="-mt-1" />
-                    <span className="font-hud mt-0.5 inline-flex items-center gap-1 rounded-full bg-[var(--surface)] px-2.5 py-0.5 text-xs text-[var(--accent)]">
+                    <StudentAvatar student={student} size={78} hideShadow />
+                    <span
+                      className="font-jua text-lg leading-none text-white sm:text-xl"
+                      style={{
+                        paintOrder: 'stroke fill',
+                        WebkitTextStroke: '3.5px #1e293b',
+                        textShadow: '0 3px 0 #1e293b',
+                      }}
+                    >
+                      {student.name}
+                    </span>
+                    <span className="font-hud mt-0.5 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FEF08A] px-2.5 py-0.5 text-xs text-[#1e293b]">
                       <CoinSvg size={13} />
                       <span>{getStudentCoins(student)}</span>
                     </span>
@@ -220,26 +239,15 @@ export function HomePage({ students, quizSets: _quizSets, onNavigate }: HomePage
               </div>
             </div>
 
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <button
-                type="button"
-                onClick={() => onNavigate('/host')}
-                className="toy-btn toy-btn-accent inline-flex min-h-[58px] flex-1 items-center justify-center gap-2 px-5 py-3 text-base font-black"
-              >
-                <Monitor className="h-5 w-5" aria-hidden="true" />
-                <span>수업 방 열기</span>
-                <ArrowRight className="h-5 w-5" aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onNavigate('/teacher')}
-                className="toy-btn inline-flex min-h-[58px] items-center justify-center gap-2 bg-[var(--surface)] px-5 py-3 text-base font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
-              >
-                <Settings2 className="h-4 w-4" aria-hidden="true" />
-                <span>선생님 준비실</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('/host')}
+              className="toy-block inline-flex min-h-[62px] w-full items-center justify-center gap-2.5 bg-gradient-to-b from-[#FDE047] to-[#F59E0B] px-5 py-3 text-lg font-black text-[#1e293b] hover:brightness-105"
+            >
+              <Monitor className="h-6 w-6" aria-hidden="true" />
+              <span>선생님 화면 (수업 방 열기 · 우리반 관리)</span>
+              <ArrowRight className="h-5 w-5" aria-hidden="true" />
+            </button>
           </section>
 
           {/* 우측: 학생 로그인 & 방 입장 + 혼자 놀기 & 아바타 상점 */}
