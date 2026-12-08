@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #FAF6EE;
-  --surface: #FFFDF9;
-  --surface-subtle: #F2EAE0;
-  --text: #3B302A;
-  --muted: #786A60;
-  --border: #E6DCCF;
-  --accent: #E25432;
+  --bg: #E0F2FE;
+  --surface: #FFFFFF;
+  --surface-subtle: #F0F9FF;
+  --text: #1E293B;
+  --muted: #475569;
+  --border: #94A3B8;
+  --accent: #F97316;
   --accent-text: #FFFFFF;
-  --accent-soft: #FDECE6;
+  --accent-soft: #FFEDD5;
 }
 
 /* 접근성 배려: 큰 글씨 모드 */
@@ -33,9 +33,11 @@ html[data-high-contrast="true"] {
 @layer base {
   html,
   body {
-    background-color: var(--bg);
-    background-image: radial-gradient(rgba(165, 142, 118, 0.18) 1.1px, transparent 1.1px);
-    background-size: 20px 20px;
+    background-color: #7DD3FC;
+    background-image:
+      radial-gradient(rgba(255, 255, 255, 0.55) 2.2px, transparent 2.2px),
+      linear-gradient(180deg, #38BDF8 0%, #BAE6FD 52%, #E0F2FE 100%);
+    background-size: 24px 24px, 100% 100%;
     color: var(--text);
     font-family:
       'Jua',
@@ -300,11 +302,11 @@ html[data-high-contrast="true"] {
 
 .toy-btn-cocoa {
   border: 3px solid #1e293b;
-  background-color: #3B302A;
+  background-color: #0EA5E9;
   color: #FFFFFF;
   box-shadow:
     0 6px 0 #1e293b,
-    inset 0 2px 0 rgba(255, 255, 255, 0.16);
+    inset 0 2px 0 rgba(255, 255, 255, 0.25);
 }
 
 .toy-btn-cocoa:active:not(:disabled) {

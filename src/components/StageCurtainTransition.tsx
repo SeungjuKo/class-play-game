@@ -92,7 +92,7 @@ export function StageCurtainTransition({
         >
           {Array.from({ length: 10 }).map((_, idx) => {
             const x = idx * 80;
-            const fill = idx % 2 === 0 ? '#D94826' : '#F7F5F0';
+            const fill = idx % 2 === 0 ? '#38BDF8' : '#FFFFFF';
             return (
               <path
                 key={idx}

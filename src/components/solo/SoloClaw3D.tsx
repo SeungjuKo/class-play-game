@@ -365,13 +365,27 @@ export function SoloClaw3D({
     };
 
     const dragRef = { active: false, startX: 0, startY: 0, moved: false };
+    let autoDropAfterSnap = false;
+    const pointerRay = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.45);
+    const hitPoint = new THREE.Vector3();
 
-    const updateTargetFromPointer = (clientX: number, clientY: number) => {
+    const projectPointerToCabinet = (clientX: number, clientY: number) => {
       const rect = renderer.domElement.getBoundingClientRect();
-      const nx = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-      const ny = ((clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
-      targetX = Math.max(-CABINET_HALF_X, Math.min(CABINET_HALF_X, nx * CABINET_HALF_X));
-      targetZ = Math.max(-CABINET_HALF_Z, Math.min(CABINET_HALF_Z, ny * CABINET_HALF_Z));
+      pointerNdc.x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+      pointerRay.setFromCamera(pointerNdc, camera);
+      if (pointerRay.ray.intersectPlane(floorPlane, hitPoint)) {
+        return {
+          x: Math.max(-CABINET_HALF_X, Math.min(CABINET_HALF_X, hitPoint.x)),
+          z: Math.max(-CABINET_HALF_Z, Math.min(CABINET_HALF_Z, hitPoint.z)),
+        };
+      }
+      return {
+        x: Math.max(-CABINET_HALF_X, Math.min(CABINET_HALF_X, pointerNdc.x * CABINET_HALF_X)),
+        z: Math.max(-CABINET_HALF_Z, Math.min(CABINET_HALF_Z, -pointerNdc.y * CABINET_HALF_Z)),
+      };
     };
 
     const onPointerDown = (e: PointerEvent) => {
@@ -382,21 +396,45 @@ export function SoloClaw3D({
       dragRef.startX = e.clientX;
       dragRef.startY = e.clientY;
       dragRef.moved = false;
-      updateTargetFromPointer(e.clientX, e.clientY);
+      autoDropAfterSnap = false;
     };
     const onPointerMove = (e: PointerEvent) => {
       if (!dragRef.active || state !== 'aim') return;
       e.preventDefault();
-      if (Math.hypot(e.clientX - dragRef.startX, e.clientY - dragRef.startY) > 12) {
+      if (Math.hypot(e.clientX - dragRef.startX, e.clientY - dragRef.startY) > 10) {
         dragRef.moved = true;
       }
-      updateTargetFromPointer(e.clientX, e.clientY);
+      if (dragRef.moved) {
+        const pt = projectPointerToCabinet(e.clientX, e.clientY);
+        targetX = pt.x;
+        targetZ = pt.z;
+      }
     };
-    const onPointerUp = () => {
+    const onPointerUp = (e: PointerEvent) => {
       if (!dragRef.active) return;
       dragRef.active = false;
-      if (state === 'aim' && !dragRef.moved) {
-        triggerDrop();
+      if (state !== 'aim') return;
+      if (!dragRef.moved) {
+        // 원터치 스마트 뽑기: 인형 근처를 탭하면 그 인형으로 스르륵 이동 후 즉시 자동 하강!
+        // 빈 곳을 탭하면 현재 조준된 자리에서 그대로 즉시 하강!
+        const pt = projectPointerToCabinet(e.clientX, e.clientY);
+        let tappedPrize: ClawPrize | null = null;
+        let bestTapDist = 1.05;
+        for (const p of prizes) {
+          if (p.delivered) continue;
+          const d = Math.hypot(p.x - pt.x, p.z - pt.z);
+          if (d < bestTapDist) {
+            bestTapDist = d;
+            tappedPrize = p;
+          }
+        }
+        if (tappedPrize) {
+          targetX = tappedPrize.x;
+          targetZ = tappedPrize.z;
+          autoDropAfterSnap = true;
+        } else {
+          triggerDrop();
+        }
       }
     };
 
@@ -451,7 +489,7 @@ export function SoloClaw3D({
         return;
       }
 
-      const speed = 5.4 * tuning.speedMult;
+      const speed = 6.4 * tuning.speedMult;
       if (state === 'aim') {
         if (keys.l) targetX -= speed * dt;
         if (keys.r) targetX += speed * dt;
@@ -459,18 +497,22 @@ export function SoloClaw3D({
         if (keys.d) targetZ += speed * dt;
         targetX = Math.max(-CABINET_HALF_X, Math.min(CABINET_HALF_X, targetX));
         targetZ = Math.max(-CABINET_HALF_Z, Math.min(CABINET_HALF_Z, targetZ));
-        clawX += (targetX - clawX) * Math.min(1, dt * 8);
-        clawZ += (targetZ - clawZ) * Math.min(1, dt * 8);
-        cableLen += (0.7 - cableLen) * Math.min(1, dt * 8);
+        clawX += (targetX - clawX) * Math.min(1, dt * 13);
+        clawZ += (targetZ - clawZ) * Math.min(1, dt * 13);
+        cableLen += (0.7 - cableLen) * Math.min(1, dt * 10);
+        if (autoDropAfterSnap && Math.hypot(targetX - clawX, targetZ - clawZ) < 0.12) {
+          autoDropAfterSnap = false;
+          triggerDrop();
+        }
       } else if (state === 'drop') {
-        cableLen += 5.4 * tuning.speedMult * dt;
+        cableLen += 7.8 * tuning.speedMult * dt;
         if (cableLen >= 3.65) {
           cableLen = 3.65;
           state = 'grab';
-          stateTimer = 0.25;
-          // 가장 가까운 인형 잡기 판정
+          stateTimer = 0.16;
+          // 넉넉한 자석 판정으로 인형 잡기 성공감 극대화
           let best: ClawPrize | null = null;
-          let bestDist = 0.92;
+          let bestDist = 1.1;
           for (const p of prizes) {
             if (p.delivered) continue;
             const d = Math.hypot(p.x - clawX, p.z - clawZ);
@@ -493,7 +535,7 @@ export function SoloClaw3D({
           state = 'lift';
         }
       } else if (state === 'lift') {
-        cableLen -= 4.8 * dt;
+        cableLen -= 7.2 * dt;
         if (cableLen <= 0.75) {
           cableLen = 0.75;
           if (heldPrize) {
@@ -515,12 +557,12 @@ export function SoloClaw3D({
         const dx = CHUTE_X - clawX;
         const dz = CHUTE_Z - clawZ;
         const dist = Math.hypot(dx, dz);
-        if (dist > 0.14) {
-          clawX += (dx / dist) * 5.2 * dt;
-          clawZ += (dz / dist) * 5.2 * dt;
+        if (dist > 0.16) {
+          clawX += (dx / dist) * 7.8 * dt;
+          clawZ += (dz / dist) * 7.8 * dt;
         } else {
           state = 'release';
-          stateTimer = 0.25;
+          stateTimer = 0.18;
           if (heldPrize) {
             heldPrize.delivered = true;
             caughtCount += 1;

@@ -169,10 +169,13 @@ export function SoloCoaster3D({
     const rings: StarRing[] = [];
     let nextZ = 4;
     let colorIdx = 0;
+    let prevWasGap = false;
 
     const spawnSegment = (forceSafe = false) => {
-      const isGap = !forceSafe && Math.random() < 0.28;
-      const length = isGap ? 3.2 : 5.4;
+      // 연속 갭(억까) 100% 방지! 이전이 갭이면 반드시 안전 레일 생성
+      const isGap = !forceSafe && !prevWasGap && Math.random() < 0.28;
+      prevWasGap = isGap;
+      const length = isGap ? 3.1 : 5.5;
       const g = new THREE.Group();
       if (!isGap) {
         const rail = new THREE.Mesh(
@@ -227,6 +230,8 @@ export function SoloCoaster3D({
     let cartY = 0;
     let cartVy = 0;
     let jumpsUsed = 0;
+    let coyoteTimer = 0;
+    let jumpBufferTimer = 0;
     let flipSpin = 0;
     let boostTimer = 0;
     let invulnSec = 0;
@@ -239,12 +244,13 @@ export function SoloCoaster3D({
     let lastSecReported = TOTAL_SEC;
     const scaleSpring = new SpringScalar(1, 300, 15);
 
-    const doJump = () => {
-      if (finishedRef.current || jumpsUsed >= 2) return;
-      jumpsUsed += 1;
-      cartVy = jumpsUsed === 1 ? 12.6 : 11.4;
+    const executeJump = (isFirst: boolean) => {
+      jumpsUsed = isFirst ? 1 : 2;
+      coyoteTimer = 0;
+      jumpBufferTimer = 0;
+      cartVy = isFirst ? 13.0 : 11.8;
       scaleSpring.impulse(2.4);
-      if (jumpsUsed === 2) {
+      if (!isFirst) {
         flipSpin = Math.PI * 2;
         particles.spawnBurst(
           new THREE.Vector3(0, cartY + 0.5, 0),
@@ -256,6 +262,18 @@ export function SoloCoaster3D({
         particles.spawnJumpTrail(cartGroup.position, '#38BDF8');
       }
       playJumpSfx(mutedRef.current);
+    };
+
+    const doJump = () => {
+      if (finishedRef.current) return;
+      if (jumpsUsed === 0 || coyoteTimer > 0) {
+        executeJump(true);
+      } else if (jumpsUsed === 1) {
+        executeJump(false);
+      } else {
+        // 착지 직전 미리 누른 점프를 160ms 버퍼에 저장
+        jumpBufferTimer = 0.16;
+      }
     };
     jumpActionRef.current = doJump;
 
@@ -323,14 +341,30 @@ export function SoloCoaster3D({
         spawnSegment(false);
       }
 
-      // 카트 점프 & 중력
-      cartVy -= 31 * dt;
+      // 카트 점프 & 중력 + 코요테 타임(140ms) & 입력 버퍼(160ms)
+      if (jumpBufferTimer > 0) jumpBufferTimer = Math.max(0, jumpBufferTimer - dt);
+      cartVy -= 30 * dt;
       cartY += cartVy * dt;
       if (overSolidRail && cartY <= 0 && cartVy <= 0) {
         cartY = 0;
         cartVy = 0;
         jumpsUsed = 0;
-      } else if (cartY < -2.2) {
+        coyoteTimer = 0.14;
+        if (jumpBufferTimer > 0) {
+          executeJump(true);
+        }
+      } else {
+        if (coyoteTimer > 0) coyoteTimer = Math.max(0, coyoteTimer - dt);
+      }
+
+      // Dynamic FOV 부스터 속도감 연출 (52° -> 62°)
+      const targetFov = boostTimer > 0 ? 62 : isFever ? 57 : 52;
+      if (Math.abs(camera.fov - targetFov) > 0.1) {
+        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8);
+        camera.updateProjectionMatrix();
+      }
+
+      if (cartY < -2.2) {
         // 구름 아래로 낙하 → 하트 -1 & 안전 복귀
         cartY = 2.4;
         cartVy = 4;

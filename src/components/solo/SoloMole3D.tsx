@@ -323,22 +323,55 @@ export function SoloMole3D({
 
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
+    const projHelper = new THREE.Vector3();
 
     const onPointerDown = (e: PointerEvent) => {
       if (finishedRef.current) return;
       e.preventDefault();
       spawnRippleRef.current(e.clientX, e.clientY, container);
       const rect = renderer.domElement.getBoundingClientRect();
-      pointerNdc.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-      pointerNdc.y = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+      const tapX = e.clientX - rect.left;
+      const tapY = e.clientY - rect.top;
+      pointerNdc.x = (tapX / Math.max(1, rect.width)) * 2 - 1;
+      pointerNdc.y = -(tapY / Math.max(1, rect.height)) * 2 + 1;
 
-      raycaster.setFromCamera(pointerNdc, camera);
-      const intersects = raycaster.intersectObjects(hitTargets, true);
-      if (intersects.length === 0) return;
+      // 1) 현재 올라와 있는(active) 두더지만 Raycast (숨어있는 메쉬가 클릭을 가로막는 버그 해결!)
+      const activeMeshes: THREE.Object3D[] = [];
+      for (const h of holes) {
+        if (!h.active || h.squishTimer > 0) continue;
+        activeMeshes.push(
+          h.kind === 'crown' ? h.crownMesh : h.kind === 'bomb' ? h.bombMesh : h.helmetMesh,
+        );
+      }
 
-      const holeIdx = intersects[0].object.userData.holeIndex;
-      if (typeof holeIdx !== 'number') return;
-      const hole = holes[holeIdx];
+      let hole: MoleHole | null = null;
+      if (activeMeshes.length > 0) {
+        raycaster.setFromCamera(pointerNdc, camera);
+        const intersects = raycaster.intersectObjects(activeMeshes, true);
+        if (intersects.length > 0) {
+          const hitIdx = intersects[0].object.userData.holeIndex;
+          if (typeof hitIdx === 'number') {
+            hole = holes[hitIdx] ?? null;
+          }
+        }
+      }
+
+      // 2) 초등 저학년 자석 터치 보정: 살짝 빗나가도 76px 이내 가장 가까운 활성 두더지 자동 스냅!
+      if (!hole) {
+        let bestDist = 76;
+        for (const h of holes) {
+          if (!h.active || h.squishTimer > 0) continue;
+          projHelper.set(h.x, 0.55, h.z).project(camera);
+          const sx = (projHelper.x * 0.5 + 0.5) * rect.width;
+          const sy = (-projHelper.y * 0.5 + 0.5) * rect.height;
+          const d = Math.hypot(sx - tapX, sy - tapY);
+          if (d < bestDist) {
+            bestDist = d;
+            hole = h;
+          }
+        }
+      }
+
       if (!hole || !hole.active || hole.squishTimer > 0) return;
 
       // 거대 3D 뿅망치 내려치기!

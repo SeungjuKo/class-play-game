@@ -82,25 +82,34 @@ function createPlatformMesh(kind: PlatformKind): { mesh: THREE.Group; halfWidth:
     g.add(pad, flower);
     return { mesh: g, halfWidth: 1.05 };
   }
-  // 장난감 오리 배
+  // 귀여운 둥근 장난감 오리 배
   const body = new THREE.Mesh(
-    new THREE.BoxGeometry(2.1, 0.55, 1.15),
-    makeStandardMat('#FACC15', { roughness: 0.3 }),
+    new THREE.SphereGeometry(0.75, 16, 12),
+    makeStandardMat('#FACC15', { roughness: 0.35 }),
   );
-  body.position.y = 0.24;
+  body.scale.set(1.45, 0.62, 0.88);
+  body.position.y = 0.22;
   const head = new THREE.Mesh(
-    new THREE.SphereGeometry(0.4, 12, 10),
-    makeStandardMat('#FACC15', { roughness: 0.3 }),
+    new THREE.SphereGeometry(0.42, 14, 12),
+    makeStandardMat('#FACC15', { roughness: 0.35 }),
   );
-  head.position.set(0.85, 0.68, 0);
+  head.position.set(0.86, 0.68, 0);
   const beak = new THREE.Mesh(
-    new THREE.ConeGeometry(0.16, 0.32, 8),
+    new THREE.ConeGeometry(0.16, 0.34, 10),
     makeStandardMat('#F97316'),
   );
   beak.rotation.z = -Math.PI / 2;
-  beak.position.set(1.26, 0.66, 0);
+  beak.position.set(1.28, 0.65, 0);
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(
+      new THREE.SphereGeometry(0.06, 8, 8),
+      makeStandardMat('#1E293B'),
+    );
+    eye.position.set(1.06, 0.78, side * 0.24);
+    g.add(eye);
+  }
   g.add(body, head, beak);
-  return { mesh: g, halfWidth: 1.25 };
+  return { mesh: g, halfWidth: 1.32 };
 }
 
 /**
@@ -211,7 +220,10 @@ export function SoloFroggy3D({
       const z = -rowIndex * ROW_STEP;
       const strip = new THREE.Mesh(
         new THREE.BoxGeometry(16, 0.3, ROW_STEP),
-        makeStandardMat(isSafeBank ? '#4ADE80' : '#38BDF8', { roughness: isSafeBank ? 0.65 : 0.25 }),
+        makeStandardMat(isSafeBank ? '#4ADE80' : '#0EA5E9', {
+          roughness: isSafeBank ? 0.78 : 0.88,
+          metalness: 0,
+        }),
       );
       strip.position.set(0, isSafeBank ? -0.05 : -0.18, z);
       strip.receiveShadow = true;
@@ -252,6 +264,7 @@ export function SoloFroggy3D({
     let hopTargetX = 0;
     let hopTargetZ = 0;
     let splashRecoverySec = 0;
+    let queuedHop: { dx: number; dRow: number } | null = null;
 
     let currentScore = 0;
     let currentHearts = 3;
@@ -262,7 +275,15 @@ export function SoloFroggy3D({
     const scaleSpring = new SpringScalar(0.72, 300, 15);
 
     const doHop = (dx: number, dRow: number) => {
-      if (finishedRef.current || splashRecoverySec > 0 || hopProgress < 0.72) return;
+      if (finishedRef.current || splashRecoverySec > 0) return;
+      if (hopProgress < 0.78) {
+        // 점프 도중 입력은 1회 선입력 큐에 저장 → 착지 즉시 끊김 없이 통통통!
+        if (hopProgress >= 0.25) {
+          queuedHop = { dx, dRow };
+        }
+        return;
+      }
+      queuedHop = null;
       const nextRow = Math.max(0, playerRow + dRow);
       const nextX = Math.max(-4.5, Math.min(4.5, playerX + dx * 1.55));
       hopStartX = playerX;
@@ -380,22 +401,27 @@ export function SoloFroggy3D({
           rig.root.rotation.y = Math.PI;
         }
       } else if (hopProgress < 1) {
-        hopProgress = Math.min(1, hopProgress + dt * 6.5);
+        hopProgress = Math.min(1, hopProgress + dt * 7.8);
         const curX = THREE.MathUtils.lerp(hopStartX, hopTargetX, hopProgress);
         const curZ = THREE.MathUtils.lerp(hopStartZ, hopTargetZ, hopProgress);
         const arcY = Math.sin(hopProgress * Math.PI) * 1.15;
         rig.root.position.set(curX, 0.1 + arcY, curZ);
       } else {
-        // 착지 상태: 강물 위라면 발판 위에 있는지 확인
+        // 착지 상태: 강물 위라면 발판 위에 있는지 확인 (넉넉한 착지 보정 +0.52)
         const currentRowObj = rows.get(playerRow);
         if (currentRowObj && !currentRowObj.isSafeBank) {
           const riding = currentRowObj.platforms.find(
-            (p) => Math.abs(p.x - playerX) <= p.halfWidth + 0.35,
+            (p) => Math.abs(p.x - playerX) <= p.halfWidth + 0.52,
           );
           if (riding) {
             playerX += currentRowObj.dir * currentRowObj.speed * dt;
             playerX = Math.max(-5.0, Math.min(5.0, playerX));
             rig.root.position.set(playerX, 0.25, -playerRow * ROW_STEP);
+            if (queuedHop) {
+              const next = queuedHop;
+              queuedHop = null;
+              doHop(next.dx, next.dRow);
+            }
           } else {
             // 풍덩! 코믹 튜브 물방울 연출 + 하트 -1
             splashRecoverySec = 0.72;
@@ -431,6 +457,11 @@ export function SoloFroggy3D({
           }
         } else {
           rig.root.position.set(playerX, 0.1, -playerRow * ROW_STEP);
+          if (queuedHop) {
+            const next = queuedHop;
+            queuedHop = null;
+            doHop(next.dx, next.dRow);
+          }
         }
       }
 

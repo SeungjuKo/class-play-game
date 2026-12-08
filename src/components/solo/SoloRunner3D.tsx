@@ -259,16 +259,16 @@ export function SoloRunner3D({
     setupToyEnvironment(scene, {
       topColor: '#38BDF8',
       midColor: '#BAE6FD',
-      horizonColor: '#FEF3C7',
+      horizonColor: '#E0F2FE',
       fogColor: '#E0F2FE',
-      fogDensity: 0.02,
+      fogDensity: 0.028,
     });
 
     const camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 80);
     const cinemachine = new CinemachineRig(
       camera,
-      new THREE.Vector3(0, 4.1, 6.2),
-      new THREE.Vector3(0, 1.3, -6.5),
+      new THREE.Vector3(0, 4.4, 7.6),
+      new THREE.Vector3(0, 1.0, -5.5),
       50,
     );
 
@@ -276,10 +276,10 @@ export function SoloRunner3D({
     const particles = new ToyParticleSystem(scene, physicsWorld);
     const hitFlash = new HitFlashManager();
 
-    // 3레인 입체 도로 + 양옆 초록 잔디
+    // 3레인 입체 하늘 장난감 트랙 + 양옆 초록 잔디
     const road = new THREE.Mesh(
       new THREE.BoxGeometry(6.2, 0.3, 68),
-      makeStandardMat('#F7F1E5', { roughness: 0.8 }),
+      makeStandardMat('#E0F2FE', { roughness: 0.78 }),
     );
     road.position.set(0, -0.15, -24);
     road.receiveShadow = true;
@@ -287,8 +287,8 @@ export function SoloRunner3D({
 
     for (const divX of [-0.9, 0.9]) {
       const line = new THREE.Mesh(
-        new THREE.BoxGeometry(0.12, 0.025, 68),
-        makeStandardMat('#E2D7C5'),
+        new THREE.BoxGeometry(0.14, 0.025, 68),
+        makeStandardMat('#7DD3FC'),
       );
       line.position.set(divX, 0.01, -24);
       line.receiveShadow = true;
@@ -393,20 +393,25 @@ export function SoloRunner3D({
         crate.add(stripe);
         mesh = crate;
       } else if (roll < 0.85) {
-        kind = 'coin';
-        const coin = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.42, 0.42, 0.14, 16),
-          makeStandardMat('#FACC15', {
-            roughness: 0.25,
-            metalness: 0.4,
-            emissive: '#F59E0B',
-            emissiveIntensity: 0.2,
-          }),
-        );
-        coin.rotation.x = Math.PI / 2;
-        coin.position.y = 0.85;
-        coin.castShadow = true;
-        mesh = coin;
+        // 코인은 3개 연속 줄(코인 기차!)로 스폰해 띠링링링 연속 수집 쾌감 극대화
+        const chainCount = Math.random() < 0.55 ? 3 : 1;
+        for (let ci = 0; ci < chainCount; ci += 1) {
+          const coin = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.42, 0.42, 0.14, 16),
+            makeStandardMat('#FACC15', {
+              roughness: 0.25,
+              metalness: 0.4,
+              emissive: '#F59E0B',
+              emissiveIntensity: 0.22,
+            }),
+          );
+          coin.rotation.x = Math.PI / 2;
+          coin.position.set(LANE_X[lane], 0.85, -31 - ci * 2.35);
+          coin.castShadow = true;
+          scene.add(coin);
+          entities.push({ kind: 'coin', lane, mesh: coin, collected: false });
+        }
+        return;
       } else {
         kind = 'star';
         const star = new THREE.Mesh(

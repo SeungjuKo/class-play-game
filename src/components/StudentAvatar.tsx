@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { getStudentEquipment } from '../domain/shopCatalog';
 import type { AvatarEquipment, StudentId, StudentProfile } from '../domain/types';
 import { render3DAvatarSnapshot } from './avatar3d/avatarSnapshotCache';
-import { HatLayerSvg, OutfitBodySvg } from './ShopItemArt';
 
 export type AvatarCostume = 'none' | 'astronaut' | 'chef' | 'board' | 'jump';
 export type AvatarMood = 'idle' | 'happy' | 'excited' | 'oops' | 'jumping';
@@ -163,7 +162,6 @@ export function StudentAvatar({
   const idleDelay =
     mood === 'idle' ? IDLE_DELAY_BY_STUDENT[student.id] ?? '0ms' : undefined;
   const neonTheme = NEON_THEMES[student.id] ?? NEON_THEMES.s1;
-  const isCheering = mood === 'happy' || mood === 'excited' || mood === 'jumping';
 
   const displayWidth = Math.round(size * 1.08);
   const displayHeight = Math.round(size * 1.32);
@@ -225,63 +223,22 @@ export function StudentAvatar({
       )}
     </div>
   ) : (
-    /* WebGL 미지원 / 초기 로딩 중 안전 2D SD 폴백 */
+    /* 3D 스냅샷 준비 중 — 업로드 얼굴 사진 플래시 없이 깔끔한 자리 유지 플레이스홀더 */
     <div
-      className={`relative inline-flex shrink-0 flex-col items-center overflow-visible select-none ${moodClass} ${
+      className={`relative inline-flex shrink-0 flex-col items-center justify-center overflow-visible select-none ${
         showName ? '' : className
       }`}
-      style={idleDelay ? { animationDelay: idleDelay } : undefined}
-      aria-label={`${student.name} 캐릭터`}
+      style={{ width: displayWidth, height: displayHeight }}
+      aria-label={`${student.name} 캐릭터 불러오는 중`}
     >
       <div
-        className="relative z-10 shrink-0 overflow-visible"
-        style={{ width: size, height: size }}
-      >
-        <HatLayerSvg hatId={resolvedEquipment.hat} size={size} />
-        <div
-          className="relative h-full w-full overflow-hidden bg-[#FFF6EC]"
-          style={{
-            borderRadius: '47% 47% 44% 44% / 49% 49% 46% 46%',
-            border: '2.5px solid #FFFFFF',
-            boxShadow: '0 0 0 2px #18181B, 0 5px 10px rgba(24,24,27,0.22)',
-          }}
-        >
-          {student.photoDataUrl ? (
-            <img
-              src={student.photoDataUrl}
-              alt={`${student.name} 얼굴`}
-              className="h-full w-full object-cover"
-              draggable={false}
-            />
-          ) : (
-            <svg viewBox="0 0 80 80" className="h-full w-full" aria-hidden="true">
-              <rect width="80" height="80" fill="#FFF6EC" />
-              <path
-                d="M0 28 C8 6 24 0 40 0 C56 0 72 6 80 28 C68 18 56 16 40 16 C24 16 12 18 0 28 Z"
-                fill="#18181B"
-              />
-              <circle cx="28" cy="42" r="3.8" fill="#18181B" />
-              <circle cx="52" cy="42" r="3.8" fill="#18181B" />
-              <path d="M30 55 Q40 63 50 55" fill="none" stroke="#18181B" strokeWidth="3" strokeLinecap="round" />
-            </svg>
-          )}
-        </div>
-      </div>
-
-      <div
-        className="relative z-0 flex justify-center"
-        style={{ marginTop: -Math.round(size * 0.13) }}
-      >
-        <OutfitBodySvg
-          topId={resolvedEquipment.top}
-          bottomId={resolvedEquipment.bottom}
-          rightHandId={resolvedEquipment.rightHand}
-          leftHandId={resolvedEquipment.leftHand}
-          shirtColor={student.shirtColor}
-          size={size}
-          isCheering={isCheering}
-        />
-      </div>
+        className="animate-pulse rounded-full bg-white/45"
+        style={{
+          width: Math.round(size * 0.62),
+          height: Math.round(size * 0.62),
+        }}
+        aria-hidden="true"
+      />
     </div>
   );
 

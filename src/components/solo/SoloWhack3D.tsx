@@ -279,22 +279,55 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
 
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
+    const projHelper = new THREE.Vector3();
 
     const handlePointerDown = (e: PointerEvent) => {
       if (finishedRef.current) return;
       e.preventDefault();
       spawnRippleRef.current(e.clientX, e.clientY, container);
       const rect = renderer.domElement.getBoundingClientRect();
-      pointerNdc.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-      pointerNdc.y = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+      const tapX = e.clientX - rect.left;
+      const tapY = e.clientY - rect.top;
+      pointerNdc.x = (tapX / Math.max(1, rect.width)) * 2 - 1;
+      pointerNdc.y = -(tapY / Math.max(1, rect.height)) * 2 + 1;
 
-      raycaster.setFromCamera(pointerNdc, camera);
-      const intersects = raycaster.intersectObjects(hitTargets, true);
-      if (intersects.length === 0) return;
+      // 1) 현재 올라와 있는(active) 슬라임/폭탄만 Raycast (숨어있는 앞 구멍이 뒤 구멍 클릭을 막는 버그 제거!)
+      const activeMeshes: THREE.Object3D[] = [];
+      for (const h of holes) {
+        if (!h.active || h.squishTimer > 0) continue;
+        activeMeshes.push(
+          h.kind === 'king' ? h.kingGroup : h.kind === 'bomb' ? h.bombGroup : h.slimeGroup,
+        );
+      }
 
-      const holeIdx = intersects[0].object.userData.holeIndex;
-      if (typeof holeIdx !== 'number') return;
-      const hole = holes[holeIdx];
+      let hole: HoleSlot | null = null;
+      if (activeMeshes.length > 0) {
+        raycaster.setFromCamera(pointerNdc, camera);
+        const intersects = raycaster.intersectObjects(activeMeshes, true);
+        if (intersects.length > 0) {
+          const hitIdx = intersects[0].object.userData.holeIndex;
+          if (typeof hitIdx === 'number') {
+            hole = holes[hitIdx] ?? null;
+          }
+        }
+      }
+
+      // 2) 자석 터치 보정: 살짝 빗나가도 76px 이내 가장 가까운 활성 타겟 자동 타격!
+      if (!hole) {
+        let bestDist = 76;
+        for (const h of holes) {
+          if (!h.active || h.squishTimer > 0) continue;
+          projHelper.set(h.x, 0.5, h.z).project(camera);
+          const sx = (projHelper.x * 0.5 + 0.5) * rect.width;
+          const sy = (-projHelper.y * 0.5 + 0.5) * rect.height;
+          const d = Math.hypot(sx - tapX, sy - tapY);
+          if (d < bestDist) {
+            bestDist = d;
+            hole = h;
+          }
+        }
+      }
+
       if (!hole || !hole.active || hole.squishTimer > 0) return;
 
       hole.squishTimer = 0.28;

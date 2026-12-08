@@ -57,7 +57,7 @@ import { ShopBoutiquePanel } from '../components/ShopBoutiquePanel';
 import { CoinSvg } from '../components/ShopItemArt';
 import { SoloArcadePanel } from '../components/SoloArcadePanel';
 import { StageCurtainTransition } from '../components/StageCurtainTransition';
-import { NeonNameTag, StudentAvatar } from '../components/StudentAvatar';
+import { StudentAvatar } from '../components/StudentAvatar';
 import { TogetherLobbyHub } from '../components/together/TogetherLobbyHub';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -1178,14 +1178,24 @@ export function StudentPage({
                     <ArrowLeft className="h-5 w-5" aria-hidden="true" />
                     <span>캐릭터 다시 고르기</span>
                   </button>
-                  <div className="toy-block flex flex-col items-center gap-2 bg-[#FFFDF9] px-8 py-6">
-                    <StudentAvatar student={pendingLoginStudent} size={126} />
-                    <NeonNameTag student={pendingLoginStudent} size="lg" />
+                  <div className="toy-block flex flex-col items-center gap-2 bg-white px-8 py-6">
+                    <StudentAvatar student={pendingLoginStudent} size={136} hideShadow />
+                    <span
+                      className="font-jua leading-none tracking-wide text-white"
+                      style={{
+                        fontSize: 'clamp(28px, 2.8vw, 36px)',
+                        paintOrder: 'stroke fill',
+                        WebkitTextStroke: '5px #1e293b',
+                        textShadow: '0 4px 0 #1e293b',
+                      }}
+                    >
+                      {pendingLoginStudent.name}
+                    </span>
                   </div>
                 </div>
 
                 {/* 우측: 대형 장난감 PIN 패드 */}
-                <div className="toy-block flex w-full max-w-md flex-col items-center gap-3 bg-[#FFFDF9] p-5">
+                <div className="toy-block flex w-full max-w-md flex-col items-center gap-3 bg-white p-5">
                   <div className="flex w-full items-center justify-between md:hidden">
                     <button
                       type="button"
@@ -1200,7 +1210,16 @@ export function StudentPage({
                       <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                       <span>다시 고르기</span>
                     </button>
-                    <NeonNameTag student={pendingLoginStudent} size="md" />
+                    <span
+                      className="font-jua text-2xl leading-none tracking-wide text-white"
+                      style={{
+                        paintOrder: 'stroke fill',
+                        WebkitTextStroke: '4px #1e293b',
+                        textShadow: '0 3px 0 #1e293b',
+                      }}
+                    >
+                      {pendingLoginStudent.name}
+                    </span>
                   </div>
 
                   <p className="inline-flex items-center gap-1.5 text-lg font-bold text-[#1e293b]">
@@ -1239,7 +1258,7 @@ export function StudentPage({
                         key={digit}
                         type="button"
                         onClick={() => handlePinDigit(digit)}
-                        className="toy-block-hud font-hud flex h-14 items-center justify-center bg-[#FFFDF9] text-3xl text-[#1e293b] hover:bg-[#FEF9C3]"
+                        className="toy-block-hud font-hud flex h-14 items-center justify-center bg-white text-3xl text-[#1e293b] hover:bg-[#FEF9C3]"
                       >
                         {digit}
                       </button>
@@ -1258,7 +1277,7 @@ export function StudentPage({
                     <button
                       type="button"
                       onClick={() => handlePinDigit('0')}
-                      className="toy-block-hud font-hud flex h-14 items-center justify-center bg-[#FFFDF9] text-3xl text-[#1e293b] hover:bg-[#FEF9C3]"
+                      className="toy-block-hud font-hud flex h-14 items-center justify-center bg-white text-3xl text-[#1e293b] hover:bg-[#FEF9C3]"
                     >
                       0
                     </button>
@@ -1379,19 +1398,19 @@ export function StudentPage({
                 <div className="relative z-20 flex min-h-0 flex-1 flex-col items-center justify-end pt-1">
                   <div
                     ref={lobbyBubbleFollowRef}
-                    className="relative z-30 mb-3 flex w-full justify-center will-change-transform sm:mb-4"
+                    className="relative z-30 mb-5 flex w-full justify-center will-change-transform sm:mb-7"
                   >
-                    <div className="animate-bubble-gentle-float max-w-[95%]">
+                    <div className="animate-bubble-gentle-float w-full max-w-[98%] px-1">
                       <button
                         key={bubblePopKey}
                         type="button"
                         onClick={openStatusMoodModal}
-                        className="animate-bubble-elastic-pop relative flex flex-wrap items-center justify-center gap-2 rounded-[26px] border-[3.5px] border-[#1e293b] bg-gradient-to-b from-[#FFFFFF] via-[#FFFDF2] to-[#FEF9C3] px-4 py-2 text-lg font-bold text-[#1e293b] shadow-[0_5px_0_#1e293b,inset_0_3px_0_rgba(255,255,255,0.95)] transition-transform active:translate-y-0.5 sm:px-5 sm:py-2.5 sm:text-xl"
+                        className="animate-bubble-elastic-pop relative mx-auto flex w-full max-w-[420px] flex-wrap items-center justify-center gap-2.5 rounded-[30px] border-[4px] border-[#1e293b] bg-white px-5 py-3.5 text-[#0F172A] shadow-[0_7px_0_#1e293b,inset_0_4px_0_rgba(255,255,255,1)] transition-transform active:translate-y-0.5 sm:px-7 sm:py-4"
                         aria-label="오늘의 말풍선과 기분 바꾸기"
                       >
                         {getMoodOption(loggedInProfile.todayMood) && (
                           <span
-                            className="shrink-0 rounded-full border-2 border-[#1e293b] px-2.5 py-0.5 text-xs font-extrabold text-[#1e293b] shadow-[0_2px_0_rgba(30,41,59,0.2)] sm:text-sm"
+                            className="shrink-0 rounded-full border-[2.5px] border-[#1e293b] px-3 py-1 text-sm font-extrabold text-[#1e293b] shadow-[0_2px_0_#1e293b] sm:text-base"
                             style={{
                               backgroundColor: getMoodOption(loggedInProfile.todayMood)!.color,
                             }}
@@ -1399,28 +1418,31 @@ export function StudentPage({
                             {getMoodOption(loggedInProfile.todayMood)!.badge}
                           </span>
                         )}
-                        <span className="font-jua leading-snug tracking-wide text-[#1e293b]">
+                        <span
+                          className="font-jua leading-snug tracking-wide text-[#0F172A]"
+                          style={{ fontSize: 'clamp(22px, 2.3vw, 29px)' }}
+                        >
                           {avatarJumping
                             ? avatarBubble
                             : loggedInProfile.statusMessage || avatarBubble}
                         </span>
-                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-[#1e293b] bg-white text-[#1e293b] shadow-[0_2px_0_#1e293b]">
-                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-[2.5px] border-[#1e293b] bg-[#FEF08A] text-[#1e293b] shadow-[0_2px_0_#1e293b]">
+                          <Pencil className="h-4 w-4" aria-hidden="true" />
                         </span>
                         {/* 캐릭터 쪽으로 귀엽게 휘어진 곡선 꼬리 SVG */}
                         <svg
-                          viewBox="0 0 28 18"
-                          className="pointer-events-none absolute -bottom-[15px] left-1/2 h-4 w-7 -translate-x-1/2"
+                          viewBox="0 0 32 20"
+                          className="pointer-events-none absolute -bottom-[17px] left-1/2 h-5 w-8 -translate-x-1/2"
                           aria-hidden="true"
                         >
                           <path
-                            d="M 4 0 Q 10 12 20 15 Q 15 8 19 0 Z"
-                            fill="#FEF9C3"
+                            d="M 4 0 Q 11 14 23 17 Q 17 9 22 0 Z"
+                            fill="#FFFFFF"
                             stroke="#1e293b"
-                            strokeWidth="3.2"
+                            strokeWidth="3.6"
                             strokeLinejoin="round"
                           />
-                          <line x1="6" y1="0" x2="18" y2="0" stroke="#FEF9C3" strokeWidth="4" />
+                          <line x1="6" y1="0" x2="21" y2="0" stroke="#FFFFFF" strokeWidth="5" />
                         </svg>
                       </button>
                     </div>
@@ -1585,7 +1607,7 @@ export function StudentPage({
             {/* 말풍선 & 오늘의 기분 설정 모달 (메인 로비에서 바로 편집) */}
             {statusModalOpen && (
               <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/55 p-4 backdrop-blur-xs">
-                <div className="toy-block animate-pop-in relative w-full max-w-lg bg-[#FFFDF9] p-5 sm:p-6">
+                <div className="toy-block animate-pop-in relative w-full max-w-lg bg-white p-5 sm:p-6">
                   <button
                     type="button"
                     onClick={() => {
@@ -1697,7 +1719,7 @@ export function StudentPage({
             {/* 수업 방 입구 장난감 블록 모달 (4자리 방 번호 입력) */}
             {roomDoorOpen && (
               <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/55 p-4 backdrop-blur-xs">
-                <div className="toy-block animate-pop-in relative w-full max-w-md bg-[#FFFDF9] p-6 text-center">
+                <div className="toy-block animate-pop-in relative w-full max-w-md bg-white p-6 text-center">
                   <button
                     type="button"
                     onClick={() => {

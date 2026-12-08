@@ -54,66 +54,117 @@ function createFruitMesh(kind: FruitKind): THREE.Group {
   const g = new THREE.Group();
   if (kind === 'watermelon') {
     const body = new THREE.Mesh(
-      new THREE.SphereGeometry(0.62, 16, 14),
-      makeStandardMat('#16A34A', { roughness: 0.35 }),
+      new THREE.SphereGeometry(0.68, 18, 14),
+      makeStandardMat('#16A34A', { roughness: 0.38 }),
     );
-    const stripe = new THREE.Mesh(
-      new THREE.TorusGeometry(0.61, 0.05, 8, 20),
-      makeStandardMat('#14532D'),
+    g.add(body);
+    for (let i = 0; i < 3; i += 1) {
+      const stripe = new THREE.Mesh(
+        new THREE.TorusGeometry(0.66, 0.055, 8, 22),
+        makeStandardMat('#14532D', { roughness: 0.5 }),
+      );
+      stripe.rotation.y = (i / 3) * Math.PI;
+      g.add(stripe);
+    }
+    const stem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.07, 0.22, 8),
+      makeStandardMat('#15803D'),
     );
-    g.add(body, stripe);
+    stem.position.y = 0.74;
+    g.add(stem);
     return g;
   }
   if (kind === 'pineapple') {
     const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.42, 0.46, 0.85, 12),
-      makeStandardMat('#FACC15', { roughness: 0.4 }),
+      new THREE.SphereGeometry(0.54, 16, 12),
+      makeStandardMat('#FACC15', { roughness: 0.42 }),
     );
-    const leaf = new THREE.Mesh(
-      new THREE.ConeGeometry(0.32, 0.55, 7),
-      makeStandardMat('#22C55E'),
-    );
-    leaf.position.y = 0.65;
-    g.add(body, leaf);
+    body.scale.set(0.88, 1.25, 0.88);
+    g.add(body);
+    for (let i = -1; i <= 1; i += 1) {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.46, 0.035, 6, 16),
+        makeStandardMat('#D97706'),
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = i * 0.26;
+      g.add(ring);
+    }
+    for (let i = 0; i < 5; i += 1) {
+      const ang = (i / 5) * Math.PI * 2;
+      const leaf = new THREE.Mesh(
+        new THREE.ConeGeometry(0.14, 0.52, 6),
+        makeStandardMat('#22C55E'),
+      );
+      leaf.position.set(Math.cos(ang) * 0.16, 0.78, Math.sin(ang) * 0.16);
+      leaf.rotation.z = -Math.cos(ang) * 0.42;
+      leaf.rotation.x = Math.sin(ang) * 0.42;
+      g.add(leaf);
+    }
     return g;
   }
   if (kind === 'strawberry') {
     const body = new THREE.Mesh(
-      new THREE.ConeGeometry(0.46, 0.84, 14),
-      makeStandardMat('#EF4444', { roughness: 0.3 }),
+      new THREE.SphereGeometry(0.52, 16, 14),
+      makeStandardMat('#EF4444', { roughness: 0.28 }),
     );
-    body.rotation.x = Math.PI;
-    const leaf = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.1, 0.14, 8),
-      makeStandardMat('#4ADE80'),
-    );
-    leaf.position.y = 0.44;
-    g.add(body, leaf);
+    body.scale.set(0.95, 1.15, 0.95);
+    g.add(body);
+    // 노란 딸기 씨앗 점
+    for (let i = 0; i < 8; i += 1) {
+      const ang = (i / 8) * Math.PI * 2;
+      const seed = new THREE.Mesh(
+        new THREE.SphereGeometry(0.045, 6, 6),
+        makeStandardMat('#FEF08A'),
+      );
+      seed.position.set(Math.cos(ang) * 0.48, (i % 2 === 0 ? 0.14 : -0.14), Math.sin(ang) * 0.48);
+      g.add(seed);
+    }
+    for (let i = 0; i < 4; i += 1) {
+      const ang = (i / 4) * Math.PI * 2;
+      const leaf = new THREE.Mesh(
+        new THREE.ConeGeometry(0.16, 0.28, 6),
+        makeStandardMat('#4ADE80'),
+      );
+      leaf.position.set(Math.cos(ang) * 0.2, 0.56, Math.sin(ang) * 0.2);
+      leaf.rotation.z = -Math.cos(ang) * 0.9;
+      leaf.rotation.x = Math.sin(ang) * 0.9;
+      g.add(leaf);
+    }
     return g;
   }
   if (kind === 'rainbow-star') {
     const star = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.62),
+      new THREE.OctahedronGeometry(0.58),
       makeStandardMat('#FACC15', {
         emissive: '#F472B6',
-        emissiveIntensity: 0.55,
-        roughness: 0.2,
+        emissiveIntensity: 0.65,
+        roughness: 0.18,
       }),
     );
-    g.add(star);
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.76, 0.07, 8, 22),
+      makeStandardMat('#38BDF8', { emissive: '#38BDF8', emissiveIntensity: 0.5 }),
+    );
+    g.add(star, halo);
     return g;
   }
-  // 폭탄
+  // 폭탄 (심지 + 반짝 불꽃)
   const body = new THREE.Mesh(
-    new THREE.SphereGeometry(0.52, 14, 12),
+    new THREE.SphereGeometry(0.52, 16, 12),
     makeStandardMat('#1E293B', { roughness: 0.35 }),
   );
-  const spark = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.18),
-    makeStandardMat('#EF4444', { emissive: '#F97316', emissiveIntensity: 0.9 }),
+  const cap = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.2, 0.16, 10),
+    makeStandardMat('#64748B'),
   );
-  spark.position.y = 0.66;
-  g.add(body, spark);
+  cap.position.y = 0.52;
+  const spark = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.22),
+    makeStandardMat('#EF4444', { emissive: '#FACC15', emissiveIntensity: 1.0 }),
+  );
+  spark.position.y = 0.78;
+  g.add(body, cap, spark);
   return g;
 }
 
@@ -255,32 +306,62 @@ export function SoloFruit3D({
     };
 
     const projVec = new THREE.Vector3();
+    let prevSliceX: number | null = null;
+    let prevSliceY: number | null = null;
+    let swipeMultiCount = 0;
+    let hitStopSec = 0;
+
+    // 선분 (x1,y1)-(x2,y2)와 점 (px,py) 사이의 최단 거리 (빠른 스와이프 터널링 100% 방지!)
+    const distToSegment = (
+      px: number,
+      py: number,
+      x1: number,
+      y1: number,
+      x2: number,
+      y2: number,
+    ) => {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq < 1) return Math.hypot(px - x1, py - y1);
+      const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+      return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+    };
 
     const checkSliceAt = (clientX: number, clientY: number) => {
       const rect = trailCanvas.getBoundingClientRect();
       const sx = clientX - rect.left;
       const sy = clientY - rect.top;
-      trail.push({ x: sx, y: sy, age: 0 });
-      if (trail.length > 26) trail.shift();
+      const ax = prevSliceX ?? sx;
+      const ay = prevSliceY ?? sy;
+      prevSliceX = sx;
+      prevSliceY = sy;
 
+      trail.push({ x: sx, y: sy, age: 0 });
+      if (trail.length > 30) trail.shift();
+
+      let slicedInThisMove = 0;
       for (let i = fruits.length - 1; i >= 0; i -= 1) {
         const f = fruits[i];
         if (f.sliced) continue;
         projVec.copy(f.mesh.position).project(camera);
         const fx = (projVec.x * 0.5 + 0.5) * rect.width;
         const fy = (-projVec.y * 0.5 + 0.5) * rect.height;
-        if (Math.hypot(fx - sx, fy - sy) < 62) {
+        const hitRadius = f.kind === 'bomb' ? 52 : 82;
+        if (distToSegment(fx, fy, ax, ay, sx, sy) < hitRadius) {
           f.sliced = true;
 
           if (f.kind === 'bomb') {
             currentHearts -= 1;
             currentCombo = 0;
+            swipeMultiCount = 0;
             isFever = false;
             setFever(false);
             setCombo(0);
             setHearts(currentHearts);
             setBgmTempoMultiplier(1.0);
             cinemachine.addTrauma(0.88);
+            hitStopSec = 0.05;
             particles.spawnBurst(f.mesh.position.clone(), ['#EF4444', '#1E293B', '#FACC15'], 24);
             pushPopup('앗! 폭탄! -1♥', f.mesh.position.x, true);
             playHitSfx(mutedRef.current);
@@ -306,16 +387,20 @@ export function SoloFruit3D({
           // 과일이 두 조각으로 갈라지며 튕겨 나감!
           currentCombo += 1;
           slicedCount += 1;
+          slicedInThisMove += 1;
+          swipeMultiCount += 1;
           setCombo(currentCombo);
           if (currentCombo >= 5 && !isFever) {
             isFever = true;
             setFever(true);
-            setBgmTempoMultiplier(1.15);
+            setBgmTempoMultiplier(1.16);
           }
-          const gained = f.points * (isFever ? 2 : 1);
+          const multiBonus = swipeMultiCount >= 2 ? swipeMultiCount * 10 : 0;
+          const gained = (f.points + multiBonus) * (isFever ? 2 : 1);
           currentScore += gained;
           setScore(currentScore);
-          cinemachine.addTrauma(f.kind === 'rainbow-star' ? 0.45 : 0.24);
+          hitStopSec = Math.max(hitStopSec, 0.032);
+          cinemachine.addTrauma(f.kind === 'rainbow-star' ? 0.5 : 0.26);
 
           for (const side of [-1, 1]) {
             const half = new THREE.Mesh(
@@ -325,8 +410,8 @@ export function SoloFruit3D({
             half.position.copy(f.mesh.position);
             scene.add(half);
             physicsWorld.launchKnockback(half, {
-              vx: side * (3.2 + Math.random() * 2.2),
-              vy: 4.5 + Math.random() * 2,
+              vx: side * (3.5 + Math.random() * 2.4),
+              vy: 4.8 + Math.random() * 2,
               vz: (Math.random() - 0.5) * 2,
             });
           }
@@ -334,10 +419,14 @@ export function SoloFruit3D({
           particles.spawnBurst(
             f.mesh.position.clone(),
             [f.juiceColor, '#FACC15', '#FFFFFF'],
-            20,
+            22,
           );
           pushPopup(
-            f.kind === 'rainbow-star' ? `STAR SLASH! +${gained}` : `싹둑! +${gained}`,
+            f.kind === 'rainbow-star'
+              ? `STAR SLASH! +${gained}`
+              : swipeMultiCount >= 2
+                ? `${swipeMultiCount}연속 싹둑! +${gained}`
+                : `싹둑! +${gained}`,
             f.mesh.position.x,
           );
           playCollectSfx(currentCombo, mutedRef.current);
@@ -346,12 +435,18 @@ export function SoloFruit3D({
           fruits.splice(i, 1);
         }
       }
+      if (slicedInThisMove >= 2) {
+        cinemachine.addTrauma(0.45);
+      }
     };
 
     const onPointerDown = (e: PointerEvent) => {
       e.preventDefault();
       dismissGuideRef.current();
       isSlicing = true;
+      prevSliceX = null;
+      prevSliceY = null;
+      swipeMultiCount = 0;
       checkSliceAt(e.clientX, e.clientY);
     };
     const onPointerMove = (e: PointerEvent) => {
@@ -361,6 +456,9 @@ export function SoloFruit3D({
     };
     const onPointerUp = () => {
       isSlicing = false;
+      prevSliceX = null;
+      prevSliceY = null;
+      swipeMultiCount = 0;
     };
 
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
@@ -376,8 +474,15 @@ export function SoloFruit3D({
 
     const animate = (now: number) => {
       rafId = window.requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - prevNow) / 1000);
+      const rawDt = Math.min(0.05, (now - prevNow) / 1000);
       prevNow = now;
+      if (hitStopSec > 0) {
+        hitStopSec = Math.max(0, hitStopSec - rawDt);
+        cinemachine.update(rawDt, { x: 0, y: 0 });
+        renderer.render(scene, camera);
+        return;
+      }
+      const dt = rawDt;
 
       elapsedTotal += dt;
       const remain = Math.max(0, Math.ceil(TOTAL_SEC - elapsedTotal));
@@ -399,9 +504,13 @@ export function SoloFruit3D({
 
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
-        const count = Math.random() < 0.45 ? 2 : 1;
+        // 피버 타임에는 과일 분수 웨이브(3~4개 동시 솟구침)!
+        const count = isFever ? (Math.random() < 0.5 ? 4 : 3) : Math.random() < 0.55 ? 2 : 1;
         for (let k = 0; k < count; k += 1) spawnFruit();
-        spawnTimer = Math.max(0.36, (0.88 - elapsedTotal * 0.006) * tuning.spawnMult);
+        spawnTimer = Math.max(
+          isFever ? 0.42 : 0.34,
+          (isFever ? 0.62 : 0.82 - elapsedTotal * 0.006) * tuning.spawnMult,
+        );
       }
 
       for (let i = fruits.length - 1; i >= 0; i -= 1) {
