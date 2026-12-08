@@ -1,6 +1,12 @@
 import type {
   AvatarEquipment,
+  AvatarEyeStyle,
+  AvatarFaceShape,
+  AvatarHairStyle,
+  AvatarMouthStyle,
+  AvatarNoseStyle,
   GameType,
+  ParametricAvatarTraits,
   PlayHistoryEntry,
   QuestionItem,
   QuestionType,
@@ -9,6 +15,7 @@ import type {
   StudentId,
   StudentProfile,
 } from '../domain/types';
+import { getDefaultAvatarTraits } from './avatarAnalyzer';
 
 /**
  * 로컬 저장소 계층
@@ -74,6 +81,37 @@ const VALID_QUESTION_TYPES: readonly QuestionType[] = [
   'image',
   'number',
 ];
+const VALID_AVATAR_FACE_SHAPES: readonly AvatarFaceShape[] = [
+  'round',
+  'oval',
+  'chubby',
+];
+const VALID_AVATAR_HAIR_STYLES: readonly AvatarHairStyle[] = [
+  'short',
+  'bob',
+  'curly',
+  'pigtails',
+  'spiky',
+  'bangs',
+];
+const VALID_AVATAR_EYE_STYLES: readonly AvatarEyeStyle[] = [
+  'round',
+  'happy',
+  'sparkle',
+  'wide',
+];
+const VALID_AVATAR_NOSE_STYLES: readonly AvatarNoseStyle[] = [
+  'button',
+  'round',
+  'tiny',
+];
+const VALID_AVATAR_MOUTH_STYLES: readonly AvatarMouthStyle[] = [
+  'smile',
+  'grin',
+  'cat',
+  'open',
+];
+const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{3,8}$/;
 
 const DEFAULT_STUDENTS: readonly StudentProfile[] = [
   { id: 's1', name: '민수', photoDataUrl: null, shirtColor: '#2563EB' },
@@ -180,6 +218,72 @@ function normalizeOwnedItemIds(raw: unknown): string[] {
   return Array.from(base);
 }
 
+function normalizeAvatarTraits(
+  raw: unknown,
+  studentId: StudentId,
+): ParametricAvatarTraits {
+  const fallback = getDefaultAvatarTraits(studentId);
+  if (!isPlainObject(raw)) {
+    return fallback;
+  }
+
+  const pickHex = (value: unknown, def: string): string =>
+    typeof value === 'string' && HEX_COLOR_REGEX.test(value.trim())
+      ? value.trim()
+      : def;
+
+  const pickRange = (
+    value: unknown,
+    min: number,
+    max: number,
+    def: number,
+  ): number =>
+    typeof value === 'number' && Number.isFinite(value)
+      ? Math.min(max, Math.max(min, value))
+      : def;
+
+  return {
+    skinColor: pickHex(raw.skinColor, fallback.skinColor),
+    hairColor: pickHex(raw.hairColor, fallback.hairColor),
+    hairStyle:
+      typeof raw.hairStyle === 'string' &&
+      VALID_AVATAR_HAIR_STYLES.includes(raw.hairStyle as AvatarHairStyle)
+        ? (raw.hairStyle as AvatarHairStyle)
+        : fallback.hairStyle,
+    faceShape:
+      typeof raw.faceShape === 'string' &&
+      VALID_AVATAR_FACE_SHAPES.includes(raw.faceShape as AvatarFaceShape)
+        ? (raw.faceShape as AvatarFaceShape)
+        : fallback.faceShape,
+    eyeStyle:
+      typeof raw.eyeStyle === 'string' &&
+      VALID_AVATAR_EYE_STYLES.includes(raw.eyeStyle as AvatarEyeStyle)
+        ? (raw.eyeStyle as AvatarEyeStyle)
+        : fallback.eyeStyle,
+    eyeScale: pickRange(raw.eyeScale, 0.7, 1.4, fallback.eyeScale),
+    eyeSpacing: pickRange(raw.eyeSpacing, 0.7, 1.4, fallback.eyeSpacing),
+    noseStyle:
+      typeof raw.noseStyle === 'string' &&
+      VALID_AVATAR_NOSE_STYLES.includes(raw.noseStyle as AvatarNoseStyle)
+        ? (raw.noseStyle as AvatarNoseStyle)
+        : fallback.noseStyle,
+    mouthStyle:
+      typeof raw.mouthStyle === 'string' &&
+      VALID_AVATAR_MOUTH_STYLES.includes(raw.mouthStyle as AvatarMouthStyle)
+        ? (raw.mouthStyle as AvatarMouthStyle)
+        : fallback.mouthStyle,
+    cheekBlush:
+      typeof raw.cheekBlush === 'boolean'
+        ? raw.cheekBlush
+        : fallback.cheekBlush,
+    hasGlasses:
+      typeof raw.hasGlasses === 'boolean'
+        ? raw.hasGlasses
+        : fallback.hasGlasses,
+    glassesColor: pickHex(raw.glassesColor, fallback.glassesColor),
+  };
+}
+
 function cloneDefaultStudents(): StudentProfile[] {
   return DEFAULT_STUDENTS.map((student) => ({
     ...student,
@@ -187,6 +291,7 @@ function cloneDefaultStudents(): StudentProfile[] {
     coins: DEFAULT_STARTING_COINS,
     ownedItemIds: [...DEFAULT_OWNED_ITEM_IDS],
     equipment: createDefaultEquipment(student.hat),
+    avatarTraits: getDefaultAvatarTraits(student.id),
   }));
 }
 
@@ -236,6 +341,7 @@ function normalizeStudentsList(raw: unknown): StudentProfile[] | null {
         : DEFAULT_STARTING_COINS;
     const ownedItemIds = normalizeOwnedItemIds(item.ownedItemIds);
     const equipment = normalizeEquipment(item.equipment, hat);
+    const avatarTraits = normalizeAvatarTraits(item.avatarTraits, studentId);
 
     byId.set(studentId, {
       id: studentId,
@@ -247,6 +353,7 @@ function normalizeStudentsList(raw: unknown): StudentProfile[] | null {
       coins,
       ownedItemIds,
       equipment,
+      avatarTraits,
     });
   }
 
@@ -265,6 +372,9 @@ function normalizeStudentsList(raw: unknown): StudentProfile[] | null {
         equipment: saved.equipment
           ? { ...saved.equipment }
           : createDefaultEquipment(saved.hat),
+        avatarTraits: saved.avatarTraits
+          ? { ...saved.avatarTraits }
+          : getDefaultAvatarTraits(fallback.id),
       };
     }
     return {
@@ -273,6 +383,7 @@ function normalizeStudentsList(raw: unknown): StudentProfile[] | null {
       coins: DEFAULT_STARTING_COINS,
       ownedItemIds: [...DEFAULT_OWNED_ITEM_IDS],
       equipment: createDefaultEquipment(fallback.hat),
+      avatarTraits: getDefaultAvatarTraits(fallback.id),
     };
   });
 }

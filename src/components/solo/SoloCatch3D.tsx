@@ -141,6 +141,8 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
     let caughtTotal = 0;
     let hitStopSec = 0;
     let shake = 0;
+    let exprTimer = 0;
+    let activeExpr: 'happy' | 'hit' = 'happy';
     let elapsedTotal = 0;
     let lastSecReported = CATCH_DURATION_SEC;
 
@@ -302,6 +304,8 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
             streak = 0;
             hitStopSec = 0.04;
             shake = 0.38;
+            exprTimer = 0.65;
+            activeExpr = 'hit';
             setHearts(currentHearts);
             setFever(false);
             playHitSfx(mutedRef.current);
@@ -313,6 +317,8 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
             currentHearts = Math.min(3, currentHearts + 1);
             hitStopSec = 0.04;
             shake = 0.14;
+            exprTimer = 0.55;
+            activeExpr = 'happy';
             setHearts(currentHearts);
             playCollectSfx(streak + 2, mutedRef.current);
           } else {
@@ -320,6 +326,8 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
             caughtTotal += 1;
             hitStopSec = 0.04;
             shake = d.kind === 'gem' ? 0.14 : 0.07;
+            exprTimer = 0.5;
+            activeExpr = 'happy';
             const isFeverNow = streak >= 5;
             setFever(isFeverNow);
             const base = d.kind === 'gem' ? 25 : 10;
@@ -334,6 +342,16 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
           disposeObject3D(d.mesh);
           drops.splice(i, 1);
         }
+      }
+
+      // 실시간 표정 애니메이션
+      if (exprTimer > 0) {
+        exprTimer = Math.max(0, exprTimer - dt);
+        rig.setExpression(activeExpr);
+      } else if (elapsedTotal % 3.2 < 0.13) {
+        rig.setExpression('blink');
+      } else {
+        rig.setExpression('idle');
       }
 
       shake *= Math.exp(-12 * dt);

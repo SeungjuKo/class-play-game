@@ -162,6 +162,17 @@ export function Avatar3DViewer({
 
       rig.headGroup.rotation.z = Math.sin(t * 2.0) * 0.045;
 
+      // 실시간 표정 애니메이션: 점프 시 jump/happy, 평상시 3초마다 자동 눈 깜빡임
+      if (jumpProgressRef.current > 0.5) {
+        rig.setExpression('jump');
+      } else if (jumpProgressRef.current > 0) {
+        rig.setExpression('happy');
+      } else if (t % 3.2 < 0.14) {
+        rig.setExpression('blink');
+      } else {
+        rig.setExpression('idle');
+      }
+
       renderer.render(scene, camera);
       rafId = requestAnimationFrame(animate);
     };

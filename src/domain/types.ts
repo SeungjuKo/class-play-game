@@ -45,6 +45,27 @@ export interface ShopItem {
   secondaryColor?: string;
 }
 
+export type AvatarFaceShape = 'round' | 'oval' | 'chubby';
+export type AvatarHairStyle = 'short' | 'bob' | 'curly' | 'pigtails' | 'spiky' | 'bangs';
+export type AvatarEyeStyle = 'round' | 'happy' | 'sparkle' | 'wide';
+export type AvatarNoseStyle = 'button' | 'round' | 'tiny';
+export type AvatarMouthStyle = 'smile' | 'grin' | 'cat' | 'open';
+
+export interface ParametricAvatarTraits {
+  skinColor: string;
+  hairColor: string;
+  hairStyle: AvatarHairStyle;
+  faceShape: AvatarFaceShape;
+  eyeStyle: AvatarEyeStyle;
+  eyeScale: number;
+  eyeSpacing: number;
+  noseStyle: AvatarNoseStyle;
+  mouthStyle: AvatarMouthStyle;
+  cheekBlush: boolean;
+  hasGlasses: boolean;
+  glassesColor: string;
+}
+
 export interface StudentProfile {
   id: StudentId;
   name: string;
@@ -55,6 +76,7 @@ export interface StudentProfile {
   coins?: number;
   ownedItemIds?: string[];
   equipment?: AvatarEquipment;
+  avatarTraits?: ParametricAvatarTraits;
 }
 
 export interface RoomOptions {

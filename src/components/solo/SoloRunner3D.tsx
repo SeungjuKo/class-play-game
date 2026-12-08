@@ -302,6 +302,8 @@ export function SoloRunner3D({ student, muted, onFinish }: SoloGameProps) {
     let invulnSec = 0;
     let hitStopSec = 0;
     let shake = 0;
+    let exprTimer = 0;
+    let activeExpr: 'happy' | 'hit' = 'happy';
     let elapsedTotal = 0;
     let lastSecReported = TOTAL_DURATION_SEC;
 
@@ -498,6 +500,8 @@ export function SoloRunner3D({ student, muted, onFinish }: SoloGameProps) {
               invulnSec = 1.2;
               hitStopSec = 0.04;
               shake = 0.42;
+              exprTimer = 0.65;
+              activeExpr = 'hit';
               scaleRef.current.set(1.32, 0.68, 1.32);
               setHearts(currentHearts);
               setCombo(0);
@@ -523,6 +527,8 @@ export function SoloRunner3D({ student, muted, onFinish }: SoloGameProps) {
             coinsCollected += 1;
             hitStopSec = 0.04;
             shake = isStar ? 0.16 : 0.06;
+            exprTimer = 0.55;
+            activeExpr = 'happy';
             setScore(currentScore);
             setCombo(currentCombo);
             pushPopup(
@@ -585,6 +591,18 @@ export function SoloRunner3D({ student, muted, onFinish }: SoloGameProps) {
         cameraBasePos.z,
       );
       camera.lookAt(rig.root.position.x * 0.25, 1.3, -6);
+
+      // 실시간 표정 애니메이션 (피격/획득/점프/자동 눈 깜빡임)
+      if (exprTimer > 0) {
+        exprTimer = Math.max(0, exprTimer - dt);
+        rig.setExpression(activeExpr);
+      } else if (jumpYRef.current > 0.05) {
+        rig.setExpression('jump');
+      } else if (elapsedTotal % 3.2 < 0.13) {
+        rig.setExpression('blink');
+      } else {
+        rig.setExpression('idle');
+      }
 
       renderer.render(scene, camera);
       rafId = requestAnimationFrame(animate);

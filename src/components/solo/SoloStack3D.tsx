@@ -214,6 +214,8 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
     let streak = 0;
     let hitStopSec = 0;
     let shake = 0;
+    let exprTimer = 0;
+    let activeExpr: 'happy' | 'hit' = 'happy';
     let flashBlock: THREE.Mesh | null = null;
     let flashTimer = 0;
     let feedbackTimer = 0;
@@ -325,6 +327,8 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
         showFeedback('앗! 블록이 떨어졌어요');
         hitStopSec = 0.04;
         shake = 0.36;
+        exprTimer = 0.8;
+        activeExpr = 'hit';
         playHitSfx(mutedRef.current);
         finishGame(false);
         return;
@@ -347,6 +351,8 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
         setScore(currentScore);
         hitStopSec = 0.04;
         shake = 0.18;
+        exprTimer = 0.65;
+        activeExpr = 'happy';
         playCollectSfx(streak + 2, mutedRef.current);
         spawnShockRing(top.x, y + BLOCK_HEIGHT * 0.5, top.z, Math.max(top.w, top.d));
         flashBlock = curMesh;
@@ -601,6 +607,18 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
       } else {
         rig.rightArmPivot.rotation.z = -0.3 + Math.sin(t * 4) * 0.12;
         rig.leftArmPivot.rotation.z = 0.3 - Math.sin(t * 4) * 0.12;
+      }
+
+      // 실시간 표정 애니메이션
+      if (exprTimer > 0) {
+        exprTimer = Math.max(0, exprTimer - dt);
+        rig.setExpression(activeExpr);
+      } else if (avatarJumpY > 0.05) {
+        rig.setExpression('jump');
+      } else if (t % 3.2 < 0.13) {
+        rig.setExpression('blink');
+      } else {
+        rig.setExpression('idle');
       }
 
       // 카메라 부드러운 상승
