@@ -10,11 +10,13 @@ import {
   ImagePlus,
   Plus,
   RefreshCw,
+  RotateCcw,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { PRESET_QUIZ_BANK } from '../domain/presetBank';
+import { getStudentCoins } from '../domain/shopCatalog';
 import type {
   GameType,
   ParametricAvatarTraits,
@@ -31,12 +33,14 @@ import {
 } from '../data/imageUtils';
 import {
   exportQuizSetJson,
+  fetchRosterFromServer,
   importQuizSetJson,
   loadPlayHistory,
   parseBulkQuestionsText,
   syncRosterToServer,
 } from '../data/storage';
 import { FaceCropModal } from '../components/FaceCropModal';
+import { CoinSvg } from '../components/ShopItemArt';
 import { StudentAvatar } from '../components/StudentAvatar';
 
 interface TeacherPageProps {
@@ -140,21 +144,29 @@ export function TeacherPage({
   );
   const autoSyncedStudentsRef = useRef<boolean>(false);
 
-  // 탭 1(우리반 3명 관리) 진입 시 선생님 PC 로스터를 서버에 자동 1회 동기화
+  // 탭 1(우리반 3명 관리) 진입 시 서버의 최신 학생 코인·아바타를 먼저 불러와 동기화
   useEffect(() => {
     if (activeTab !== 'students' || autoSyncedStudentsRef.current) return;
     autoSyncedStudentsRef.current = true;
     setSyncState('syncing');
-    void syncRosterToServer(students).then((ok) => {
-      if (ok) {
+    void fetchRosterFromServer().then((remote) => {
+      if (remote && remote.length === students.length) {
+        onUpdateStudents(remote);
         setSyncState('done');
-        setSyncMessage('서버와 자동 동기화됨 · 아이들 태블릿에 최신 비밀번호와 3D 아바타가 적용 중입니다.');
-      } else {
-        setSyncState('idle');
-        setSyncMessage('이 기기에 자동 저장됨 · 배포 환경에서는 "태블릿에 즉시 동기화"를 눌러 서버에 반영할 수 있어요.');
+        setSyncMessage('서버에서 최신 학생 코인과 3D 아바타를 불러왔습니다.');
+        return;
       }
+      void syncRosterToServer(students).then((ok) => {
+        if (ok) {
+          setSyncState('done');
+          setSyncMessage('서버와 자동 동기화됨 · 아이들 태블릿에 최신 비밀번호와 3D 아바타가 적용 중입니다.');
+        } else {
+          setSyncState('idle');
+          setSyncMessage('이 기기에 자동 저장됨 · 배포 환경에서는 "태블릿에 즉시 동기화"를 눌러 서버에 반영할 수 있어요.');
+        }
+      });
     });
-  }, [activeTab, students]);
+  }, [activeTab, students, onUpdateStudents]);
 
   const handleManualSyncRoster = async () => {
     setSyncState('syncing');
@@ -254,6 +266,48 @@ export function TeacherPage({
     const next = students.map((s) => (s.id === id ? { ...s, hat } : s));
     onUpdateStudents(next);
     markSaved('얼굴 꾸미기 코스튬이 저장되었습니다.');
+  };
+
+  const handleResetStudentCoins = async (target: StudentProfile) => {
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(`${target.name} 학생의 보유 코인(${getStudentCoins(target)}코인)을 0으로 초기화할까요?`)
+    ) {
+      return;
+    }
+    const next = students.map((s) =>
+      s.id === target.id ? { ...s, coins: 0 } : s,
+    );
+    onUpdateStudents(next);
+    setSyncState('syncing');
+    const ok = await syncRosterToServer(next);
+    setSyncState(ok ? 'done' : 'idle');
+    setSyncMessage(
+      ok
+        ? `${target.name} 학생의 코인을 0으로 초기화하고 태블릿 서버에 반영했습니다.`
+        : `${target.name} 학생의 코인을 0으로 초기화했습니다.`,
+    );
+    markSaved(`${target.name} 학생 코인이 0으로 초기화되었습니다.`);
+  };
+
+  const handleResetAllCoins = async () => {
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm('우리반 학생 전체의 보유 코인을 모두 0으로 초기화할까요?')
+    ) {
+      return;
+    }
+    const next = students.map((s) => ({ ...s, coins: 0 }));
+    onUpdateStudents(next);
+    setSyncState('syncing');
+    const ok = await syncRosterToServer(next);
+    setSyncState(ok ? 'done' : 'idle');
+    setSyncMessage(
+      ok
+        ? '우리반 전체 학생의 코인을 0으로 초기화하고 태블릿 서버에 반영했습니다.'
+        : '우리반 전체 학생의 코인을 0으로 초기화했습니다.',
+    );
+    markSaved('우리반 전체 코인이 0으로 초기화되었습니다.');
   };
 
   const handleCopyPresetSet = (preset: QuizSet) => {
@@ -628,20 +682,31 @@ export function TeacherPage({
                   {syncMessage}
                 </p>
               </div>
-              <button
-                type="button"
-                disabled={syncState === 'syncing'}
-                onClick={() => void handleManualSyncRoster()}
-                className="toy-btn toy-btn-accent inline-flex min-h-[46px] shrink-0 items-center justify-center gap-1.5 px-4 py-2 text-xs font-black disabled:opacity-60 sm:text-sm"
-              >
-                <RefreshCw
-                  className={`h-4 w-4 ${syncState === 'syncing' ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                />
-                <span>
-                  {syncState === 'syncing' ? '동기화 중...' : '태블릿에 즉시 동기화'}
-                </span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={syncState === 'syncing'}
+                  onClick={() => void handleResetAllCoins()}
+                  className="toy-block-hud inline-flex min-h-[46px] shrink-0 items-center justify-center gap-1.5 bg-[#FB7185] px-4 py-2 text-xs font-bold text-white hover:bg-[#F43F5E] disabled:opacity-60 sm:text-sm"
+                >
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                  <span>전체 코인 초기화</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={syncState === 'syncing'}
+                  onClick={() => void handleManualSyncRoster()}
+                  className="toy-block-hud inline-flex min-h-[46px] shrink-0 items-center justify-center gap-1.5 bg-[#FACC15] px-4 py-2 text-xs font-bold text-[#1e293b] hover:bg-[#FDE047] disabled:opacity-60 sm:text-sm"
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 ${syncState === 'syncing' ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {syncState === 'syncing' ? '동기화 중...' : '태블릿에 즉시 동기화'}
+                  </span>
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -660,7 +725,23 @@ export function TeacherPage({
                   </div>
 
                   <div className="flex flex-col items-center gap-3 py-2">
-                    <StudentAvatar student={student} size={96} />
+                    <StudentAvatar student={student} size={96} hideShadow />
+                    {/* 보유 코인 + 개별 코인 초기화 버튼 */}
+                    <div className="flex w-full items-center justify-between gap-2 rounded-2xl border-[2.5px] border-[#1e293b] bg-[#FEF9C3] px-3 py-2 shadow-[0_3px_0_#1e293b]">
+                      <span className="font-hud inline-flex items-center gap-1.5 text-base tabular-nums text-[#1e293b]">
+                        <CoinSvg size={18} />
+                        <span>{getStudentCoins(student)} 코인</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleResetStudentCoins(student)}
+                        disabled={getStudentCoins(student) === 0}
+                        className="inline-flex h-8 items-center gap-1 rounded-xl border-2 border-[#1e293b] bg-white px-2.5 text-xs font-extrabold text-[#E11D48] shadow-[0_2px_0_#1e293b] transition-transform active:translate-y-0.5 hover:bg-[#FFF1F2] disabled:opacity-45"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>0 초기화</span>
+                      </button>
+                    </div>
                   </div>
 
                   <div>
