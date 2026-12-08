@@ -303,6 +303,10 @@ export function HomePage({ students, quizSets, onNavigate }: HomePageProps) {
                 </span>
               </div>
 
+              <p className="mb-3 text-xs leading-relaxed text-[var(--muted)]">
+                로그인 후 한 화면에서 수업 방 입장 · 혼자 놀기 3D 오락실 · 3D 아바타 상점까지 한 번에!
+              </p>
+
               <form onSubmit={handleJoinSubmit} className="space-y-4">
                 <div>
                   <label
