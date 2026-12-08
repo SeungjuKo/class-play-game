@@ -1,13 +1,13 @@
 {
   "name": "원촌게임방",
   "short_name": "원촌게임방",
-  "description": "우리반 3명 3D 아바타와 함께 노는 원촌게임방",
+  "description": "우리반 3D 아바타와 함께 노는 원촌게임방",
   "start_url": "/play",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#F7F5F0",
-  "theme_color": "#D94826",
+  "background_color": "#38BDF8",
+  "theme_color": "#38BDF8",
   "icons": [
     {
       "src": "/icon-192.png",

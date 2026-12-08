@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { DEFAULT_QUIZ_SETS } from './domain/sampleQuizzes';
 import type { QuizSet, StudentId, StudentProfile } from './domain/types';
 import {
@@ -9,6 +9,7 @@ import {
   syncRosterToServer,
 } from './data/storage';
 import { HomePage } from './pages/HomePage';
+import { SplashScreen } from './components/SplashScreen';
 import { HostPage } from './pages/HostPage';
 import { LocalSplitPlayPage } from './pages/LocalSplitPlayPage';
 import { ShopPage } from './pages/ShopPage';
@@ -51,6 +52,7 @@ function isStandalonePwa(): boolean {
 }
 
 export function App() {
+  const [showSplash, setShowSplash] = useState<boolean>(true);
   const [route, setRoute] = useState<RouteLocation>(readCurrentLocation);
   const [standaloneLocked] = useState<boolean>(() => isStandalonePwa());
   const [students, setStudents] = useState<StudentProfile[]>(() => loadStudents());
@@ -102,11 +104,16 @@ export function App() {
     saveQuizSets(next);
   }, []);
 
+  const handleSplashComplete = useCallback(() => {
+    setShowSplash(false);
+  }, []);
+
+  let pageNode: ReactNode;
   if (standaloneLocked || route.pathname === '/play') {
     const params = new URLSearchParams(route.search);
     const initialRoomCode = params.get('room') ?? '';
     const initialStudentId = parseStudentId(params.get('student'));
-    return (
+    pageNode = (
       <StudentPage
         students={students}
         initialRoomCode={initialRoomCode}
@@ -115,10 +122,8 @@ export function App() {
         onNavigate={navigate}
       />
     );
-  }
-
-  if (route.pathname === '/host') {
-    return (
+  } else if (route.pathname === '/host') {
+    pageNode = (
       <HostPage
         students={students}
         quizSets={quizSets}
@@ -126,46 +131,24 @@ export function App() {
         onNavigate={navigate}
       />
     );
-  }
-
-  if (route.pathname === '/shop') {
-    return (
+  } else if (route.pathname === '/shop') {
+    pageNode = (
       <ShopPage
         students={students}
         onUpdateStudents={handleUpdateStudents}
         onNavigate={navigate}
       />
     );
-  }
-
-  if (route.pathname === '/solo') {
-    return (
+  } else if (route.pathname === '/solo') {
+    pageNode = (
       <SoloArcadePage
         students={students}
         onUpdateStudents={handleUpdateStudents}
         onNavigate={navigate}
       />
     );
-  }
-
-  if (route.pathname === '/play') {
-    const params = new URLSearchParams(route.search);
-    const initialRoomCode = params.get('room') ?? '';
-    const initialStudentId = parseStudentId(params.get('student'));
-    return (
-      <StudentPage
-        key={`${initialRoomCode}-${initialStudentId ?? 'none'}`}
-        students={students}
-        initialRoomCode={initialRoomCode}
-        initialStudentId={initialStudentId}
-        onUpdateStudents={handleUpdateStudents}
-        onNavigate={navigate}
-      />
-    );
-  }
-
-  if (route.pathname === '/teacher') {
-    return (
+  } else if (route.pathname === '/teacher') {
+    pageNode = (
       <TeacherPage
         students={students}
         quizSets={quizSets}
@@ -174,19 +157,21 @@ export function App() {
         onNavigate={navigate}
       />
     );
-  }
-
-  if (route.pathname === '/tools') {
-    return <ToolsPage students={students} onNavigate={navigate} />;
-  }
-
-  if (route.pathname === '/whiteboard') {
-    return <WhiteboardPage students={students} onNavigate={navigate} />;
-  }
-
-  if (route.pathname === '/local-play') {
-    return (
+  } else if (route.pathname === '/tools') {
+    pageNode = <ToolsPage students={students} onNavigate={navigate} />;
+  } else if (route.pathname === '/whiteboard') {
+    pageNode = <WhiteboardPage students={students} onNavigate={navigate} />;
+  } else if (route.pathname === '/local-play') {
+    pageNode = (
       <LocalSplitPlayPage
+        students={students}
+        quizSets={quizSets}
+        onNavigate={navigate}
+      />
+    );
+  } else {
+    pageNode = (
+      <HomePage
         students={students}
         quizSets={quizSets}
         onNavigate={navigate}
@@ -195,11 +180,10 @@ export function App() {
   }
 
   return (
-    <HomePage
-      students={students}
-      quizSets={quizSets}
-      onNavigate={navigate}
-    />
+    <>
+      {pageNode}
+      {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
+    </>
   );
 }
 

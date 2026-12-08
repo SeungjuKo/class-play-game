@@ -1,117 +1,116 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- 웜 페이퍼 배경 -->
-  <rect width="512" height="512" rx="96" fill="#F7F5F0"/>
+  <defs>
+    <!-- 맑은 하늘 그라데이션 -->
+    <linearGradient id="skyBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="58%" stop-color="#7DD3FC"/>
+      <stop offset="100%" stop-color="#E0F2FE"/>
+    </linearGradient>
+    <!-- 초록 잔디 언덕 그라데이션 -->
+    <linearGradient id="grassHill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4ADE80"/>
+      <stop offset="100%" stop-color="#16A34A"/>
+    </linearGradient>
+    <!-- 노랑 장난감 게임패드 그라데이션 -->
+    <linearGradient id="padYellow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="35%" stop-color="#FACC15"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <!-- 황금 왕관 그라데이션 -->
+    <linearGradient id="crownGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <!-- 하늘 도트 패턴 -->
+    <pattern id="skyDots" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="16" cy="16" r="4" fill="#FFFFFF" opacity="0.34"/>
+    </pattern>
+    <clipPath id="iconClip">
+      <rect width="512" height="512" rx="112"/>
+    </clipPath>
+  </defs>
 
-  <!-- 상단 서커스/놀이터 천막 어닝 -->
-  <clipPath id="topClip">
-    <rect width="512" height="512" rx="96"/>
-  </clipPath>
-  <g clip-path="url(#topClip)">
-    <rect x="0" y="0" width="512" height="86" fill="#D94826"/>
-    <rect x="64" y="0" width="64" height="86" fill="#F7F5F0"/>
-    <rect x="192" y="0" width="64" height="86" fill="#F7F5F0"/>
-    <rect x="320" y="0" width="64" height="86" fill="#F7F5F0"/>
-    <rect x="448" y="0" width="64" height="86" fill="#F7F5F0"/>
-    <!-- 천막 하단 스캘럽 물결 -->
-    <circle cx="32" cy="86" r="32" fill="#D94826"/>
-    <circle cx="96" cy="86" r="32" fill="#F7F5F0"/>
-    <circle cx="160" cy="86" r="32" fill="#D94826"/>
-    <circle cx="224" cy="86" r="32" fill="#F7F5F0"/>
-    <circle cx="288" cy="86" r="32" fill="#D94826"/>
-    <circle cx="352" cy="86" r="32" fill="#F7F5F0"/>
-    <circle cx="416" cy="86" r="32" fill="#D94826"/>
-    <circle cx="480" cy="86" r="32" fill="#F7F5F0"/>
-    <line x1="0" y1="86" x2="512" y2="86" stroke="#18181B" stroke-width="5" opacity="0.2"/>
+  <g clip-path="url(#iconClip)">
+    <!-- 1. 하늘 도트 배경 -->
+    <rect width="512" height="512" fill="url(#skyBg)"/>
+    <rect width="512" height="512" fill="url(#skyDots)"/>
+
+    <!-- 2. 둥실둥실 구름 -->
+    <g fill="#FFFFFF" opacity="0.92">
+      <circle cx="88" cy="126" r="32"/>
+      <circle cx="122" cy="116" r="38"/>
+      <circle cx="156" cy="128" r="28"/>
+      <rect x="86" y="124" width="72" height="32" rx="16"/>
+    </g>
+    <g fill="#FFFFFF" opacity="0.88">
+      <circle cx="378" cy="108" r="26"/>
+      <circle cx="408" cy="98" r="34"/>
+      <circle cx="440" cy="110" r="24"/>
+      <rect x="376" y="106" width="66" height="28" rx="14"/>
+    </g>
+
+    <!-- 3. 하단 초록 잔디 언덕 발판 -->
+    <ellipse cx="256" cy="486" rx="340" ry="128" fill="url(#grassHill)" stroke="#1E293B" stroke-width="14"/>
+
+    <!-- 4. 반짝 별 장식 -->
+    <path d="M84 222 L92 244 L114 252 L92 260 L84 282 L76 260 L54 252 L76 244 Z" fill="#FEF08A" stroke="#1E293B" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M432 214 L438 232 L456 238 L438 244 L432 262 L426 244 L408 238 L426 232 Z" fill="#F472B6" stroke="#1E293B" stroke-width="6" stroke-linejoin="round"/>
+    <circle cx="118" cy="184" r="10" fill="#FFFFFF"/>
+    <circle cx="394" cy="178" r="9" fill="#FEF08A"/>
+
+    <!-- 5. 게임패드 바닥 입체 그림자 -->
+    <ellipse cx="256" cy="402" rx="154" ry="26" fill="#14532D" opacity="0.32"/>
+
+    <!-- 6. 황금 왕관 (게임패드 위 포인트) -->
+    <g transform="translate(256, 152) rotate(-5)">
+      <path d="M-64 38 L-76 -26 L-30 6 L0 -42 L30 6 L76 -26 L64 38 Z" fill="url(#crownGold)" stroke="#1E293B" stroke-width="12" stroke-linejoin="round"/>
+      <rect x="-66" y="28" width="132" height="24" rx="10" fill="#FACC15" stroke="#1E293B" stroke-width="11"/>
+      <circle cx="0" cy="-42" r="13" fill="#FB7185" stroke="#1E293B" stroke-width="8"/>
+      <circle cx="-76" cy="-26" r="11" fill="#38BDF8" stroke="#1E293B" stroke-width="8"/>
+      <circle cx="76" cy="-26" r="11" fill="#4ADE80" stroke="#1E293B" stroke-width="8"/>
+      <!-- 왕관 중앙 보석 -->
+      <polygon points="0,-2 13,12 0,26 -13,12" fill="#38BDF8" stroke="#1E293B" stroke-width="6" stroke-linejoin="round"/>
+    </g>
+
+    <!-- 7. 초대형 입체 장난감 블록 게임패드 -->
+    <g transform="translate(256, 294)">
+      <!-- 입체 하단 두께 그림자 (Toy Block 3D) -->
+      <path d="M-126 -72 L126 -72 C176 -72, 206 -22, 198 38 C192 84, 158 106, 122 106 C96 106, 80 86, 62 66 L-62 66 C-80 86, -96 106, -122 106 C-158 106, -192 84, -198 38 C-206 -22, -176 -72, -126 -72 Z" transform="translate(0, 18)" fill="#1E293B"/>
+      <!-- 게임패드 본체 -->
+      <path d="M-126 -72 L126 -72 C176 -72, 206 -22, 198 38 C192 84, 158 106, 122 106 C96 106, 80 86, 62 66 L-62 66 C-80 86, -96 106, -122 106 C-158 106, -192 84, -198 38 C-206 -22, -176 -72, -126 -72 Z" fill="url(#padYellow)" stroke="#1E293B" stroke-width="14" stroke-linejoin="round"/>
+      <!-- 상단 광택 하이라이트 -->
+      <path d="M-112 -52 L112 -52" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round" opacity="0.65"/>
+
+      <!-- 좌측 하늘색 입체 십자키 -->
+      <g transform="translate(-96, 4)">
+        <rect x="-18" y="-44" width="36" height="88" rx="12" fill="#38BDF8" stroke="#1E293B" stroke-width="10"/>
+        <rect x="-44" y="-18" width="88" height="36" rx="12" fill="#38BDF8" stroke="#1E293B" stroke-width="10"/>
+        <rect x="-14" y="-14" width="28" height="28" rx="6" fill="#7DD3FC"/>
+      </g>
+
+      <!-- 중앙 미소 장식 (장난감 캐릭터 느낌) -->
+      <g transform="translate(0, 10)">
+        <rect x="-26" y="-22" width="18" height="10" rx="5" fill="#1E293B"/>
+        <rect x="8" y="-22" width="18" height="10" rx="5" fill="#1E293B"/>
+        <path d="M-20 8 Q0 28 20 8" fill="none" stroke="#1E293B" stroke-width="10" stroke-linecap="round"/>
+      </g>
+
+      <!-- 우측 4색 장난감 버튼 -->
+      <g transform="translate(96, 4)">
+        <circle cx="0" cy="-32" r="20" fill="#FB7185" stroke="#1E293B" stroke-width="9"/>
+        <circle cx="34" cy="0" r="20" fill="#4ADE80" stroke="#1E293B" stroke-width="9"/>
+        <circle cx="0" cy="32" r="20" fill="#38BDF8" stroke="#1E293B" stroke-width="9"/>
+        <circle cx="-34" cy="0" r="20" fill="#A78BFA" stroke="#1E293B" stroke-width="9"/>
+        <!-- 버튼 작은 광택 -->
+        <circle cx="-6" cy="-38" r="4.5" fill="#FFFFFF" opacity="0.8"/>
+        <circle cx="28" cy="-6" r="4.5" fill="#FFFFFF" opacity="0.8"/>
+        <circle cx="-6" cy="26" r="4.5" fill="#FFFFFF" opacity="0.8"/>
+        <circle cx="-40" cy="-6" r="4.5" fill="#FFFFFF" opacity="0.8"/>
+      </g>
+    </g>
+
+    <!-- 8. 바깥 진남색 토이 블록 테두리 -->
+    <rect x="10" y="10" width="492" height="492" rx="102" fill="none" stroke="#1E293B" stroke-width="16"/>
   </g>
-
-  <!-- 잉크 프레임 테두리 -->
-  <rect x="14" y="14" width="484" height="484" rx="84" fill="none" stroke="#18181B" stroke-width="12"/>
-
-  <!-- 바닥 3D 그림자 -->
-  <ellipse cx="122" cy="402" rx="58" ry="14" fill="#18181B" opacity="0.12"/>
-  <ellipse cx="390" cy="402" rx="58" ry="14" fill="#18181B" opacity="0.12"/>
-  <ellipse cx="256" cy="422" rx="74" ry="16" fill="#18181B" opacity="0.16"/>
-
-  <!-- 왼쪽 친구 (1번: 블루 후드 + 스파이크 헤어) -->
-  <g transform="translate(122, 272)">
-    <!-- 옷 몸통 -->
-    <path d="M-48 118 C-48 68, 48 68, 48 118 Z" fill="#2563EB" stroke="#18181B" stroke-width="7" stroke-linejoin="round"/>
-    <!-- 귀 -->
-    <circle cx="-54" cy="6" r="14" fill="#FFE0C2" stroke="#18181B" stroke-width="6"/>
-    <circle cx="54" cy="6" r="14" fill="#FFE0C2" stroke="#18181B" stroke-width="6"/>
-    <!-- 얼굴 -->
-    <ellipse cx="0" cy="8" rx="54" ry="56" fill="#FFE0C2" stroke="#18181B" stroke-width="7"/>
-    <!-- 스파이크 헤어 -->
-    <path d="M-54 -4 C-52 -54, 52 -54, 54 -4 C34 -26, -34 -26, -54 -4 Z" fill="#1E1B18" stroke="#18181B" stroke-width="6" stroke-linejoin="round"/>
-    <polygon points="-22,-42 -8,-74 8,-44" fill="#1E1B18" stroke="#18181B" stroke-width="5" stroke-linejoin="round"/>
-    <polygon points="4,-44 22,-70 30,-38" fill="#1E1B18" stroke="#18181B" stroke-width="5" stroke-linejoin="round"/>
-    <!-- 눈 -->
-    <circle cx="-19" cy="10" r="8" fill="#18181B"/>
-    <circle cx="19" cy="10" r="8" fill="#18181B"/>
-    <circle cx="-22" cy="7" r="2.8" fill="#FFFFFF"/>
-    <circle cx="16" cy="7" r="2.8" fill="#FFFFFF"/>
-    <!-- 볼터치 -->
-    <ellipse cx="-33" cy="24" rx="9" ry="5" fill="#F472B6" opacity="0.55"/>
-    <ellipse cx="33" cy="24" rx="9" ry="5" fill="#F472B6" opacity="0.55"/>
-    <!-- 웃는 입 -->
-    <path d="M-14 30 Q0 44 14 30" fill="none" stroke="#18181B" stroke-width="6" stroke-linecap="round"/>
-  </g>
-
-  <!-- 오른쪽 친구 (3번: 바이올렛 후드 + 동글 곱슬머리) -->
-  <g transform="translate(390, 272)">
-    <!-- 옷 몸통 -->
-    <path d="M-48 118 C-48 68, 48 68, 48 118 Z" fill="#7C3AED" stroke="#18181B" stroke-width="7" stroke-linejoin="round"/>
-    <!-- 귀 -->
-    <circle cx="-54" cy="6" r="14" fill="#F6CCA8" stroke="#18181B" stroke-width="6"/>
-    <circle cx="54" cy="6" r="14" fill="#F6CCA8" stroke="#18181B" stroke-width="6"/>
-    <!-- 얼굴 -->
-    <ellipse cx="0" cy="8" rx="56" ry="54" fill="#F6CCA8" stroke="#18181B" stroke-width="7"/>
-    <!-- 곱슬머리 구름 -->
-    <circle cx="-38" cy="-26" r="22" fill="#3B2820" stroke="#18181B" stroke-width="6"/>
-    <circle cx="-12" cy="-42" r="24" fill="#3B2820" stroke="#18181B" stroke-width="6"/>
-    <circle cx="18" cy="-40" r="24" fill="#3B2820" stroke="#18181B" stroke-width="6"/>
-    <circle cx="40" cy="-24" r="21" fill="#3B2820" stroke="#18181B" stroke-width="6"/>
-    <!-- 눈 -->
-    <circle cx="-19" cy="10" r="8" fill="#18181B"/>
-    <circle cx="19" cy="10" r="8" fill="#18181B"/>
-    <circle cx="-22" cy="7" r="2.8" fill="#FFFFFF"/>
-    <circle cx="16" cy="7" r="2.8" fill="#FFFFFF"/>
-    <!-- 볼터치 -->
-    <ellipse cx="-34" cy="24" rx="9" ry="5" fill="#F472B6" opacity="0.55"/>
-    <ellipse cx="34" cy="24" rx="9" ry="5" fill="#F472B6" opacity="0.55"/>
-    <!-- 활짝 입 -->
-    <path d="M-15 28 Q0 46 15 28 Z" fill="#D94826" stroke="#18181B" stroke-width="5" stroke-linejoin="round"/>
-  </g>
-
-  <!-- 가운데 친구 (2번: 에메랄드 후드 + 귀여운 단발 + 황금 왕관) -->
-  <g transform="translate(256, 286)">
-    <!-- 옷 몸통 -->
-    <path d="M-60 128 C-60 72, 60 72, 60 128 Z" fill="#059669" stroke="#18181B" stroke-width="8" stroke-linejoin="round"/>
-    <!-- 단발 옆머리 뒤 레이어 -->
-    <rect x="-72" y="-34" width="144" height="96" rx="44" fill="#3B2820" stroke="#18181B" stroke-width="7"/>
-    <!-- 귀 -->
-    <circle cx="-64" cy="8" r="15" fill="#FFEBD8" stroke="#18181B" stroke-width="6"/>
-    <circle cx="64" cy="8" r="15" fill="#FFEBD8" stroke="#18181B" stroke-width="6"/>
-    <!-- 얼굴 -->
-    <ellipse cx="0" cy="10" rx="64" ry="66" fill="#FFEBD8" stroke="#18181B" stroke-width="8"/>
-    <!-- 일자 앞머리 -->
-    <path d="M-64 -10 C-62 -66, 62 -66, 64 -10 C32 -24, -32 -24, -64 -10 Z" fill="#3B2820" stroke="#18181B" stroke-width="7" stroke-linejoin="round"/>
-    <!-- 작은 황금 왕관 -->
-    <polygon points="-26,-56 -32,-92 -10,-74 0,-98 10,-74 32,-92 26,-56" fill="#FACC15" stroke="#18181B" stroke-width="6" stroke-linejoin="round"/>
-    <circle cx="0" cy="-68" r="5" fill="#D94826"/>
-    <!-- 반짝 눈 -->
-    <circle cx="-23" cy="12" r="9.5" fill="#18181B"/>
-    <circle cx="23" cy="12" r="9.5" fill="#18181B"/>
-    <circle cx="-26" cy="8.5" r="3.4" fill="#FFFFFF"/>
-    <circle cx="20" cy="8.5" r="3.4" fill="#FFFFFF"/>
-    <!-- 볼터치 -->
-    <ellipse cx="-40" cy="28" rx="11" ry="6" fill="#F472B6" opacity="0.6"/>
-    <ellipse cx="40" cy="28" rx="11" ry="6" fill="#F472B6" opacity="0.6"/>
-    <!-- 웃는 입 -->
-    <path d="M-16 34 Q0 50 16 34" fill="none" stroke="#18181B" stroke-width="7" stroke-linecap="round"/>
-  </g>
-
-  <!-- 하단 네온 느낌 타이틀 배지 -->
-  <rect x="86" y="424" width="340" height="58" rx="14" fill="#18181B"/>
-  <text x="256" y="463" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="34" font-weight="900" letter-spacing="4" fill="#FFFDF8">원촌게임방</text>
 </svg>
