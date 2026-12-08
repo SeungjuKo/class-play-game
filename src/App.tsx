@@ -11,6 +11,7 @@ import { HomePage } from './pages/HomePage';
 import { HostPage } from './pages/HostPage';
 import { LocalSplitPlayPage } from './pages/LocalSplitPlayPage';
 import { ShopPage } from './pages/ShopPage';
+import { SoloArcadePage } from './pages/SoloArcadePage';
 import { StudentPage } from './pages/StudentPage';
 import { TeacherPage } from './pages/TeacherPage';
 import { ToolsPage } from './pages/ToolsPage';
@@ -93,6 +94,16 @@ export function App() {
   if (route.pathname === '/shop') {
     return (
       <ShopPage
+        students={students}
+        onUpdateStudents={handleUpdateStudents}
+        onNavigate={navigate}
+      />
+    );
+  }
+
+  if (route.pathname === '/solo') {
+    return (
+      <SoloArcadePage
         students={students}
         onUpdateStudents={handleUpdateStudents}
         onNavigate={navigate}

@@ -984,3 +984,90 @@ export function parseBulkQuestionsText(rawText: string): {
 
   return { questions, errors };
 }
+
+export type SoloGameId = 'runner' | 'whack' | 'catch' | 'stack' | 'memory';
+
+const SOLO_HIGH_SCORES_STORAGE_KEY = 'classplay.soloHighScores.v1';
+const SOLO_GAME_IDS: readonly SoloGameId[] = [
+  'runner',
+  'whack',
+  'catch',
+  'stack',
+  'memory',
+];
+
+function createDefaultSoloHighScores(): Record<SoloGameId, number> {
+  return {
+    runner: 0,
+    whack: 0,
+    catch: 0,
+    stack: 0,
+    memory: 0,
+  };
+}
+
+/**
+ * 혼자 놀기 3D 오락실(/solo) 5종 게임의 최고 기록을 불러온다(기본 모두 0, 손상 방어).
+ */
+export function loadSoloHighScores(): Record<SoloGameId, number> {
+  const defaults = createDefaultSoloHighScores();
+  const storage = getSafeStorage();
+  if (!storage) return defaults;
+
+  try {
+    const raw = storage.getItem(SOLO_HIGH_SCORES_STORAGE_KEY);
+    if (!raw) return defaults;
+
+    const parsed: unknown = JSON.parse(raw);
+    if (!isPlainObject(parsed)) return defaults;
+
+    for (const id of SOLO_GAME_IDS) {
+      const val = parsed[id];
+      if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+        defaults[id] = Math.floor(val);
+      }
+    }
+
+    return defaults;
+  } catch {
+    return defaults;
+  }
+}
+
+/**
+ * 혼자 놀기 3D 오락실 최고 기록을 기존 기록보다 클 때만 갱신 저장하고 전체 맵을 반환한다.
+ */
+export function saveSoloHighScore(
+  gameId: SoloGameId,
+  score: number,
+): Record<SoloGameId, number> {
+  const current = loadSoloHighScores();
+  if (!SOLO_GAME_IDS.includes(gameId)) {
+    return current;
+  }
+
+  const safeScore =
+    typeof score === 'number' && Number.isFinite(score) && score >= 0
+      ? Math.floor(score)
+      : 0;
+
+  if (safeScore <= current[gameId]) {
+    return current;
+  }
+
+  const next: Record<SoloGameId, number> = {
+    ...current,
+    [gameId]: safeScore,
+  };
+
+  const storage = getSafeStorage();
+  if (storage) {
+    try {
+      storage.setItem(SOLO_HIGH_SCORES_STORAGE_KEY, JSON.stringify(next));
+    } catch (error) {
+      console.warn('혼자 놀기 최고 기록을 저장하지 못했습니다.', error);
+    }
+  }
+
+  return next;
+}

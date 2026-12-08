@@ -1,0 +1,445 @@
+import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { getStudentEquipment } from '../../domain/shopCatalog';
+import { playSoundEffect } from '../../domain/sound';
+import {
+  build3DAvatarRig,
+  disposeObject3D,
+  makeStandardMat,
+} from '../avatar3d/avatarBuilder';
+import type { SoloGameProps } from './SoloRunner3D';
+
+type MoleKind = 'slime' | 'king' | 'bomb';
+
+interface HoleSlot {
+  index: number;
+  x: number;
+  z: number;
+  active: boolean;
+  kind: MoleKind;
+  stayLeft: number;
+  squishTimer: number;
+  slimeGroup: THREE.Group;
+  kingGroup: THREE.Group;
+  bombGroup: THREE.Group;
+}
+
+const WHACK_DURATION_SEC = 45;
+
+function createMiniMapleSlime(color: string, hasCrown: boolean): THREE.Group {
+  const g = new THREE.Group();
+  const mat = makeStandardMat(color, {
+    roughness: 0.2,
+    transparent: true,
+    opacity: 0.9,
+  });
+
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.46, 20, 16), mat);
+  body.scale.set(1.12, 0.88, 1.05);
+  body.position.y = 0.36;
+  g.add(body);
+
+  // 물방울 안테나
+  const drop = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), mat);
+  drop.position.set(0.08, 0.86, 0);
+  g.add(drop);
+
+  const eyeMat = makeStandardMat('#18181B');
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 10), eyeMat);
+    eye.position.set(s * 0.16, 0.42, 0.43);
+    g.add(eye);
+
+    const blush = new THREE.Mesh(
+      new THREE.SphereGeometry(0.06, 8, 8),
+      makeStandardMat('#FB7185', { transparent: true, opacity: 0.55 }),
+    );
+    blush.position.set(s * 0.26, 0.32, 0.39);
+    g.add(blush);
+  }
+
+  if (hasCrown) {
+    const crown = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.2, 0.16, 12),
+      makeStandardMat('#FACC15', { metalness: 0.5, roughness: 0.25 }),
+    );
+    crown.position.y = 0.82;
+    g.add(crown);
+  }
+
+  return g;
+}
+
+function createBombMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const ball = new THREE.Mesh(
+    new THREE.SphereGeometry(0.42, 18, 16),
+    makeStandardMat('#18181B', { roughness: 0.35 }),
+  );
+  ball.position.y = 0.42;
+  g.add(ball);
+
+  const band = new THREE.Mesh(
+    new THREE.TorusGeometry(0.42, 0.05, 8, 18),
+    makeStandardMat('#EF4444'),
+  );
+  band.position.y = 0.42;
+  g.add(band);
+
+  const spark = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.14),
+    makeStandardMat('#FACC15'),
+  );
+  spark.position.set(0, 0.92, 0);
+  g.add(spark);
+  return g;
+}
+
+/**
+ * S2 · 3D 메이플 슬라임 팡팡 (Three.js 3x3 Raycaster 두더지 잡기)
+ * - 3x3 입체 초원 구멍에서 연두 슬라임(+10), 킹 슬라임(+30), 빨간 장난 폭탄(-10) 등장
+ * - Raycaster 클릭/터치 시 말랑 납작 스쿼시 + 별 폭발 + 콤보 보너스
+ * - 옆 코너에서 내 3D 캐릭터가 함께 응원!
+ */
+export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [score, setScore] = useState<number>(0);
+  const [combo, setCombo] = useState<number>(0);
+  const [timeLeft, setTimeLeft] = useState<number>(WHACK_DURATION_SEC);
+  const [hitNotice, setHitNotice] = useState<string>('통통 튀어나오는 3D 슬라임을 팡팡 눌러요!');
+
+  const mutedRef = useRef<boolean>(muted);
+  mutedRef.current = muted;
+  const onFinishRef = useRef(onFinish);
+  onFinishRef.current = onFinish;
+  const finishedRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    } catch {
+      return;
+    }
+
+    const canvasHeight = 380;
+    const width = Math.max(300, container.clientWidth || 640);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(width, canvasHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(42, width / canvasHeight, 0.1, 60);
+    camera.position.set(0, 5.8, 6.4);
+    camera.lookAt(0, 0.3, 0);
+
+    scene.add(new THREE.HemisphereLight('#FFFDF8', '#86EFAC', 1.25));
+    const sun = new THREE.DirectionalLight('#FFFFFF', 1.15);
+    sun.position.set(4, 9, 5);
+    scene.add(sun);
+
+    // 3x3 입체 초원 보드
+    const board = new THREE.Mesh(
+      new THREE.BoxGeometry(6.6, 0.6, 6.2),
+      makeStandardMat('#BBF7D0', { roughness: 0.8 }),
+    );
+    board.position.y = -0.32;
+    scene.add(board);
+
+    // 옆 코너에서 응원하는 내 3D 캐릭터
+    const cheerRig = build3DAvatarRig({
+      student,
+      equipment: getStudentEquipment(student),
+    });
+    cheerRig.root.scale.setScalar(0.68);
+    cheerRig.root.position.set(-4.1, -0.1, 0.4);
+    cheerRig.root.rotation.y = 0.65;
+    scene.add(cheerRig.root);
+
+    // 9개 구멍 & 슬라임/킹슬라임/폭탄 메쉬
+    const holes: HoleSlot[] = [];
+    const hitTargets: THREE.Object3D[] = [];
+    const coords = [-1.85, 0, 1.85];
+
+    let idx = 0;
+    for (let r = 0; r < 3; r += 1) {
+      for (let c = 0; c < 3; c += 1) {
+        const x = coords[c];
+        const z = coords[r];
+
+        const holeRim = new THREE.Mesh(
+          new THREE.TorusGeometry(0.64, 0.09, 10, 22),
+          makeStandardMat('#92400E', { roughness: 0.85 }),
+        );
+        holeRim.rotation.x = Math.PI / 2;
+        holeRim.position.set(x, 0.02, z);
+        scene.add(holeRim);
+
+        const holeDark = new THREE.Mesh(
+          new THREE.CircleGeometry(0.6, 20),
+          makeStandardMat('#18181B'),
+        );
+        holeDark.rotation.x = -Math.PI / 2;
+        holeDark.position.set(x, 0.01, z);
+        scene.add(holeDark);
+
+        const slimeGroup = createMiniMapleSlime('#4ADE80', false);
+        const kingGroup = createMiniMapleSlime('#FACC15', true);
+        const bombGroup = createBombMesh();
+
+        for (const g of [slimeGroup, kingGroup, bombGroup]) {
+          g.position.set(x, -1.2, z);
+          g.visible = false;
+          g.userData.holeIndex = idx;
+          g.traverse((child) => {
+            child.userData.holeIndex = idx;
+          });
+          scene.add(g);
+          hitTargets.push(g);
+        }
+
+        holes.push({
+          index: idx,
+          x,
+          z,
+          active: false,
+          kind: 'slime',
+          stayLeft: 0,
+          squishTimer: 0,
+          slimeGroup,
+          kingGroup,
+          bombGroup,
+        });
+        idx += 1;
+      }
+    }
+
+    // 3D 피격 별 파티클 풀
+    const burstGroup = new THREE.Group();
+    const burstStars: { mesh: THREE.Mesh; dir: THREE.Vector3 }[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      const ang = (i / 6) * Math.PI * 2;
+      const star = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.14),
+        makeStandardMat(i % 2 === 0 ? '#FACC15' : '#D94826'),
+      );
+      star.visible = false;
+      burstGroup.add(star);
+      burstStars.push({
+        mesh: star,
+        dir: new THREE.Vector3(Math.cos(ang), 1.1, Math.sin(ang)),
+      });
+    }
+    scene.add(burstGroup);
+
+    let burstLife = 0;
+    let currentScore = 0;
+    let currentCombo = 0;
+    let caughtCount = 0;
+    let spawnTimer = 0.45;
+    let elapsedTotal = 0;
+    let lastSecReported = WHACK_DURATION_SEC;
+
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (finishedRef.current) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      pointerNdc.y = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+
+      raycaster.setFromCamera(pointerNdc, camera);
+      const intersects = raycaster.intersectObjects(hitTargets, true);
+      if (intersects.length === 0) return;
+
+      const holeIdx = intersects[0].object.userData.holeIndex;
+      if (typeof holeIdx !== 'number') return;
+      const hole = holes[holeIdx];
+      if (!hole || !hole.active || hole.squishTimer > 0) return;
+
+      hole.squishTimer = 0.28;
+      hole.stayLeft = 0;
+
+      if (hole.kind === 'bomb') {
+        currentScore = Math.max(0, currentScore - 10);
+        currentCombo = 0;
+        setScore(currentScore);
+        setCombo(0);
+        setHitNotice('앗! 장난 폭탄! (-10점)');
+        playSoundEffect('wrong', mutedRef.current);
+      } else {
+        currentCombo += 1;
+        caughtCount += 1;
+        const base = hole.kind === 'king' ? 30 : 10;
+        const bonus = currentCombo >= 5 ? 5 : 0;
+        currentScore += base + bonus;
+        setScore(currentScore);
+        setCombo(currentCombo);
+        setHitNotice(
+          hole.kind === 'king'
+            ? `킹 슬라임 팡! +${base + bonus}점!`
+            : `젤리 슬라임 팡! +${base + bonus}점!`,
+        );
+        playSoundEffect(hole.kind === 'king' ? 'boost' : 'pop', mutedRef.current);
+
+        burstGroup.position.set(hole.x, 0.55, hole.z);
+        burstLife = 1.0;
+      }
+    };
+
+    renderer.domElement.addEventListener('pointerdown', handlePointerDown);
+
+    const handleResize = () => {
+      if (!container) return;
+      const nextW = Math.max(300, container.clientWidth || 640);
+      camera.aspect = nextW / canvasHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(nextW, canvasHeight);
+    };
+    window.addEventListener('resize', handleResize);
+
+    let rafId = 0;
+    let prevNow = performance.now();
+
+    const animate = (now: number) => {
+      if (finishedRef.current) return;
+      const dt = Math.min(0.05, (now - prevNow) / 1000);
+      prevNow = now;
+      elapsedTotal += dt;
+
+      const remaining = Math.max(0, Math.ceil(WHACK_DURATION_SEC - elapsedTotal));
+      if (remaining !== lastSecReported) {
+        lastSecReported = remaining;
+        setTimeLeft(remaining);
+        if (remaining <= 0) {
+          finishedRef.current = true;
+          playSoundEffect('finish', mutedRef.current);
+          onFinishRef.current({
+            score: currentScore,
+            summary: `45초 동안 3D 슬라임 ${caughtCount}마리를 팡팡 잡았어요!`,
+          });
+          return;
+        }
+      }
+
+      // 새 슬라임 팝업 스폰
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        const inactive = holes.filter((h) => !h.active && h.squishTimer <= 0);
+        if (inactive.length > 0) {
+          const picked = inactive[Math.floor(Math.random() * inactive.length)];
+          const roll = Math.random();
+          picked.kind = roll < 0.16 ? 'bomb' : roll < 0.34 ? 'king' : 'slime';
+          picked.active = true;
+          picked.stayLeft = Math.max(0.85, 1.55 - elapsedTotal * 0.012);
+        }
+        spawnTimer = Math.max(0.36, 0.72 - elapsedTotal * 0.006);
+      }
+
+      // 구멍별 슬라임 위치/스쿼시 업데이트
+      for (const h of holes) {
+        const activeMesh =
+          h.kind === 'king'
+            ? h.kingGroup
+            : h.kind === 'bomb'
+              ? h.bombGroup
+              : h.slimeGroup;
+
+        h.slimeGroup.visible = h.kind === 'slime' && (h.active || h.squishTimer > 0);
+        h.kingGroup.visible = h.kind === 'king' && (h.active || h.squishTimer > 0);
+        h.bombGroup.visible = h.kind === 'bomb' && (h.active || h.squishTimer > 0);
+
+        if (h.squishTimer > 0) {
+          h.squishTimer = Math.max(0, h.squishTimer - dt);
+          activeMesh.scale.set(1.35, 0.35, 1.35);
+          activeMesh.position.y = 0.05;
+          if (h.squishTimer === 0) {
+            h.active = false;
+            activeMesh.scale.set(1, 1, 1);
+            activeMesh.position.y = -1.2;
+          }
+        } else if (h.active) {
+          h.stayLeft -= dt;
+          activeMesh.position.y += (0.04 - activeMesh.position.y) * Math.min(1, dt * 14);
+          activeMesh.scale.set(1, 1 + Math.sin(elapsedTotal * 8 + h.index) * 0.08, 1);
+          if (h.stayLeft <= 0) {
+            h.active = false;
+            activeMesh.position.y = -1.2;
+          }
+        }
+      }
+
+      // 응원 캐릭터 모션
+      cheerRig.root.position.y = -0.1 + Math.max(0, Math.sin(elapsedTotal * 4) * 0.12);
+      cheerRig.rightArmPivot.rotation.z = Math.sin(elapsedTotal * 6) * 0.4 + 0.8;
+      cheerRig.leftArmPivot.rotation.z = -Math.sin(elapsedTotal * 6) * 0.4 - 0.8;
+
+      // 별 파티클 업데이트
+      if (burstLife > 0) {
+        burstLife = Math.max(0, burstLife - dt * 2.8);
+        const p = 1 - burstLife;
+        burstStars.forEach(({ mesh, dir }) => {
+          mesh.visible = true;
+          mesh.position.copy(dir).multiplyScalar(p * 1.35);
+          mesh.scale.setScalar(Math.max(0.01, burstLife));
+        });
+      } else {
+        burstStars.forEach(({ mesh }) => {
+          mesh.visible = false;
+        });
+      }
+
+      renderer.render(scene, camera);
+      rafId = requestAnimationFrame(animate);
+    };
+
+    rafId = requestAnimationFrame(animate);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      cheerRig.cancelFaceLoad();
+      renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('resize', handleResize);
+      disposeObject3D(scene);
+      renderer.dispose();
+      if (renderer.domElement.parentElement === container) {
+        container.removeChild(renderer.domElement);
+      }
+    };
+  }, [student]);
+
+  return (
+    <div className="flex flex-col gap-3 rounded border border-[var(--border)] bg-[var(--surface)] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2.5">
+        <span className="text-xs font-extrabold text-[var(--accent)]">
+          {hitNotice}
+        </span>
+        <div className="flex items-center gap-2.5 text-sm font-extrabold tabular-nums">
+          {combo >= 3 && (
+            <span className="rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-xs text-[var(--accent)]">
+              {combo} 콤보!
+            </span>
+          )}
+          <span className="text-[var(--accent)]">점수 {score}점</span>
+          <span className="rounded border border-[#18181B] bg-[var(--bg)] px-2.5 py-0.5 text-[var(--text)]">
+            {timeLeft}초
+          </span>
+        </div>
+      </div>
+
+      <div className="overflow-hidden rounded border-2 border-[#18181B] bg-[#ECFDF5]">
+        <div
+          ref={containerRef}
+          className="h-[380px] w-full touch-none cursor-pointer"
+          aria-label="3D 메이플 슬라임 팡팡 게임 화면"
+        />
+      </div>
+    </div>
+  );
+}

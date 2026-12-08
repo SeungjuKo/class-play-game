@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Contrast,
+  Gamepad2,
   Minus,
   Monitor,
   Music,
@@ -457,8 +458,29 @@ export function HomePage({ students, quizSets, onNavigate }: HomePageProps) {
             </div>
           </section>
 
-          {/* 교실 도구함 & 상점 & 3분할 그림 보드 진입 카드 */}
+          {/* 교실 도구함 & 오락실 & 상점 & 3분할 그림 보드 진입 카드 */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1">
+            <button
+              type="button"
+              onClick={() => onNavigate('/solo')}
+              className="flex items-center justify-between gap-4 rounded border-2 border-[#18181B] bg-[#18181B] p-5 text-left text-white transition-opacity hover:opacity-95"
+            >
+              <div className="flex items-start gap-3">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded border border-white/25 bg-[var(--accent)] text-white">
+                  <Gamepad2 className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-base font-extrabold">
+                    혼자 놀기 3D 오락실 (5종 미니게임)
+                  </p>
+                  <p className="mt-0.5 text-xs text-white/80">
+                    내 3D 캐릭터로 달리기·슬라임·별 받기·블록 쌓기 놀고 코인 모으기
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="h-5 w-5 shrink-0" aria-hidden="true" />
+            </button>
+
             <button
               type="button"
               onClick={() => onNavigate('/shop')}
