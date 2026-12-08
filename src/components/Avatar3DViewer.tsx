@@ -243,30 +243,39 @@ export function Avatar3DViewer({
 
   return (
     <div
-      className="relative w-full overflow-hidden rounded border border-[var(--border)] bg-[var(--bg)] select-none"
+      className="relative w-full overflow-hidden rounded-[22px] border-[3px] border-[#1e293b] bg-gradient-to-b from-[#BAE6FD] via-[#E0F2FE] to-[#FEF9C3] shadow-[inset_0_3px_0_rgba(255,255,255,0.75)] select-none"
       style={{ height }}
     >
+      {/* 무대 중앙 화사한 스포트라이트 */}
+      <div
+        className="pointer-events-none absolute top-1/2 left-1/2 h-56 w-56 -translate-x-1/2 -translate-y-1/2 rounded-full"
+        style={{
+          background:
+            'radial-gradient(circle, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.28) 54%, transparent 74%)',
+        }}
+        aria-hidden="true"
+      />
       <div
         ref={containerRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className="h-full w-full touch-none cursor-grab active:cursor-grabbing"
+        className="relative z-10 h-full w-full touch-none cursor-grab active:cursor-grabbing"
         aria-label={`${student.name} 3D 아바타 뷰어 (드래그하여 회전)`}
       />
 
       <button
         type="button"
         onClick={handleResetView}
-        className="toy-block-hud absolute top-2.5 right-2.5 z-10 inline-flex h-9 items-center gap-1 bg-white/95 px-2.5 text-xs font-bold text-[#1e293b]"
+        className="toy-block-hud absolute top-2.5 right-2.5 z-20 inline-flex h-9 items-center gap-1 bg-white/95 px-2.5 text-xs font-bold text-[#1e293b]"
       >
         <RotateCcw className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
         <span>정면</span>
       </button>
 
-      <div className="pointer-events-none absolute bottom-2.5 left-2.5 flex items-center">
-        <span className="inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b]/30 bg-white/90 px-2.5 py-0.5 text-[11px] font-extrabold text-[#334155]">
+      <div className="pointer-events-none absolute bottom-2.5 left-2.5 z-20 flex items-center">
+        <span className="inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-white/95 px-2.5 py-0.5 text-[11px] font-extrabold text-[#1e293b] shadow-[0_2px_0_#1e293b]">
           <RotateCcw className="h-3 w-3" aria-hidden="true" />
           <span>360°</span>
         </span>

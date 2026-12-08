@@ -209,7 +209,7 @@ export function ShopBoutiquePanel({
   const isPreviewUnowned =
     previewItem !== null && !ownedSet.has(previewItem.id);
 
-  /** 대형 5슬롯 장비칸 (장착 중인 슬롯 터치 시 즉시 벗기기 + 파티클 + '뽁!') */
+  /** 대형 5슬롯 입체 장난감 착장 소켓 (착용 중이면 노랑/하늘 빛나는 테두리 + 원터치 해제) */
   const renderPaperDollSlot = (slot: ShopSlot) => {
     const equippedId = equipped[slot];
     const defaultId = DEFAULT_EQUIPMENT[slot];
@@ -219,15 +219,17 @@ export function ShopBoutiquePanel({
 
     return (
       <div
-        className={`relative flex flex-col items-center rounded-2xl border-[3px] p-2 transition-all ${
+        className={`relative flex flex-col items-center rounded-[20px] border-[3px] p-2 transition-all ${
           isActiveTab
-            ? 'border-[var(--accent)] bg-[#FFF7ED] shadow-[0_4px_0_#1e293b]'
-            : 'border-[#1e293b] bg-white shadow-[0_4px_0_rgba(30,41,59,0.22)] hover:border-[var(--accent)]'
+            ? 'border-[#0284C7] bg-[#E0F2FE] shadow-[0_5px_0_#1e293b] ring-2 ring-[#38BDF8]'
+            : !isDefault
+              ? 'border-[#1e293b] bg-[#FFFBEB] shadow-[0_5px_0_#1e293b] ring-2 ring-[#FACC15]'
+              : 'border-[#1e293b]/70 bg-white/95 shadow-[0_4px_0_rgba(30,41,59,0.28)] hover:border-[#1e293b]'
         }`}
       >
         {!isDefault && (
           <span
-            className="pointer-events-none absolute -top-2 -right-2 z-20 flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#1e293b] bg-[var(--accent)] text-white shadow-[0_2px_0_#1e293b]"
+            className="pointer-events-none absolute -top-2 -right-2 z-20 flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#1e293b] bg-[#FB7185] text-white shadow-[0_2px_0_#1e293b]"
             aria-hidden="true"
           >
             <X className="h-3.5 w-3.5 stroke-[3]" />
@@ -251,12 +253,18 @@ export function ShopBoutiquePanel({
           }
           className="flex w-full flex-col items-center gap-1 text-center"
         >
-          <span className="text-[11px] font-extrabold text-[#475569]">
+          <span
+            className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+              !isDefault
+                ? 'bg-[#FEF08A] text-[#92400E]'
+                : 'bg-[#F1F5F9] text-[#475569]'
+            }`}
+          >
             {SHOP_SLOT_META[slot].shortLabel}
           </span>
-          <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-[#F8FAFC]">
+          <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-white/90 shadow-[inset_0_2px_0_rgba(15,23,42,0.06)]">
             {isDefault ? (
-              <SlotCategoryIcon slot={slot} className="h-8 w-8 text-[#CBD5E1]" />
+              <SlotCategoryIcon slot={slot} className="h-8 w-8 text-[#94A3B8]" />
             ) : (
               <ShopItemPreviewSvg
                 itemId={equippedId}
@@ -278,16 +286,16 @@ export function ShopBoutiquePanel({
           : 'lg:grid-cols-[380px_1fr] lg:items-start'
       }`}
     >
-      {/* ======================== 왼쪽: 3D 피팅룸 + 대형 5슬롯 장비창 ======================== */}
-      <aside className="toy-block relative flex flex-col gap-3 bg-[#FFFDF9] p-4 lg:sticky lg:top-20">
+      {/* ======================== 왼쪽: 3D 피팅룸 + 마네킹 캐릭터 착장 보드 ======================== */}
+      <aside className="toy-block relative flex flex-col gap-3 bg-white p-4 lg:sticky lg:top-4">
         <ConfettiBurst triggerKey={burstKey} />
 
         {/* 미리보기 중 배지 */}
         {previewItem && (
-          <div className="animate-pop-in flex items-center justify-between gap-2 rounded-2xl border-[3px] border-[#1e293b] bg-[#FEF08A] px-3 py-2 text-xs font-extrabold text-[#1e293b]">
+          <div className="animate-pop-in flex items-center justify-between gap-2 rounded-2xl border-[3px] border-[#1e293b] bg-[#FEF08A] px-3 py-2 text-xs font-extrabold text-[#1e293b] shadow-[0_3px_0_#1e293b]">
             <span className="inline-flex items-center gap-1.5 truncate">
               <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="truncate">체험 중: {previewItem.name}</span>
+              <span className="truncate">미리 입어보는 중: {previewItem.name}</span>
             </span>
             <button
               type="button"
@@ -349,29 +357,36 @@ export function ShopBoutiquePanel({
               setJumpTrigger((n) => n + 1);
               playSoundEffect('pop', false);
             }}
-            className="toy-block-hud inline-flex h-11 items-center gap-1.5 bg-[#FACC15] px-4 text-sm font-bold text-[#1e293b]"
+            className="toy-block-hud inline-flex h-11 items-center gap-1.5 bg-gradient-to-b from-[#FDE047] to-[#FACC15] px-4 text-sm font-bold text-[#1e293b]"
           >
             <Sparkles className="h-4 w-4" aria-hidden="true" />
             <span>점프!</span>
           </button>
         </div>
 
-        {/* 대형 5슬롯 장비창 (터치 시 즉시 벗기기 + 파티클) */}
-        <div className="rounded-[22px] border-[3px] border-[#1e293b] bg-[#F6EFE2] p-3">
+        {/* 캐릭터 착장 보드 (귀여운 2등신 실루엣 + 5슬롯 입체 소켓) */}
+        <div className="rounded-[22px] border-[3px] border-[#1e293b] bg-gradient-to-b from-[#E0F2FE] via-[#F0F9FF] to-[#E0F2FE] p-3 shadow-[inset_0_3px_0_rgba(255,255,255,0.85)]">
+          <div className="mb-2 flex items-center justify-between px-1">
+            <span className="rounded-full border-2 border-[#1e293b] bg-white px-2.5 py-0.5 text-xs font-extrabold text-[#1e293b]">
+              내 착장 보드
+            </span>
+            <span className="text-[11px] font-bold text-[#0369A1]">
+              눌러서 바로 벗기!
+            </span>
+          </div>
           <div className="relative mx-auto max-w-[310px] py-1">
-            {/* 배경 캐릭터 몸통 실루엣 SVG */}
+            {/* 귀여운 2등신 캐릭터 실루엣 SVG */}
             <svg
               viewBox="0 0 220 240"
-              className="pointer-events-none absolute inset-0 h-full w-full opacity-30"
+              className="pointer-events-none absolute inset-0 h-full w-full opacity-45"
               aria-hidden="true"
             >
-              <circle cx="110" cy="42" r="24" fill="#94A3B8" stroke="#475569" strokeWidth="3" />
-              <rect x="102" y="64" width="16" height="12" rx="4" fill="#94A3B8" />
-              <rect x="74" y="74" width="72" height="76" rx="18" fill="#94A3B8" stroke="#475569" strokeWidth="3" />
-              <path d="M74 88 L38 118 L48 132 L76 108 Z" fill="#94A3B8" stroke="#475569" strokeWidth="3" strokeLinejoin="round" />
-              <path d="M146 88 L182 118 L172 132 L144 108 Z" fill="#94A3B8" stroke="#475569" strokeWidth="3" strokeLinejoin="round" />
-              <rect x="80" y="150" width="24" height="66" rx="10" fill="#94A3B8" stroke="#475569" strokeWidth="3" />
-              <rect x="116" y="150" width="24" height="66" rx="10" fill="#94A3B8" stroke="#475569" strokeWidth="3" />
+              <circle cx="110" cy="48" r="32" fill="#7DD3FC" stroke="#0284C7" strokeWidth="3.5" />
+              <rect x="74" y="84" width="72" height="72" rx="26" fill="#7DD3FC" stroke="#0284C7" strokeWidth="3.5" />
+              <path d="M74 98 L36 122 L46 138 L76 118 Z" fill="#7DD3FC" stroke="#0284C7" strokeWidth="3.5" strokeLinejoin="round" />
+              <path d="M146 98 L184 122 L174 138 L144 118 Z" fill="#7DD3FC" stroke="#0284C7" strokeWidth="3.5" strokeLinejoin="round" />
+              <rect x="80" y="156" width="24" height="58" rx="12" fill="#7DD3FC" stroke="#0284C7" strokeWidth="3.5" />
+              <rect x="116" y="156" width="24" height="58" rx="12" fill="#7DD3FC" stroke="#0284C7" strokeWidth="3.5" />
             </svg>
 
             <div className="relative z-10 grid grid-cols-3 items-center gap-2.5">
@@ -392,7 +407,7 @@ export function ShopBoutiquePanel({
       </aside>
 
       {/* ======================== 오른쪽: '상점' / '내 옷장' 2단 모드 패널 ======================== */}
-      <section className="toy-block flex flex-col overflow-hidden bg-[#FFFDF9]">
+      <section className="toy-block flex flex-col overflow-hidden bg-white">
         {/* 1) 최상단 2단 모드 전환 장난감 블록 탭: 상점 | 내 옷장 */}
         <div className="grid grid-cols-2 gap-3 border-b-[4px] border-[#1e293b] bg-[#E0F2FE] p-3">
           <button
@@ -401,9 +416,9 @@ export function ShopBoutiquePanel({
               playSoundEffect('pop', false);
               setPanelMode('shop');
             }}
-            className={`toy-block-hud flex h-14 items-center justify-center gap-2 text-lg font-bold sm:text-xl ${
+            className={`toy-block-hud flex h-14 items-center justify-center gap-2 text-lg font-bold shadow-[inset_0_3px_0_rgba(255,255,255,0.45)] sm:text-xl ${
               panelMode === 'shop'
-                ? 'bg-gradient-to-b from-[#FB7185] to-[#E25432] text-white'
+                ? 'bg-gradient-to-b from-[#FB7185] to-[#EF4444] text-white'
                 : 'bg-white text-[#475569]'
             }`}
           >
@@ -418,9 +433,9 @@ export function ShopBoutiquePanel({
               setPanelMode('wardrobe');
               setPreviewItemId(null);
             }}
-            className={`toy-block-hud flex h-14 items-center justify-center gap-2 text-lg font-bold sm:text-xl ${
+            className={`toy-block-hud flex h-14 items-center justify-center gap-2 text-lg font-bold shadow-[inset_0_3px_0_rgba(255,255,255,0.45)] sm:text-xl ${
               panelMode === 'wardrobe'
-                ? 'bg-gradient-to-b from-[#6EE7B7] to-[#10B981] text-white'
+                ? 'bg-gradient-to-b from-[#34D399] to-[#059669] text-white'
                 : 'bg-white text-[#475569]'
             }`}
           >
@@ -429,57 +444,92 @@ export function ShopBoutiquePanel({
           </button>
         </div>
 
-        {/* 2) 모드별 상단 테마 헤더 (상점: 빨간 줄무늬 차양막 / 내 옷장: 파스텔 민트 옷장 + 랜덤 코디) */}
+        {/* 2) 모드별 상단 테마 헤더 (상점: 도톰한 3D 물결 차양막 / 내 옷장: 양쪽 문손잡이 드레스룸 프레임) */}
         {panelMode === 'shop' ? (
-          <div className="relative bg-[#FFF8EC]">
-            <div className="flex items-center justify-between border-b-2 border-[#1e293b] bg-[#3B302A] px-4 py-2 text-white">
-              <span className="text-base font-bold">보물 상점 ({SHOP_ITEMS.length}종)</span>
-              <span className="font-hud text-xs text-[#FACC15]">눌러서 미리 입어보기!</span>
+          <div className="relative bg-white">
+            <div className="flex items-center justify-between border-b-[3px] border-[#1e293b] bg-gradient-to-r from-[#EF4444] via-[#F97316] to-[#EF4444] px-4 py-2.5 text-white">
+              <span className="font-jua text-lg tracking-wide drop-shadow-[0_2px_0_#1e293b] sm:text-xl">
+                장난감 보물 상점 ({SHOP_ITEMS.length}종)
+              </span>
+              <span className="rounded-full border-2 border-[#1e293b] bg-[#FEF08A] px-3 py-0.5 text-xs font-extrabold text-[#1e293b]">
+                눌러서 미리 입어보기!
+              </span>
             </div>
+            {/* 도톰한 입체 물결(Scalloped) 3D 천막 + 하단 그림자 */}
             <svg
-              viewBox="0 0 800 38"
+              viewBox="0 0 800 54"
               preserveAspectRatio="none"
-              className="block h-7 w-full sm:h-8"
+              className="block h-10 w-full drop-shadow-[0_5px_0_rgba(30,41,59,0.2)] sm:h-12"
               aria-hidden="true"
             >
               {Array.from({ length: 10 }).map((_, idx) => {
                 const x = idx * 80;
                 return (
-                  <path
-                    key={idx}
-                    d={`M${x} 0 H${x + 80} V18 A40 18 0 0 1 ${x} 18 Z`}
-                    fill={idx % 2 === 0 ? '#E25432' : '#FFFDF9'}
-                    stroke="#1e293b"
-                    strokeWidth="2.4"
-                  />
+                  <g key={idx}>
+                    <path
+                      d={`M${x} 0 H${x + 80} V28 A40 24 0 0 1 ${x} 28 Z`}
+                      fill={idx % 2 === 0 ? '#EF4444' : '#FFFFFF'}
+                      stroke="#1e293b"
+                      strokeWidth="3"
+                    />
+                    <path
+                      d={`M${x + 6} 6 H${x + 74} V16 H${x + 6} Z`}
+                      fill={idx % 2 === 0 ? '#FCA5A5' : '#F1F5F9'}
+                      opacity="0.45"
+                    />
+                  </g>
                 );
               })}
             </svg>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b-[3px] border-[#1e293b] bg-gradient-to-r from-[#D1FAE5] to-[#A7F3D0] px-4 py-3">
-            <div className="flex items-center gap-2">
-              <DoorOpen className="h-6 w-6 text-[#065F46]" aria-hidden="true" />
-              <span className="text-lg font-bold text-[#065F46]">
-                내 옷장 · 누르면 바로 갈아입어요!
-              </span>
+          <div className="relative border-b-[4px] border-[#1e293b] bg-gradient-to-r from-[#A7F3D0] via-[#D1FAE5] to-[#A7F3D0] px-4 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full border-[3px] border-[#1e293b] bg-[#FACC15] shadow-[0_3px_0_#1e293b]">
+                  <DoorOpen className="h-5 w-5 text-[#1e293b]" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="font-jua text-lg leading-tight text-[#065F46] sm:text-xl">
+                    내 드레스룸 옷장
+                  </p>
+                  <p className="text-[11px] font-extrabold text-[#047857]">
+                    옷걸이 카드를 누르면 바로 갈아입어요!
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="hidden items-center gap-1.5 rounded-full border-2 border-[#1e293b] bg-[#FEF3C7] px-2.5 py-1 sm:inline-flex" aria-hidden="true">
+                  <span className="h-3 w-3 rounded-full border-2 border-[#1e293b] bg-[#F59E0B]" />
+                  <span className="h-4 w-0.5 bg-[#1e293b]/40" />
+                  <span className="h-3 w-3 rounded-full border-2 border-[#1e293b] bg-[#F59E0B]" />
+                </span>
+                <button
+                  type="button"
+                  onClick={handleRandomCoordi}
+                  className="toy-block-hud inline-flex h-11 items-center gap-1.5 bg-gradient-to-b from-[#FDE047] to-[#F59E0B] px-4 text-sm font-bold text-[#1e293b]"
+                >
+                  <Dices className="h-5 w-5" aria-hidden="true" />
+                  <span>랜덤 코디</span>
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={handleRandomCoordi}
-              className="toy-block-hud inline-flex h-11 items-center gap-1.5 bg-[#FACC15] px-4 text-sm font-bold text-[#1e293b]"
-            >
-              <Dices className="h-5 w-5" aria-hidden="true" />
-              <span>랜덤 코디</span>
-            </button>
           </div>
         )}
 
-        {/* 3) 아이콘 중심 5개 카테고리 장난감 탭 */}
-        <div className="border-b-[3px] border-[#1e293b] bg-white px-3 py-3">
+        {/* 3) 선명한 원색 장난감 블록 5개 카테고리 탭 */}
+        <div className="border-b-[3px] border-[#1e293b] bg-[#F8FAFC] px-3 py-3">
           <div className="grid grid-cols-5 gap-2">
-            {SLOTS_ORDER.map((slot) => {
+            {SLOTS_ORDER.map((slot, idx) => {
               const active = activeSlot === slot;
+              const activeColors = [
+                'from-[#FDE047] to-[#F59E0B] text-[#1e293b]',
+                'from-[#38BDF8] to-[#0284C7] text-white',
+                'from-[#4ADE80] to-[#16A34A] text-white',
+                'from-[#FB7185] to-[#E11D48] text-white',
+                'from-[#C084FC] to-[#7C3AED] text-white',
+              ];
               return (
                 <button
                   key={slot}
@@ -488,10 +538,10 @@ export function ShopBoutiquePanel({
                     playSoundEffect('pop', false);
                     setActiveSlot(slot);
                   }}
-                  className={`toy-block-hud flex min-h-[54px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs font-bold sm:flex-row sm:gap-1.5 sm:text-sm ${
+                  className={`toy-block-hud flex min-h-[54px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs font-bold shadow-[inset_0_3px_0_rgba(255,255,255,0.45)] sm:flex-row sm:gap-1.5 sm:text-sm ${
                     active
-                      ? 'bg-[#1e293b] text-[#FACC15]'
-                      : 'bg-[#F8FAFC] text-[#334155] hover:bg-[#FEF9C3]'
+                      ? `bg-gradient-to-b ${activeColors[idx % activeColors.length]}`
+                      : 'bg-white text-[#334155] hover:bg-[#E0F2FE]'
                   }`}
                 >
                   <SlotCategoryIcon slot={slot} className="h-5 w-5 shrink-0" />
@@ -502,14 +552,16 @@ export function ShopBoutiquePanel({
           </div>
         </div>
 
-        {/* 4) 스크롤 가능한 입체 선반 / 옷장 목록 (하단 32px 여유 공간) */}
+        {/* 4) 스크롤 가능한 입체 선반(상점) / 옷걸이 봉(내 옷장) 목록 */}
         <div
-          className={`space-y-6 p-4 pb-8 sm:p-5 sm:pb-10 ${
-            panelMode === 'wardrobe' ? 'bg-[#F0FDF4]' : 'bg-[#FBF9F4]'
+          className={`space-y-7 p-4 pb-10 sm:p-5 sm:pb-12 ${
+            panelMode === 'wardrobe'
+              ? 'bg-gradient-to-b from-[#ECFDF5] to-[#D1FAE5]'
+              : 'bg-gradient-to-b from-[#FFFFFF] to-[#F0F9FF]'
           }`}
         >
           {shelfRows.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#94A3B8] bg-white/80 py-14 text-center">
+            <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border-[3px] border-dashed border-[#94A3B8] bg-white/90 py-14 text-center">
               <p className="text-lg font-bold text-[#475569]">
                 아직 이 칸에 가진 아이템이 없어요!
               </p>
@@ -527,8 +579,17 @@ export function ShopBoutiquePanel({
           ) : (
             shelfRows.map((row, rowIdx) => (
               <div key={rowIdx} className="flex flex-col">
+                {/* 내 옷장 모드: 상단 가로 은색/우드 옷걸이 봉(Clothes Rod) */}
+                {panelMode === 'wardrobe' && (
+                  <div className="relative mb-1 flex items-center" aria-hidden="true">
+                    <span className="h-5 w-3 rounded-l-md border-[2.5px] border-[#1e293b] bg-[#D97706]" />
+                    <div className="h-3.5 flex-1 border-y-[2.5px] border-[#1e293b] bg-gradient-to-b from-[#F8FAFC] via-[#CBD5E1] to-[#94A3B8] shadow-[0_3px_0_rgba(30,41,59,0.2)]" />
+                    <span className="h-5 w-3 rounded-r-md border-[2.5px] border-[#1e293b] bg-[#D97706]" />
+                  </div>
+                )}
+
                 <div
-                  className={`grid gap-3.5 px-1 pb-2.5 ${
+                  className={`grid gap-3.5 px-1 pb-2 ${
                     compact ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'
                   }`}
                 >
@@ -541,153 +602,190 @@ export function ShopBoutiquePanel({
                     const isDefault = item.id === DEFAULT_EQUIPMENT[item.slot];
 
                     return (
-                      <div
-                        key={item.id}
-                        className={`flex flex-col justify-between gap-2 rounded-[22px] border-[3px] bg-white p-3 shadow-[0_5px_0_rgba(30,41,59,0.18)] transition-all ${
-                          isPreviewing
-                            ? 'border-[var(--accent)] bg-[#FFF7ED]'
-                            : isEquipped
-                              ? 'border-[#1e293b] ring-2 ring-[#FACC15]'
-                              : rv.border
-                        }`}
-                      >
-                        {/* 상단 클릭 영역 (상점: 체험 미리보기 / 내 옷장: 원터치 즉시 착탈) */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (panelMode === 'wardrobe') {
-                              if (isEquipped && !isDefault) {
-                                handleUnequipSlot(item.slot);
-                              } else {
-                                handleEquipItem(item);
-                              }
-                            } else {
-                              handleSelectPreview(item);
-                            }
-                          }}
-                          className="flex flex-col items-center gap-1.5 text-center"
-                        >
-                          {/* 등급 별(⭐) 아이콘 + 보유 중 뱃지 */}
-                          <div className="flex w-full items-center justify-between gap-1">
-                            <span
-                              className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 ${rv.badgeBg}`}
-                              aria-label={`등급 별 ${rv.stars}개`}
-                            >
-                              {Array.from({ length: rv.stars }).map((_, sIdx) => (
-                                <Star
-                                  key={sIdx}
-                                  className={`h-3.5 w-3.5 ${
-                                    item.rarity === 'legend'
-                                      ? 'fill-[#F59E0B] text-[#B45309]'
-                                      : item.rarity === 'hero'
-                                        ? 'fill-[#A855F7] text-[#6B21A8]'
-                                        : item.rarity === 'cute'
-                                          ? 'fill-[#38BDF8] text-[#0369A1]'
-                                          : 'fill-[#94A3B8] text-[#475569]'
-                                  }`}
-                                  aria-hidden="true"
-                                />
-                              ))}
-                            </span>
-
-                            {panelMode === 'shop' && isOwned && (
-                              <span className="rounded-full border border-[#10B981] bg-[#D1FAE5] px-2 py-0.5 text-[10px] font-extrabold text-[#065F46]">
-                                보유 중
-                              </span>
-                            )}
-                          </div>
-
-                          {/* 2.5배 대형 아이템 비주얼 + 등급별 파스텔 원형 후광 */}
-                          <div
-                            className="relative my-1 flex h-28 w-full items-center justify-center rounded-2xl sm:h-32"
-                            style={{ background: rv.glow }}
+                      <div key={item.id} className="flex flex-col items-center">
+                        {/* 내 옷장 모드: 옷걸이 봉에 대롱대롱 걸린 옷걸이 고리 SVG */}
+                        {panelMode === 'wardrobe' && (
+                          <svg
+                            viewBox="0 0 64 22"
+                            className="-mt-1.5 -mb-1 h-5 w-14 shrink-0"
+                            aria-hidden="true"
                           >
-                            <ShopItemPreviewSvg
-                              itemId={item.id}
-                              shirtColor={student.shirtColor}
-                              size={104}
+                            <path
+                              d="M32 2 C36 2 37 7 32 9 L32 13 M12 21 L32 12 L52 21"
+                              fill="none"
+                              stroke="#1e293b"
+                              strokeWidth="3.2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
                             />
-                          </div>
+                            <path
+                              d="M12 21 L32 12 L52 21"
+                              fill="none"
+                              stroke="#F59E0B"
+                              strokeWidth="1.4"
+                              strokeLinecap="round"
+                            />
+                          </svg>
+                        )}
 
-                          <p className="w-full truncate text-sm font-extrabold text-[#1e293b] sm:text-base">
-                            {item.name}
-                          </p>
-                        </button>
+                        <div
+                          className={`relative flex w-full flex-1 flex-col justify-between gap-2 rounded-[22px] border-[3px] bg-white p-3 shadow-[0_6px_0_rgba(30,41,59,0.22)] transition-all ${
+                            isPreviewing
+                              ? 'border-[#F97316] bg-[#FFF7ED] ring-2 ring-[#FDBA74]'
+                              : isEquipped
+                                ? 'border-[#0284C7] bg-[#F0F9FF] ring-2 ring-[#FACC15]'
+                                : 'border-[#1e293b]'
+                          }`}
+                        >
+                          {/* 상점 미리보기 뱃지 / 옷장 입는 중 리본 뱃지 */}
+                          {panelMode === 'shop' && isPreviewing && (
+                            <span className="animate-pop-in absolute -top-3 left-1/2 z-20 -translate-x-1/2 rounded-full border-2 border-[#1e293b] bg-[#F97316] px-2.5 py-0.5 text-[10px] font-extrabold whitespace-nowrap text-white shadow-[0_2px_0_#1e293b]">
+                              미리 입어보는 중!
+                            </span>
+                          )}
+                          {panelMode === 'wardrobe' && isEquipped && (
+                            <span className="animate-pop-in absolute -top-3 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-2.5 py-0.5 text-[10px] font-extrabold whitespace-nowrap text-[#1e293b] shadow-[0_2px_0_#1e293b]">
+                              <Sparkles className="h-3 w-3" aria-hidden="true" />
+                              <span>입는 중!</span>
+                            </span>
+                          )}
 
-                        {/* 하단 액션 버튼 */}
-                        {panelMode === 'wardrobe' ? (
-                          isEquipped ? (
-                            !isDefault ? (
+                          {/* 상단 클릭 영역 (상점: 체험 미리보기 / 내 옷장: 원터치 즉시 착탈) */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (panelMode === 'wardrobe') {
+                                if (isEquipped && !isDefault) {
+                                  handleUnequipSlot(item.slot);
+                                } else {
+                                  handleEquipItem(item);
+                                }
+                              } else {
+                                handleSelectPreview(item);
+                              }
+                            }}
+                            className="flex flex-col items-center gap-1.5 text-center"
+                          >
+                            {/* 등급 별(⭐) 아이콘 + 보유 중 뱃지 */}
+                            <div className="flex w-full items-center justify-between gap-1">
+                              <span
+                                className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 ${rv.badgeBg}`}
+                                aria-label={`등급 별 ${rv.stars}개`}
+                              >
+                                {Array.from({ length: rv.stars }).map((_, sIdx) => (
+                                  <Star
+                                    key={sIdx}
+                                    className={`h-3.5 w-3.5 ${
+                                      item.rarity === 'legend'
+                                        ? 'fill-[#F59E0B] text-[#B45309]'
+                                        : item.rarity === 'hero'
+                                          ? 'fill-[#A855F7] text-[#6B21A8]'
+                                          : item.rarity === 'cute'
+                                            ? 'fill-[#38BDF8] text-[#0369A1]'
+                                            : 'fill-[#94A3B8] text-[#475569]'
+                                    }`}
+                                    aria-hidden="true"
+                                  />
+                                ))}
+                              </span>
+
+                              {panelMode === 'shop' && isOwned && (
+                                <span className="rounded-full border border-[#10B981] bg-[#D1FAE5] px-2 py-0.5 text-[10px] font-extrabold text-[#065F46]">
+                                  보유 중
+                                </span>
+                              )}
+                            </div>
+
+                            {/* 2.5배 대형 아이템 비주얼 + 등급별 파스텔 원형 후광 */}
+                            <div
+                              className="relative my-1 flex h-28 w-full items-center justify-center rounded-2xl sm:h-32"
+                              style={{ background: rv.glow }}
+                            >
+                              <ShopItemPreviewSvg
+                                itemId={item.id}
+                                shirtColor={student.shirtColor}
+                                size={104}
+                              />
+                            </div>
+
+                            <p className="w-full truncate text-sm font-extrabold text-[#1e293b] sm:text-base">
+                              {item.name}
+                            </p>
+                          </button>
+
+                          {/* 하단 액션 버튼 (상점: 노란 가격표 스티커 / 내 옷장: 입기·벗기) */}
+                          {panelMode === 'wardrobe' ? (
+                            isEquipped ? (
+                              !isDefault ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleUnequipSlot(item.slot)}
+                                  className="toy-block-hud inline-flex h-11 w-full items-center justify-center gap-1 bg-[#FEE2E2] text-sm font-bold text-[#DC2626]"
+                                >
+                                  <X className="h-4 w-4" aria-hidden="true" />
+                                  <span>벗기</span>
+                                </button>
+                              ) : (
+                                <div className="inline-flex h-11 w-full items-center justify-center gap-1 rounded-2xl border-2 border-[#CBD5E1] bg-[#F8FAFC] text-xs font-bold text-[#64748B]">
+                                  <Check className="h-4 w-4" aria-hidden="true" />
+                                  <span>기본 착용</span>
+                                </div>
+                              )
+                            ) : (
                               <button
                                 type="button"
-                                onClick={() => handleUnequipSlot(item.slot)}
-                                className="toy-block-hud inline-flex h-11 w-full items-center justify-center gap-1 bg-[#FEE2E2] text-sm font-bold text-[#DC2626]"
+                                onClick={() => handleEquipItem(item)}
+                                className="toy-block-hud h-11 w-full bg-gradient-to-b from-[#34D399] to-[#059669] text-sm font-bold text-white"
                               >
-                                <X className="h-4 w-4" aria-hidden="true" />
-                                <span>착용 중 · 벗기</span>
+                                입기!
                               </button>
-                            ) : (
-                              <div className="inline-flex h-11 w-full items-center justify-center gap-1 rounded-2xl border-2 border-[#CBD5E1] bg-[#F8FAFC] text-xs font-bold text-[#64748B]">
-                                <Check className="h-4 w-4" aria-hidden="true" />
-                                <span>기본 착용</span>
-                              </div>
                             )
-                          ) : (
+                          ) : isEquipped ? (
+                            <div className="inline-flex h-11 w-full items-center justify-center gap-1 rounded-2xl border-2 border-[#10B981] bg-[#D1FAE5] text-sm font-bold text-[#065F46]">
+                              <Check className="h-4 w-4" aria-hidden="true" />
+                              <span>입는 중!</span>
+                            </div>
+                          ) : isOwned ? (
                             <button
                               type="button"
                               onClick={() => handleEquipItem(item)}
-                              className="toy-block-hud h-11 w-full bg-[#10B981] text-sm font-bold text-white"
+                              className="toy-block-hud h-11 w-full bg-[#38BDF8] text-sm font-bold text-white"
                             >
                               입기!
                             </button>
-                          )
-                        ) : isEquipped ? (
-                          <div className="inline-flex h-11 w-full items-center justify-center gap-1 rounded-2xl border-2 border-[#10B981] bg-[#D1FAE5] text-sm font-bold text-[#065F46]">
-                            <Check className="h-4 w-4" aria-hidden="true" />
-                            <span>착용 중</span>
-                          </div>
-                        ) : isOwned ? (
-                          <button
-                            type="button"
-                            onClick={() => handleEquipItem(item)}
-                            className="toy-block-hud h-11 w-full bg-[#1e293b] text-sm font-bold text-white"
-                          >
-                            입기!
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              canAfford ? handleBuyItem(item) : handleSelectPreview(item)
-                            }
-                            className={`toy-block-hud font-hud inline-flex h-11 w-full items-center justify-center gap-1.5 text-base ${
-                              canAfford
-                                ? 'bg-[#FACC15] text-[#1e293b]'
-                                : 'bg-[#F1F5F9] text-[#64748B]'
-                            }`}
-                          >
-                            <CoinSvg size={18} />
-                            <span>{item.price}</span>
-                          </button>
-                        )}
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                canAfford ? handleBuyItem(item) : handleSelectPreview(item)
+                              }
+                              className={`toy-block-hud font-hud inline-flex h-11 w-full items-center justify-center gap-1.5 text-base ${
+                                canAfford
+                                  ? 'bg-gradient-to-b from-[#FEF08A] to-[#FACC15] text-[#1e293b]'
+                                  : 'bg-[#F1F5F9] text-[#64748B]'
+                              }`}
+                            >
+                              <CoinSvg size={18} />
+                              <span>{item.price}</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
                 </div>
 
-                {/* 입체 나무 선반 (상점: 원목 브라운 / 내 옷장: 파스텔 민트-우드) */}
-                <div className="relative">
-                  <div
-                    className={`h-2.5 w-full rounded-t border-x-[3px] border-t-[3px] border-[#1e293b] ${
-                      panelMode === 'wardrobe' ? 'bg-[#6EE7B7]' : 'bg-[#D9A773]'
-                    }`}
-                  />
-                  <div
-                    className={`h-3 w-full rounded-b border-[3px] border-[#1e293b] ${
-                      panelMode === 'wardrobe' ? 'bg-[#34D399]' : 'bg-[#A67546]'
-                    }`}
-                  />
-                </div>
+                {/* 상점 모드: 두툼한 3D 원목 진열대 선반 + 양쪽 나무 받침대 */}
+                {panelMode === 'shop' && (
+                  <div className="relative" aria-hidden="true">
+                    <div className="h-3 w-full rounded-t-lg border-x-[3px] border-t-[3px] border-[#1e293b] bg-[#E6B882]" />
+                    <div className="h-4 w-full rounded-b-lg border-[3px] border-[#1e293b] bg-gradient-to-b from-[#C5894B] to-[#9A6332] shadow-[0_5px_0_rgba(30,41,59,0.22)]" />
+                    <div className="flex justify-between px-8">
+                      <div className="h-3 w-7 rounded-b-md border-x-[3px] border-b-[3px] border-[#1e293b] bg-[#854D27]" />
+                      <div className="h-3 w-7 rounded-b-md border-x-[3px] border-b-[3px] border-[#1e293b] bg-[#854D27]" />
+                    </div>
+                  </div>
+                )}
               </div>
             ))
           )}

@@ -224,6 +224,8 @@ export function StudentPage({
     setAvatarJumping(true);
     const pick = AVATAR_GREETINGS[Math.floor(Math.random() * AVATAR_GREETINGS.length)];
     setAvatarBubble(pick);
+    bubblePopKeyRef.current += 1;
+    setBubblePopKey(bubblePopKeyRef.current);
     if (avatarJumpTimerRef.current !== null) {
       window.clearTimeout(avatarJumpTimerRef.current);
     }
@@ -236,6 +238,12 @@ export function StudentPage({
   const [statusModalOpen, setStatusModalOpen] = useState<boolean>(false);
   const [statusDraft, setStatusDraft] = useState<string>('');
   const [moodDraft, setMoodDraft] = useState<string>('best');
+
+  // 메인 로비 말풍선 — 3D 캐릭터 머리 움직임을 부드럽게 따라가는 스프링 추적 (lerp 0.14)
+  const lobbyAvatarAnchorRef = useRef<HTMLButtonElement | null>(null);
+  const lobbyBubbleFollowRef = useRef<HTMLDivElement | null>(null);
+  const bubblePopKeyRef = useRef<number>(1);
+  const [bubblePopKey, setBubblePopKey] = useState<number>(1);
 
   // 메인 로비 3개 메뉴 테마 입장 애니메이션 상태 (중복 터치 방지)
   const [lobbyTransition, setLobbyTransition] = useState<{
@@ -353,6 +361,38 @@ export function StudentPage({
       SoundManager.startBgm('lobby', !bgmEnabled);
     }
   }, [activeRoomCode, soloPlaying, bgmEnabled, lobbyView]);
+
+  // 메인 로비 말풍선 — 3D 캐릭터 머리 움직임을 부드럽게 따라가는 스프링 추적 (lerp 0.14)
+  useEffect(() => {
+    if (activeRoomCode.length === 4 || !loggedInStudentId || lobbyView !== 'hub') {
+      return;
+    }
+    let rafId = 0;
+    let baselineTop: number | null = null;
+    let currentY = 0;
+
+    const tick = () => {
+      const anchor = lobbyAvatarAnchorRef.current;
+      const follower = lobbyBubbleFollowRef.current;
+      if (anchor && follower) {
+        const innerAnimated = anchor.querySelector(
+          '.animate-cutout-bounce-sway, .animate-celebrate-jump, .animate-jump-hop',
+        ) as HTMLElement | null;
+        const targetEl = innerAnimated ?? anchor;
+        const rect = targetEl.getBoundingClientRect();
+        if (baselineTop === null) {
+          baselineTop = rect.top;
+        }
+        const rawDelta = Math.max(-36, Math.min(18, rect.top - baselineTop));
+        currentY += (rawDelta - currentY) * 0.14;
+        follower.style.transform = `translate3d(0, ${currentY.toFixed(2)}px, 0)`;
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [activeRoomCode, loggedInStudentId, lobbyView]);
 
   useEffect(() => {
     return () => {
@@ -606,6 +646,8 @@ export function StudentPage({
     if (cleaned) {
       setAvatarBubble(cleaned);
     }
+    bubblePopKeyRef.current += 1;
+    setBubblePopKey(bubblePopKeyRef.current);
     const nextMood = moodId !== undefined ? moodId : loggedInProfile.todayMood;
     const updatedStudent: StudentProfile = {
       ...loggedInProfile,
@@ -1260,41 +1302,60 @@ export function StudentPage({
                   </div>
                 )}
 
-                {/* 캐릭터 머리 바로 위 말풍선 (클릭 시 말풍선·오늘의 기분 편집 모달 열림) */}
-                <div className="relative z-20 flex min-h-0 flex-1 flex-col items-center justify-end">
-                  <button
-                    type="button"
-                    onClick={openStatusMoodModal}
-                    className="animate-pop-in relative z-30 -mb-3 flex max-w-[94%] flex-wrap items-center justify-center gap-1.5 rounded-2xl border-[3px] border-[#1e293b] bg-[#FEF08A] px-3.5 py-1.5 text-base font-bold text-[#1e293b] shadow-[0_5px_0_#1e293b] transition-transform active:translate-y-0.5 sm:px-4 sm:py-2 sm:text-lg"
-                    aria-label="오늘의 말풍선과 기분 바꾸기"
+                {/* 캐릭터 머리 위 안전 높이 확보 + 스프링 추적 + 몽글몽글 곡선 꼬리 말풍선 */}
+                <div className="relative z-20 flex min-h-0 flex-1 flex-col items-center justify-end pt-1">
+                  <div
+                    ref={lobbyBubbleFollowRef}
+                    className="relative z-30 mb-3 flex w-full justify-center will-change-transform sm:mb-4"
                   >
-                    {getMoodOption(loggedInProfile.todayMood) && (
-                      <span
-                        className="rounded-full border-2 border-[#1e293b] px-2 py-0.5 text-xs font-extrabold text-[#1e293b]"
-                        style={{
-                          backgroundColor: getMoodOption(loggedInProfile.todayMood)!.color,
-                        }}
+                    <div className="animate-bubble-gentle-float max-w-[95%]">
+                      <button
+                        key={bubblePopKey}
+                        type="button"
+                        onClick={openStatusMoodModal}
+                        className="animate-bubble-elastic-pop relative flex flex-wrap items-center justify-center gap-2 rounded-[26px] border-[3.5px] border-[#1e293b] bg-gradient-to-b from-[#FFFFFF] via-[#FFFDF2] to-[#FEF9C3] px-4 py-2 text-lg font-bold text-[#1e293b] shadow-[0_5px_0_#1e293b,inset_0_3px_0_rgba(255,255,255,0.95)] transition-transform active:translate-y-0.5 sm:px-5 sm:py-2.5 sm:text-xl"
+                        aria-label="오늘의 말풍선과 기분 바꾸기"
                       >
-                        {getMoodOption(loggedInProfile.todayMood)!.badge}
-                      </span>
-                    )}
-                    <span className="truncate">
-                      {avatarJumping
-                        ? avatarBubble
-                        : loggedInProfile.statusMessage || avatarBubble}
-                    </span>
-                    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-[#1e293b] bg-white text-[#1e293b]">
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                    </span>
-                    {/* 말풍선 꼬리(아래 화살표) */}
-                    <span
-                      className="pointer-events-none absolute -bottom-2.5 left-1/2 h-4 w-4 -translate-x-1/2 rotate-45 border-r-[3px] border-b-[3px] border-[#1e293b] bg-[#FEF08A]"
-                      aria-hidden="true"
-                    />
-                  </button>
+                        {getMoodOption(loggedInProfile.todayMood) && (
+                          <span
+                            className="shrink-0 rounded-full border-2 border-[#1e293b] px-2.5 py-0.5 text-xs font-extrabold text-[#1e293b] shadow-[0_2px_0_rgba(30,41,59,0.2)] sm:text-sm"
+                            style={{
+                              backgroundColor: getMoodOption(loggedInProfile.todayMood)!.color,
+                            }}
+                          >
+                            {getMoodOption(loggedInProfile.todayMood)!.badge}
+                          </span>
+                        )}
+                        <span className="font-jua leading-snug tracking-wide text-[#1e293b]">
+                          {avatarJumping
+                            ? avatarBubble
+                            : loggedInProfile.statusMessage || avatarBubble}
+                        </span>
+                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-[#1e293b] bg-white text-[#1e293b] shadow-[0_2px_0_#1e293b]">
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        </span>
+                        {/* 캐릭터 쪽으로 귀엽게 휘어진 곡선 꼬리 SVG */}
+                        <svg
+                          viewBox="0 0 28 18"
+                          className="pointer-events-none absolute -bottom-[15px] left-1/2 h-4 w-7 -translate-x-1/2"
+                          aria-hidden="true"
+                        >
+                          <path
+                            d="M 4 0 Q 10 12 20 15 Q 15 8 19 0 Z"
+                            fill="#FEF9C3"
+                            stroke="#1e293b"
+                            strokeWidth="3.2"
+                            strokeLinejoin="round"
+                          />
+                          <line x1="6" y1="0" x2="18" y2="0" stroke="#FEF9C3" strokeWidth="4" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
 
-                  {/* 좌측 카드 세로 높이의 65~75%를 꽉 채우는 초대형 3D 캐릭터 */}
+                  {/* 좌측 카드 세로 높이의 65~75%를 꽉 채우는 초대형 3D 캐릭터 (모자/왕관 가림 방지) */}
                   <button
+                    ref={lobbyAvatarAnchorRef}
                     type="button"
                     onClick={handleTapLobbyAvatar}
                     className={`relative z-10 flex items-center justify-center focus:outline-none ${
@@ -1310,11 +1371,11 @@ export function StudentPage({
                   >
                     <StudentAvatar
                       student={loggedInProfile}
-                      size={280}
+                      size={270}
                       mood={avatarJumping ? 'jumping' : 'idle'}
                       highlighted
                       hideShadow
-                      className="[&>div]:!h-[clamp(240px,54dvh,470px)] [&>div]:!w-auto [&>div]:aspect-[108/132]"
+                      className="[&>div]:!h-[clamp(220px,48dvh,420px)] [&>div]:!w-auto [&>div]:aspect-[108/132]"
                     />
                   </button>
                 </div>
@@ -1814,6 +1875,119 @@ export function StudentPage({
             onPlayingChange={setSoloPlaying}
           />
         </div>
+        {renderLobbyTransitionOverlay()}
+      </div>
+    );
+  }
+
+  // ======================== 아바타 꾸미기 상점 화면 (맑은 하늘 도트 배경 + 투명 플로팅 Toy Block HUD) ========================
+  if (
+    activeRoomCode.length !== 4 &&
+    loggedInStudentId &&
+    loggedInProfile &&
+    lobbyView === 'shop'
+  ) {
+    return (
+      <div
+        className="toy-sky-bg relative min-h-[100dvh] w-full overflow-x-hidden px-3 pt-3 text-[var(--text)] select-none sm:px-5 sm:pt-4"
+        style={{ paddingBottom: 'max(36px, env(safe-area-inset-bottom))' }}
+      >
+        {/* 천천히 떠다니는 둥근 구름 배경 SVG */}
+        <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
+          <svg
+            viewBox="0 0 180 80"
+            className="animate-toy-cloud absolute top-4 left-[4%] w-36 opacity-80 sm:w-48"
+          >
+            <path
+              d="M36 64 H144 A22 22 0 0 0 144 22 A28 28 0 0 0 94 14 A30 30 0 0 0 42 26 A20 20 0 0 0 36 64 Z"
+              fill="#FFFFFF"
+            />
+          </svg>
+          <svg
+            viewBox="0 0 180 80"
+            className="animate-toy-cloud absolute top-12 right-[6%] w-40 opacity-75 sm:w-56"
+            style={{ animationDelay: '-6s' }}
+          >
+            <path
+              d="M36 64 H144 A22 22 0 0 0 144 22 A28 28 0 0 0 94 14 A30 30 0 0 0 42 26 A20 20 0 0 0 36 64 Z"
+              fill="#FFFFFF"
+            />
+          </svg>
+        </div>
+
+        {/* 투명 플로팅 장난감 HUD 상단 바 (베이지 띠 완전 제거) */}
+        <header className="relative z-10 mx-auto mb-4 grid max-w-6xl grid-cols-[1fr_auto_1fr] items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              playSoundEffect('pop', soloMuted);
+              setLobbyView('hub');
+            }}
+            className="toy-block-hud inline-flex h-11 items-center gap-1.5 justify-self-start bg-[#FACC15] px-3.5 text-sm font-bold text-[#1e293b] sm:h-12 sm:px-5 sm:text-lg"
+          >
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+            <span>로비로</span>
+          </button>
+
+          <h1
+            className="toy-block-title pointer-events-none justify-self-center overflow-visible px-2 py-1 text-center leading-snug whitespace-nowrap text-white"
+            style={{ fontSize: 'clamp(20px, 3.2vw, 38px)' }}
+          >
+            {loggedInProfile.name}의 아바타 상점
+          </h1>
+
+          <div className="flex shrink-0 items-center gap-1.5 justify-self-end sm:gap-2">
+            <span className="toy-block-hud font-hud inline-flex h-11 items-center gap-1.5 bg-[#FEF08A] px-3 text-base text-[#1e293b] sm:h-12 sm:px-3.5 sm:text-lg">
+              <CoinSvg size={18} />
+              <span>{getStudentCoins(loggedInProfile)}</span>
+            </span>
+            <button
+              type="button"
+              onClick={handleToggleBgm}
+              aria-label={bgmEnabled ? '배경음악 끄기' : '배경음악 켜기'}
+              className={`toy-block-hud flex h-11 items-center gap-1 px-2.5 text-xs font-bold sm:h-12 sm:px-3 sm:text-sm ${
+                bgmEnabled ? 'bg-[#A78BFA] text-white' : 'bg-[#E2E8F0] text-[#64748B]'
+              }`}
+            >
+              <Music className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
+              <span className="hidden lg:inline">BGM</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleSfx}
+              aria-label={sfxEnabled ? '효과음 끄기' : '효과음 켜기'}
+              className={`toy-block-hud flex h-11 w-11 items-center justify-center sm:h-12 sm:w-12 ${
+                sfxEnabled ? 'bg-[#38BDF8] text-white' : 'bg-[#E2E8F0] text-[#64748B]'
+              }`}
+            >
+              {sfxEnabled ? (
+                <Volume2 className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
+              ) : (
+                <VolumeX className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playSoundEffect('pop', soloMuted);
+                handleLogoutStudent();
+              }}
+              aria-label="로그아웃"
+              className="toy-block-hud inline-flex h-11 items-center gap-1 bg-[#FB7185] px-2.5 text-xs font-bold text-white sm:h-12 sm:px-3.5 sm:text-sm"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden md:inline">로그아웃</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="relative z-10 mx-auto max-w-6xl">
+          <ShopBoutiquePanel
+            student={loggedInProfile}
+            onBuy={handleHomeShopBuy}
+            onEquip={handleHomeShopEquip}
+          />
+        </main>
         {renderLobbyTransitionOverlay()}
       </div>
     );
