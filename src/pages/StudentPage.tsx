@@ -10,6 +10,7 @@ import {
   KeyRound,
   Layers,
   LogOut,
+  Music,
   Pause,
   RefreshCw,
   ShoppingBag,
@@ -24,7 +25,7 @@ import {
   getStudentCoins,
   purchaseShopItem,
 } from '../domain/shopCatalog';
-import { playSoundEffect } from '../domain/sound';
+import { playSoundEffect, SoundManager } from '../domain/sound';
 import { speakKorean } from '../domain/tts';
 import {
   fetchRosterFromServer,
@@ -162,8 +163,28 @@ export function StudentPage({
   const [avatarBubble, setAvatarBubble] = useState<string | null>(null);
   const [avatarJumping, setAvatarJumping] = useState<boolean>(false);
   const avatarJumpTimerRef = useRef<number | null>(null);
-  const [soloMuted, setSoloMuted] = useState<boolean>(false);
-  const [, setSoloPlaying] = useState<boolean>(false);
+  const [bgmEnabled, setBgmEnabled] = useState<boolean>(() => SoundManager.isBgmEnabled());
+  const [sfxEnabled, setSfxEnabled] = useState<boolean>(() => SoundManager.isSfxEnabled());
+  const [soloPlaying, setSoloPlaying] = useState<boolean>(false);
+  const soloMuted = !sfxEnabled;
+
+  const handleToggleBgm = () => {
+    const next = !bgmEnabled;
+    setBgmEnabled(next);
+    SoundManager.setBgmEnabled(next);
+    if (next) {
+      playSoundEffect('pop', !sfxEnabled);
+    }
+  };
+
+  const handleToggleSfx = () => {
+    const next = !sfxEnabled;
+    setSfxEnabled(next);
+    SoundManager.setSfxEnabled(next);
+    if (next) {
+      playSoundEffect('pop', false);
+    }
+  };
 
   const AVATAR_GREETINGS = [
     '안녕! 오늘도 신나게 놀자!',
@@ -240,6 +261,24 @@ export function StudentPage({
     const initLoggedIn = directSimStudentId ?? loadLoggedInStudentId();
     return cleanedInitialCode.length === 4 && initLoggedIn ? cleanedInitialCode : '';
   });
+
+  // 로비 / 아바타 상점 / 게임 선택 화면에서 110 BPM 장난감 상자 BGM 자동 크로스페이드
+  useEffect(() => {
+    if (activeRoomCode.length === 4) {
+      SoundManager.stopBgm();
+      return;
+    }
+    if (!soloPlaying) {
+      SoundManager.setFeverMode(false);
+      SoundManager.startBgm('lobby', !bgmEnabled);
+    }
+  }, [activeRoomCode, soloPlaying, bgmEnabled, lobbyView]);
+
+  useEffect(() => {
+    return () => {
+      SoundManager.stopBgm();
+    };
+  }, []);
   const [selectedStudentId, setSelectedStudentId] = useState<StudentId | null>(
     () => directSimStudentId ?? loadLoggedInStudentId(),
   );
@@ -831,7 +870,7 @@ export function StudentPage({
                 </h1>
               </div>
 
-              {/* 우측: 코인 카운터 · 음소거 · 로그아웃 */}
+              {/* 우측: 코인 카운터 · BGM 토글 · 효과음 토글 · 로그아웃 */}
               <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
                 <div className="toy-block-hud font-hud flex h-12 items-center gap-1.5 bg-[#FEF08A] px-3.5 text-lg text-[#1e293b] sm:text-xl">
                   <CoinSvg size={20} />
@@ -840,20 +879,30 @@ export function StudentPage({
 
                 <button
                   type="button"
-                  onClick={() => {
-                    const nextMuted = !soloMuted;
-                    setSoloMuted(nextMuted);
-                    if (!nextMuted) playSoundEffect('pop', false);
-                  }}
-                  aria-label={soloMuted ? '소리 켜기' : '소리 끄기'}
-                  className={`toy-block-hud flex h-12 w-12 items-center justify-center ${
-                    soloMuted ? 'bg-[#E2E8F0] text-[#64748B]' : 'bg-[#38BDF8] text-white'
+                  onClick={handleToggleBgm}
+                  aria-label={bgmEnabled ? '배경음악 끄기' : '배경음악 켜기'}
+                  title={bgmEnabled ? '배경음악 켜짐' : '배경음악 꺼짐'}
+                  className={`toy-block-hud flex h-12 items-center gap-1 px-3 text-xs font-bold sm:text-sm ${
+                    bgmEnabled ? 'bg-[#A78BFA] text-white' : 'bg-[#E2E8F0] text-[#64748B]'
                   }`}
                 >
-                  {soloMuted ? (
-                    <VolumeX className="h-6 w-6" aria-hidden="true" />
-                  ) : (
+                  <Music className="h-5 w-5" aria-hidden="true" />
+                  <span className="hidden sm:inline">{bgmEnabled ? 'BGM' : 'BGM 끔'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleSfx}
+                  aria-label={sfxEnabled ? '효과음 끄기' : '효과음 켜기'}
+                  title={sfxEnabled ? '효과음 켜짐' : '효과음 꺼짐'}
+                  className={`toy-block-hud flex h-12 w-12 items-center justify-center ${
+                    sfxEnabled ? 'bg-[#38BDF8] text-white' : 'bg-[#E2E8F0] text-[#64748B]'
+                  }`}
+                >
+                  {sfxEnabled ? (
                     <Volume2 className="h-6 w-6" aria-hidden="true" />
+                  ) : (
+                    <VolumeX className="h-6 w-6" aria-hidden="true" />
                   )}
                 </button>
 
@@ -1154,20 +1203,27 @@ export function StudentPage({
                 </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    const nextMuted = !soloMuted;
-                    setSoloMuted(nextMuted);
-                    if (!nextMuted) playSoundEffect('pop', false);
-                  }}
-                  aria-label={soloMuted ? '소리 켜기' : '소리 끄기'}
-                  className={`toy-block-hud flex h-10 w-10 items-center justify-center ${
-                    soloMuted ? 'bg-[#E2E8F0] text-[#64748B]' : 'bg-[#38BDF8] text-white'
+                  onClick={handleToggleBgm}
+                  aria-label={bgmEnabled ? '배경음악 끄기' : '배경음악 켜기'}
+                  className={`toy-block-hud flex h-10 items-center gap-1 px-2.5 text-xs font-bold ${
+                    bgmEnabled ? 'bg-[#A78BFA] text-white' : 'bg-[#E2E8F0] text-[#64748B]'
                   }`}
                 >
-                  {soloMuted ? (
-                    <VolumeX className="h-4 w-4" aria-hidden="true" />
-                  ) : (
+                  <Music className="h-4 w-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">BGM</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleToggleSfx}
+                  aria-label={sfxEnabled ? '효과음 끄기' : '효과음 켜기'}
+                  className={`toy-block-hud flex h-10 w-10 items-center justify-center ${
+                    sfxEnabled ? 'bg-[#38BDF8] text-white' : 'bg-[#E2E8F0] text-[#64748B]'
+                  }`}
+                >
+                  {sfxEnabled ? (
                     <Volume2 className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <VolumeX className="h-4 w-4" aria-hidden="true" />
                   )}
                 </button>
                 <button

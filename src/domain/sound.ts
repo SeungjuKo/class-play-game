@@ -1,43 +1,168 @@
 import type { GameType, SoundEffectType } from './types';
 
+const SOUND_PREFS_STORAGE_KEY = 'classplay.soundPrefs.v1';
+
+interface SoundPrefs {
+  bgmEnabled: boolean;
+  sfxEnabled: boolean;
+}
+
+function loadSoundPrefs(): SoundPrefs {
+  if (typeof window === 'undefined') {
+    return { bgmEnabled: true, sfxEnabled: true };
+  }
+  try {
+    const raw = window.localStorage.getItem(SOUND_PREFS_STORAGE_KEY);
+    if (!raw) return { bgmEnabled: true, sfxEnabled: true };
+    const parsed = JSON.parse(raw) as Partial<SoundPrefs>;
+    return {
+      bgmEnabled: typeof parsed.bgmEnabled === 'boolean' ? parsed.bgmEnabled : true,
+      sfxEnabled: typeof parsed.sfxEnabled === 'boolean' ? parsed.sfxEnabled : true,
+    };
+  } catch {
+    return { bgmEnabled: true, sfxEnabled: true };
+  }
+}
+
+function saveSoundPrefs(prefs: SoundPrefs): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SOUND_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // 스토리지 접근 실패는 무시
+  }
+}
+
+interface AudioBuses {
+  ctx: AudioContext;
+  masterGain: GainNode;
+  bgmGain: GainNode;
+  sfxGain: GainNode;
+}
+
+const MAX_BGM_BUS_GAIN = 0.18;
+const MAX_SFX_BUS_GAIN = 0.25;
+
 let sharedAudioContext: AudioContext | null = null;
-let sharedMasterNode: AudioNode | null = null;
-let bgmVolume = 0.7;
+let sharedBuses: AudioBuses | null = null;
+let soundPrefs: SoundPrefs = loadSoundPrefs();
+let bgmVolume = 0.75;
 let sfxVolume = 0.85;
 let bgmTempoMultiplier = 1.0;
 let lastSfxTimestamp = 0;
+let lifecycleListenersAttached = false;
 
 /**
- * 모든 효과음/BGM이 거치는 마스터 리미터(Gain -> DynamicsCompressor -> Destination).
- * 여러 버튼/음표가 겹쳐도 디지털 클리핑(찌직·찢어지는 큰 소음)을 원천 차단한다.
+ * 분리된 오디오 버스 + 마스터 리미터(DynamicsCompressorNode) 구축:
+ *   bgmGain (<= 0.18) ──┐
+ *                       ├──> masterGain ──> DynamicsCompressorNode ──> destination
+ *   sfxGain (<= 0.25) ──┘
+ * BGM이 효과음을 덮지 않으며, 동시 타격에도 절대 클리핑/폭음이 발생하지 않는다.
  */
-function getMasterOutput(ctx: AudioContext): AudioNode {
-  if (sharedMasterNode && sharedAudioContext === ctx) {
-    return sharedMasterNode;
+function getAudioBuses(ctx: AudioContext): AudioBuses {
+  if (sharedBuses && sharedBuses.ctx === ctx) {
+    return sharedBuses;
   }
 
+  const masterGain = ctx.createGain();
+  masterGain.gain.setValueAtTime(1.0, ctx.currentTime);
+
+  const bgmGain = ctx.createGain();
+  const initialBgmTarget =
+    soundPrefs.bgmEnabled && !bgmMuted ? MAX_BGM_BUS_GAIN * bgmVolume : 0.0001;
+  bgmGain.gain.setValueAtTime(initialBgmTarget, ctx.currentTime);
+
+  const sfxGain = ctx.createGain();
+  const initialSfxTarget = soundPrefs.sfxEnabled ? MAX_SFX_BUS_GAIN * sfxVolume : 0.0001;
+  sfxGain.gain.setValueAtTime(initialSfxTarget, ctx.currentTime);
+
+  bgmGain.connect(masterGain);
+  sfxGain.connect(masterGain);
+
+  if (typeof ctx.createDynamicsCompressor === 'function') {
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.setValueAtTime(-16, ctx.currentTime);
+    compressor.knee.setValueAtTime(12, ctx.currentTime);
+    compressor.ratio.setValueAtTime(12, ctx.currentTime);
+    compressor.attack.setValueAtTime(0.003, ctx.currentTime);
+    compressor.release.setValueAtTime(0.12, ctx.currentTime);
+    masterGain.connect(compressor);
+    compressor.connect(ctx.destination);
+  } else {
+    masterGain.connect(ctx.destination);
+  }
+
+  sharedBuses = { ctx, masterGain, bgmGain, sfxGain };
+  return sharedBuses;
+}
+
+/** 급격한 볼륨 변화('틱/퍽' 노이즈) 없이 부드럽게 버스 볼륨을 페이드한다. */
+function rampBgmBusGain(target: number, timeConstantSec = 0.06): void {
+  if (!sharedAudioContext || !sharedBuses) return;
   try {
-    const masterGain = ctx.createGain();
-    masterGain.gain.value = 0.72;
-
-    if (typeof ctx.createDynamicsCompressor === 'function') {
-      const compressor = ctx.createDynamicsCompressor();
-      compressor.threshold.setValueAtTime(-16, ctx.currentTime);
-      compressor.knee.setValueAtTime(14, ctx.currentTime);
-      compressor.ratio.setValueAtTime(12, ctx.currentTime);
-      compressor.attack.setValueAtTime(0.003, ctx.currentTime);
-      compressor.release.setValueAtTime(0.14, ctx.currentTime);
-      masterGain.connect(compressor);
-      compressor.connect(ctx.destination);
-    } else {
-      masterGain.connect(ctx.destination);
-    }
-
-    sharedMasterNode = masterGain;
-    return masterGain;
+    const now = sharedAudioContext.currentTime;
+    const safeTarget = Math.max(0.0001, Math.min(MAX_BGM_BUS_GAIN, target));
+    sharedBuses.bgmGain.gain.setTargetAtTime(safeTarget, now, Math.max(0.015, timeConstantSec));
   } catch {
-    return ctx.destination;
+    // 무시
   }
+}
+
+function rampSfxBusGain(target: number, timeConstantSec = 0.04): void {
+  if (!sharedAudioContext || !sharedBuses) return;
+  try {
+    const now = sharedAudioContext.currentTime;
+    const safeTarget = Math.max(0.0001, Math.min(MAX_SFX_BUS_GAIN, target));
+    sharedBuses.sfxGain.gain.setTargetAtTime(safeTarget, now, Math.max(0.015, timeConstantSec));
+  } catch {
+    // 무시
+  }
+}
+
+function attachBrowserAudioLifecycle(): void {
+  if (lifecycleListenersAttached || typeof window === 'undefined' || typeof document === 'undefined') {
+    return;
+  }
+  lifecycleListenersAttached = true;
+
+  // 1) 브라우저 자동재생 정책 대응: 첫 pointerdown/keydown 시 자동 resume + BGM 자연 재개
+  const handleFirstGesture = () => {
+    const ctx = sharedAudioContext;
+    if (ctx && ctx.state === 'suspended') {
+      ctx
+        .resume()
+        .then(() => {
+          if (bgmActive && !bgmMuted && soundPrefs.bgmEnabled) {
+            rampBgmBusGain(MAX_BGM_BUS_GAIN * bgmVolume, 0.08);
+            if (bgmTimerId === null) {
+              startBgmScheduler(true);
+            }
+          }
+        })
+        .catch(() => {
+          // 무시
+        });
+    }
+  };
+  window.addEventListener('pointerdown', handleFirstGesture, { passive: true });
+  window.addEventListener('keydown', handleFirstGesture, { passive: true });
+
+  // 2) 백그라운드 자동 음소거 (태블릿 화면 끄기 / 앱·탭 전환 시 자동 일시정지 & 복귀 시 재개)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      rampBgmBusGain(0.0001, 0.03);
+      clearBgmTimer();
+    } else if (bgmActive && !bgmMuted && soundPrefs.bgmEnabled) {
+      const ctx = getAudioContext();
+      if (ctx && ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      rampBgmBusGain(MAX_BGM_BUS_GAIN * bgmVolume, 0.09);
+      if (bgmTimerId === null) {
+        startBgmScheduler(false);
+      }
+    }
+  });
 }
 
 function clampUnit(value: number): number {
@@ -47,6 +172,9 @@ function clampUnit(value: number): number {
 
 export function setBgmVolume(volume: number): void {
   bgmVolume = clampUnit(volume);
+  if (soundPrefs.bgmEnabled && !bgmMuted) {
+    rampBgmBusGain(MAX_BGM_BUS_GAIN * bgmVolume, 0.05);
+  }
 }
 
 export function getBgmVolume(): number {
@@ -55,6 +183,9 @@ export function getBgmVolume(): number {
 
 export function setSfxVolume(volume: number): void {
   sfxVolume = clampUnit(volume);
+  if (soundPrefs.sfxEnabled) {
+    rampSfxBusGain(MAX_SFX_BUS_GAIN * sfxVolume, 0.04);
+  }
 }
 
 export function getSfxVolume(): number {
@@ -77,7 +208,8 @@ function getAudioContext(): AudioContext | null {
   if (!sharedAudioContext) {
     try {
       sharedAudioContext = new AudioCtx();
-      sharedMasterNode = null;
+      sharedBuses = null;
+      attachBrowserAudioLifecycle();
     } catch {
       return null;
     }
@@ -122,7 +254,7 @@ interface ToneStep {
 }
 
 function playSequence(ctx: AudioContext, steps: ToneStep[]): void {
-  if (sfxVolume <= 0) {
+  if (!soundPrefs.sfxEnabled || sfxVolume <= 0) {
     return;
   }
 
@@ -133,7 +265,7 @@ function playSequence(ctx: AudioContext, steps: ToneStep[]): void {
   lastSfxTimestamp = nowMs;
 
   runWhenAudioReady(ctx, (runningCtx) => {
-    const masterOut = getMasterOutput(runningCtx);
+    const { sfxGain } = getAudioBuses(runningCtx);
     const now = runningCtx.currentTime + 0.006;
 
     for (const step of steps) {
@@ -143,7 +275,7 @@ function playSequence(ctx: AudioContext, steps: ToneStep[]): void {
       const safeDuration = Math.max(0.03, step.duration);
       const end = start + safeDuration;
       const attackEnd = start + Math.min(0.015, safeDuration * 0.35);
-      const peakGain = Math.min(0.22, Math.max(0.0002, (step.gain ?? 0.14) * sfxVolume));
+      const peakGain = Math.min(0.95, Math.max(0.05, (step.gain ?? 0.14) * 4.2));
 
       osc.type = step.type ?? 'sine';
       osc.frequency.setValueAtTime(step.freq, start);
@@ -156,7 +288,7 @@ function playSequence(ctx: AudioContext, steps: ToneStep[]): void {
       gainNode.gain.exponentialRampToValueAtTime(0.0001, end);
 
       osc.connect(gainNode);
-      gainNode.connect(masterOut);
+      gainNode.connect(sfxGain);
 
       osc.start(start);
       osc.stop(end + 0.025);
@@ -318,12 +450,12 @@ function playNoiseBurst(
     gain: number;
   },
 ): void {
-  if (sfxVolume <= 0) {
+  if (!soundPrefs.sfxEnabled || sfxVolume <= 0) {
     return;
   }
 
   runWhenAudioReady(ctx, (runningCtx) => {
-    const masterOut = getMasterOutput(runningCtx);
+    const { sfxGain } = getAudioBuses(runningCtx);
     const now = runningCtx.currentTime + 0.006;
     const safeDuration = Math.max(0.02, options.duration);
     const sampleCount = Math.max(1, Math.floor(runningCtx.sampleRate * safeDuration));
@@ -341,7 +473,7 @@ function playNoiseBurst(
     filter.frequency.setValueAtTime(options.filterFreq, now);
 
     const gainNode = runningCtx.createGain();
-    const peak = Math.min(0.18, Math.max(0.0002, options.gain * sfxVolume));
+    const peak = Math.min(0.7, Math.max(0.04, options.gain * 3.6));
     const attackEnd = now + Math.min(0.005, safeDuration * 0.25);
     gainNode.gain.setValueAtTime(0.0001, now);
     gainNode.gain.exponentialRampToValueAtTime(peak, attackEnd);
@@ -349,7 +481,7 @@ function playNoiseBurst(
 
     source.connect(filter);
     filter.connect(gainNode);
-    gainNode.connect(masterOut);
+    gainNode.connect(sfxGain);
 
     source.start(now);
     source.stop(now + safeDuration + 0.015);
@@ -547,21 +679,21 @@ interface BgmPattern {
 
 /** 대기화면(lobby) 및 게임 8종별 16스텝 루프 멜로디 */
 const BGM_PATTERNS: Record<BgmMode, BgmPattern> = {
-  // 홈 대기화면: 포근하고 평화로운 오르골·칼림바 (88 BPM, F장조 부드러운 아르페지오)
+  // 로비 / 아바타 상점: 밝고 포근한 110 BPM 마림바·실로폰 장난감 상자 4마디 루프
   lobby: {
-    bpm: 88,
+    bpm: 110,
     style: 'calm',
     melody: [
-      NOTE.F4, NOTE.A4, NOTE.C5, null,
-      NOTE.G4, NOTE.Bb4, NOTE.D5, null,
-      NOTE.A4, NOTE.C5, NOTE.F5, NOTE.E5,
-      NOTE.D5, NOTE.C5, NOTE.A4, null,
+      NOTE.C5, null, NOTE.E5, NOTE.G5,
+      NOTE.A5, null, NOTE.G5, null,
+      NOTE.F5, null, NOTE.E5, NOTE.D5,
+      NOTE.E5, null, NOTE.C5, null,
     ],
     bass: [
-      NOTE.F3, null, null, null,
-      NOTE.G3, null, null, null,
       NOTE.C3, null, null, null,
       NOTE.F3, null, null, null,
+      NOTE.D3, null, NOTE.G3, null,
+      NOTE.C3, null, NOTE.G3, null,
     ],
   },
   // 경쾌한 우주 탐험 (132 BPM, C장조)
@@ -755,32 +887,34 @@ function clearBgmTimer(): void {
   }
 }
 
-/** 포근하고 맑은 오르골·칼림바 느낌의 대기화면 멜로디 음 */
+/** 포근하고 맑은 마림바/장난감 상자 느낌의 로비 멜로디 음 */
 function playKalimbaNote(ctx: AudioContext, freq: number): void {
-  if (bgmVolume <= 0 || ctx.state !== 'running') return;
+  if (!soundPrefs.bgmEnabled || bgmVolume <= 0 || ctx.state !== 'running') return;
+  const { bgmGain } = getAudioBuses(ctx);
   const now = ctx.currentTime + 0.006;
-  const duration = 0.56;
+  const duration = 0.42;
 
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
-  osc.type = 'sine';
+  osc.type = 'triangle';
   osc.frequency.setValueAtTime(freq, now);
 
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.058 * bgmVolume), now + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.62, now + 0.014);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
   osc.connect(gain);
-  gain.connect(getMasterOutput(ctx));
+  gain.connect(bgmGain);
   osc.start(now);
   osc.stop(now + duration + 0.03);
 }
 
-/** 잔잔하게 깔리는 대기화면 저음 패드/하프 음 */
+/** 잔잔하게 깔리는 로비 저음 베이스 음 */
 function playCalmBassNote(ctx: AudioContext, freq: number): void {
-  if (bgmVolume <= 0 || ctx.state !== 'running') return;
+  if (!soundPrefs.bgmEnabled || bgmVolume <= 0 || ctx.state !== 'running') return;
+  const { bgmGain } = getAudioBuses(ctx);
   const now = ctx.currentTime + 0.006;
-  const duration = 0.64;
+  const duration = 0.48;
 
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
@@ -788,18 +922,19 @@ function playCalmBassNote(ctx: AudioContext, freq: number): void {
   osc.frequency.setValueAtTime(freq, now);
 
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.042 * bgmVolume), now + 0.03);
+  gain.gain.exponentialRampToValueAtTime(0.45, now + 0.02);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
   osc.connect(gain);
-  gain.connect(getMasterOutput(ctx));
+  gain.connect(bgmGain);
   osc.start(now);
   osc.stop(now + duration + 0.03);
 }
 
-/** 마림바/실로폰 느낌의 부드럽고 통통 튀는 멜로디 음 */
+/** 마림바/실로폰 느낌의 부드럽고 통통 튀는 게임 리드 멜로디 음 */
 function playMarimbaNote(ctx: AudioContext, freq: number, stepSeconds: number): void {
-  if (bgmVolume <= 0 || ctx.state !== 'running') return;
+  if (!soundPrefs.bgmEnabled || bgmVolume <= 0 || ctx.state !== 'running') return;
+  const { bgmGain } = getAudioBuses(ctx);
   const now = ctx.currentTime + 0.006;
   const duration = Math.min(0.2, stepSeconds * 0.82);
 
@@ -809,18 +944,19 @@ function playMarimbaNote(ctx: AudioContext, freq: number, stepSeconds: number): 
   osc.frequency.setValueAtTime(freq, now);
 
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.072 * bgmVolume), now + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.68, now + 0.008);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
   osc.connect(gain);
-  gain.connect(getMasterOutput(ctx));
+  gain.connect(bgmGain);
   osc.start(now);
   osc.stop(now + duration + 0.02);
 }
 
-/** 둥글고 탄력 있는 스타카토 베이스 음 */
+/** 둥글고 탄력 있는 스타카토 게임 베이스 음 */
 function playBounceBassNote(ctx: AudioContext, freq: number, stepSeconds: number): void {
-  if (bgmVolume <= 0 || ctx.state !== 'running') return;
+  if (!soundPrefs.bgmEnabled || bgmVolume <= 0 || ctx.state !== 'running') return;
+  const { bgmGain } = getAudioBuses(ctx);
   const now = ctx.currentTime + 0.006;
   const duration = Math.min(0.15, stepSeconds * 0.65);
 
@@ -830,22 +966,20 @@ function playBounceBassNote(ctx: AudioContext, freq: number, stepSeconds: number
   osc.frequency.setValueAtTime(freq, now);
 
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.055 * bgmVolume), now + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.52, now + 0.01);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
   osc.connect(gain);
-  gain.connect(getMasterOutput(ctx));
+  gain.connect(bgmGain);
   osc.start(now);
   osc.stop(now + duration + 0.02);
 }
 
 function playCurrentBgmStep(): void {
-  if (!bgmActive || bgmMuted || !bgmMode) {
+  if (!bgmActive || bgmMuted || !soundPrefs.bgmEnabled || !bgmMode) {
     return;
   }
 
-  // 탭이 백그라운드이거나 AudioContext가 suspended 상태면 절대 예약하지 않는다!
-  // (suspended 상태에서 예약이 쌓이면 버튼 클릭 시 한꺼번에 폭발하는 큰 소음의 원인이 됨)
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
     return;
   }
@@ -861,10 +995,14 @@ function playCurrentBgmStep(): void {
   const idx = bgmStepIndex % pattern.melody.length;
   bgmStepIndex = (bgmStepIndex + 1) % pattern.melody.length;
 
+  // 피버 타임(템포 1.1배 이상) 시 멜로디를 한 옥타브 높여 쾌감 극대화!
+  const isFeverBoost = bgmTempoMultiplier >= 1.1;
+
   try {
     const isCalm = pattern.style === 'calm';
-    const melodyFreq = pattern.melody[idx];
-    if (melodyFreq !== null) {
+    const rawMelodyFreq = pattern.melody[idx];
+    if (rawMelodyFreq !== null) {
+      const melodyFreq = isFeverBoost ? Math.min(2200, rawMelodyFreq * 2) : rawMelodyFreq;
       if (isCalm) {
         playKalimbaNote(ctx, melodyFreq);
       } else {
@@ -888,15 +1026,17 @@ function playCurrentBgmStep(): void {
 function startBgmScheduler(playImmediately = true): void {
   clearBgmTimer();
 
-  if (!bgmActive || bgmMuted || !bgmMode) {
+  if (!bgmActive || bgmMuted || !soundPrefs.bgmEnabled || !bgmMode) {
     return;
   }
 
-  // AudioContext 미지원(SSR/jsdom 등) 환경에서는 타이머를 띄우지 않고 안전하게 무시
   const ctx = getAudioContext();
   if (!ctx) {
     return;
   }
+
+  getAudioBuses(ctx);
+  rampBgmBusGain(MAX_BGM_BUS_GAIN * bgmVolume, 0.08);
 
   const pattern = BGM_PATTERNS[bgmMode];
   const effectiveBpm = pattern.bpm * bgmTempoMultiplier;
@@ -908,46 +1048,55 @@ function startBgmScheduler(playImmediately = true): void {
   bgmTimerId = setInterval(playCurrentBgmStep, stepMs);
 }
 
-/** BGM 템포 배율을 동적으로 조절한다 (예: 피버 타임 1.18배) */
+/** BGM 템포 배율을 동적으로 조절한다 (예: 피버 타임 1.15배 + 1옥타브 업) */
 export function setBgmTempoMultiplier(mult: number): void {
   const safeMult = Number.isFinite(mult) ? Math.max(0.5, Math.min(2.0, mult)) : 1.0;
   if (Math.abs(safeMult - bgmTempoMultiplier) < 0.001) {
     return;
   }
   bgmTempoMultiplier = safeMult;
-  if (bgmActive && !bgmMuted && bgmMode && bgmTimerId !== null) {
+  if (bgmActive && !bgmMuted && soundPrefs.bgmEnabled && bgmMode && bgmTimerId !== null) {
     startBgmScheduler(false);
   }
 }
 
 /**
- * 대기화면('lobby') 또는 게임 유형에 맞는 교실용 배경음악 루프를 시작한다.
- * 기존 재생 중인 BGM이 있으면 안전하게 정리하고 새로 시작한다.
+ * 대기화면('lobby') 또는 게임 유형에 맞는 교실용 배경음악 루프를 부드럽게 전환(Crossfade)한다.
  */
-export function startBgm(mode: BgmMode, muted: boolean): void {
+export function startBgm(mode: BgmMode, muted = false): void {
+  const isSameModeRunning = bgmActive && bgmMode === mode && bgmTimerId !== null && !muted;
+  if (isSameModeRunning && soundPrefs.bgmEnabled) {
+    return;
+  }
+
   clearBgmTimer();
   bgmActive = true;
   bgmMode = mode;
   bgmMuted = muted;
   bgmStepIndex = 0;
 
-  if (!muted) {
-    startBgmScheduler();
+  if (!muted && soundPrefs.bgmEnabled) {
+    rampBgmBusGain(0.0001, 0.02);
+    startBgmScheduler(true);
+  } else {
+    rampBgmBusGain(0.0001, 0.05);
   }
 }
 
-/** 배경음악 루프를 완전히 정지하고 타이머를 정리한다. */
+/** 배경음악 루프를 0.2초 페이드아웃 후 정지하고 타이머를 정리한다. */
 export function stopBgm(): void {
+  rampBgmBusGain(0.0001, 0.055);
   clearBgmTimer();
   bgmActive = false;
   bgmMode = null;
   bgmStepIndex = 0;
 }
 
-/** 배경음악 음소거 상태를 전환한다. 음소거 해제 시 활성 BGM을 다시 재생한다. */
+/** 배경음악 음소거 상태를 전환한다. 음소거 해제 시 활성 BGM을 부드럽게 다시 재생한다. */
 export function setBgmMuted(muted: boolean): void {
   bgmMuted = muted;
-  if (muted) {
+  if (muted || !soundPrefs.bgmEnabled) {
+    rampBgmBusGain(0.0001, 0.05);
     clearBgmTimer();
   } else if (bgmActive && bgmMode && bgmTimerId === null) {
     startBgmScheduler();
@@ -966,12 +1115,51 @@ export function resumeBgmIfSuspended(): void {
     });
   }
 
-  if (bgmActive && !bgmMuted && bgmMode && bgmTimerId === null) {
+  if (bgmActive && !bgmMuted && soundPrefs.bgmEnabled && bgmMode && bgmTimerId === null) {
     startBgmScheduler();
   }
 }
 
 /** 현재 배경음악이 실제로 재생 중인지 반환한다. */
 export function isBgmPlaying(): boolean {
-  return bgmActive && !bgmMuted && bgmTimerId !== null;
+  return bgmActive && !bgmMuted && soundPrefs.bgmEnabled && bgmTimerId !== null;
 }
+
+/**
+ * 통합 SoundManager (BGM / SFX 분리 버스 + localStorage 영구 저장 + 피버 모드)
+ */
+export const SoundManager = {
+  isBgmEnabled(): boolean {
+    return soundPrefs.bgmEnabled;
+  },
+  isSfxEnabled(): boolean {
+    return soundPrefs.sfxEnabled;
+  },
+  setBgmEnabled(enabled: boolean): void {
+    soundPrefs = { ...soundPrefs, bgmEnabled: enabled };
+    saveSoundPrefs(soundPrefs);
+    if (!enabled) {
+      rampBgmBusGain(0.0001, 0.05);
+      clearBgmTimer();
+    } else if (bgmActive && !bgmMuted && bgmMode) {
+      startBgmScheduler(true);
+    }
+  },
+  setSfxEnabled(enabled: boolean): void {
+    soundPrefs = { ...soundPrefs, sfxEnabled: enabled };
+    saveSoundPrefs(soundPrefs);
+    rampSfxBusGain(enabled ? MAX_SFX_BUS_GAIN * sfxVolume : 0.0001, 0.04);
+  },
+  startBgm(mode: BgmMode, muted = false): void {
+    startBgm(mode, muted);
+  },
+  stopBgm(): void {
+    stopBgm();
+  },
+  setFeverMode(active: boolean): void {
+    setBgmTempoMultiplier(active ? 1.15 : 1.0);
+  },
+  playSfx(type: SoundEffectType, muted = false): void {
+    playSoundEffect(type, muted);
+  },
+};
