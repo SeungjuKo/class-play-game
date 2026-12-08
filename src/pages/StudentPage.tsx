@@ -2037,6 +2037,7 @@ export function StudentPage({
         style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
       >
         <TogetherLobbyHub
+          role="student"
           student={loggedInProfile}
           muted={soloMuted}
           onBackToLobby={() => setLobbyView('hub')}

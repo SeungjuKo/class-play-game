@@ -125,7 +125,7 @@ export function App() {
     pageNode = (
       <TeacherHubPage
         key={route.pathname}
-        initialTab={route.pathname === '/teacher' ? 'teacher' : 'host'}
+        initialTab={route.pathname === '/teacher' ? 'teacher' : 'party'}
         students={students}
         quizSets={quizSets}
         onUpdateStudents={handleUpdateStudents}

@@ -32,26 +32,31 @@ import { PartyStudentController } from './PartyStudentController';
 import { TogetherPlayground3D } from './TogetherPlayground3D';
 
 interface TogetherLobbyHubProps {
-  student: StudentProfile;
+  /** 'student': 바로 방 번호 4자리 입력 키패드(선생님 방 만들기 숨김) / 'teacher': 바로 전자칠판 방 열기 */
+  role?: 'student' | 'teacher';
+  student?: StudentProfile;
   muted: boolean;
   onBackToLobby: () => void;
-  onEarnCoins: (earnedCoins: number) => void;
+  onEarnCoins?: (earnedCoins: number) => void;
 }
 
 type TogetherMode = 'choose' | 'student-keypad' | 'student-room' | 'host-room';
 
 /**
- * '함께 게임하기' 듀얼 모드 통합 허브
- * - 입구 A: 방 번호로 들어가기 (학생 태블릿용 초대형 키패드 → 대기실 → 8종 실시간 터치 컨트롤러 → 코인 보상)
- * - 입구 B: 전자칠판 방 만들기 (4자리 전광판 → 3D 운동장 무대 → AI 친구 6명 → 8종 3D 경기장 중계 → 3D 시상식)
+ * '함께 게임하기' 역할 분리 허브
+ * - 학생 모드(role='student'): 방 번호 4자리 초대형 키패드 → 대기실 → 8종 실시간 터치 컨트롤러 → 코인 보상
+ * - 교사 모드(role='teacher'): 전자칠판 방 열기(4자리 전광판 → 3D 운동장 무대 → AI 친구 6명 → 8종 3D 경기장 중계 → 3D 시상식)
  */
 export function TogetherLobbyHub({
+  role = 'student',
   student,
   muted,
   onBackToLobby,
   onEarnCoins,
 }: TogetherLobbyHubProps) {
-  const [mode, setMode] = useState<TogetherMode>('choose');
+  const [mode, setMode] = useState<TogetherMode>(() =>
+    role === 'teacher' ? 'host-room' : 'student-keypad',
+  );
 
   // --- 학생 태블릿(입구 A) 상태 ---
   const [codeDraft, setCodeDraft] = useState<string>('');
@@ -76,7 +81,7 @@ export function TogetherLobbyHub({
 
   // 학생 채널 연결 (입구 A 입장 시)
   useEffect(() => {
-    if (mode !== 'student-room' || joinedCode.length !== 4) {
+    if (mode !== 'student-room' || joinedCode.length !== 4 || !student) {
       return;
     }
 
@@ -90,7 +95,7 @@ export function TogetherLobbyHub({
         rewardedMatchRef.current !== nextState.startedAt
       ) {
         rewardedMatchRef.current = nextState.startedAt;
-        onEarnCoins(nextState.liveMeta?.rewardCoins ?? 35);
+        onEarnCoins?.(nextState.liveMeta?.rewardCoins ?? 35);
       }
     });
     studentChannelRef.current = channel;
@@ -297,6 +302,7 @@ export function TogetherLobbyHub({
   };
 
   const handleStudentSendAction = (action: PartyActionPayload) => {
+    if (!student) return;
     studentChannelRef.current?.sendEvent({
       type: 'PARTY_ACTION',
       roomCode: joinedCode,
@@ -389,7 +395,7 @@ export function TogetherLobbyHub({
   }
 
   // ======================== 2) 입구 A: 학생 초대형 키패드 ========================
-  if (mode === 'student-keypad') {
+  if (mode === 'student-keypad' && student) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-3">
         <header className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2">
@@ -397,12 +403,16 @@ export function TogetherLobbyHub({
             type="button"
             onClick={() => {
               playSoundEffect('pop', muted);
-              setMode('choose');
+              if (role === 'student') {
+                onBackToLobby();
+              } else {
+                setMode('choose');
+              }
             }}
             className="toy-block-hud inline-flex h-11 items-center gap-1.5 justify-self-start bg-[#FACC15] px-4 text-base font-bold text-[#1e293b]"
           >
             <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-            <span>뒤로</span>
+            <span>{role === 'student' ? '로비로' : '뒤로'}</span>
           </button>
           <h1
             className="toy-block-title pointer-events-none justify-self-center whitespace-nowrap text-white"
@@ -501,7 +511,7 @@ export function TogetherLobbyHub({
   }
 
   // ======================== 3) 입구 A: 학생 대기실 · 8종 컨트롤러 · 시상식 보상 ========================
-  if (mode === 'student-room') {
+  if (mode === 'student-room' && student) {
     const phase = studentRoomState?.phase ?? 'lobby';
     const activeGameId = studentRoomState?.selectedGameId ?? 'snowman';
     const activeGameMeta = TOGETHER_GAMES.find((g) => g.id === activeGameId);
@@ -560,7 +570,8 @@ export function TogetherLobbyHub({
             type="button"
             onClick={() => {
               playSoundEffect('pop', muted);
-              setMode('choose');
+              setCodeDraft('');
+              setMode(role === 'student' ? 'student-keypad' : 'choose');
             }}
             className="toy-block-hud inline-flex h-11 items-center gap-1.5 justify-self-start bg-[#FACC15] px-4 text-base font-bold text-[#1e293b]"
           >
@@ -616,17 +627,27 @@ export function TogetherLobbyHub({
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-[24px] border-[4px] border-[#1e293b] bg-white/95 px-3 py-2 shadow-[0_6px_0_#1e293b] sm:px-4">
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              playSoundEffect('pop', muted);
-              setMode('choose');
-            }}
-            className="toy-block-hud inline-flex h-11 items-center gap-1 bg-[#FACC15] px-3.5 text-sm font-bold text-[#1e293b]"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>나가기</span>
-          </button>
+          {role === 'teacher' ? (
+            <button
+              type="button"
+              onClick={handleOpenHostRoom}
+              className="toy-block-hud inline-flex h-11 items-center gap-1.5 bg-[#FACC15] px-3.5 text-sm font-bold text-[#1e293b] hover:bg-[#FDE047]"
+            >
+              <span>새 방 번호</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                playSoundEffect('pop', muted);
+                setMode('choose');
+              }}
+              className="toy-block-hud inline-flex h-11 items-center gap-1 bg-[#FACC15] px-3.5 text-sm font-bold text-[#1e293b]"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>나가기</span>
+            </button>
+          )}
 
           <div className="flex items-center gap-2 rounded-2xl border-[3px] border-[#1e293b] bg-[#1e293b] px-4 py-1 text-white">
             <span className="text-xs font-extrabold text-[#94A3B8]">방 번호</span>
