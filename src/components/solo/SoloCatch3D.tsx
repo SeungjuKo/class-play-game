@@ -26,7 +26,7 @@ import {
   SpringScalar,
   ToyParticleSystem,
 } from '../gameEngine/toyEngine3d';
-import type { SoloGameProps } from './SoloRunner3D';
+import { getDifficultyTuning, type SoloGameProps } from './SoloRunner3D';
 
 type DropKind = 'star' | 'gem' | 'heart' | 'spike';
 
@@ -56,7 +56,13 @@ const BASE_SCALE = 0.82;
  * - RigidBody 넉백(가시 공 튕겨나감) + 바닥 바운스 20파티클 폭발 + 발밑 먼지
  * - 2차 스프링 스케일 + 0.08초 Hit-Flash + 코믹 스핀아웃 별 + 콤보 5+ 무지개 피버(거대화·무적·2배·BGM 1.15x)
  */
-export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
+export function SoloCatch3D({
+  student,
+  muted,
+  difficulty = 'normal',
+  onFinish,
+}: SoloGameProps) {
+  const tuning = getDifficultyTuning(difficulty);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [score, setScore] = useState<number>(0);
   const [hearts, setHearts] = useState<number>(3);
@@ -283,7 +289,7 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
       drops.push({
         kind,
         mesh,
-        speedY: 2.8 + Math.random() * 1.4 + elapsedTotal * 0.02,
+        speedY: (2.8 + Math.random() * 1.4 + elapsedTotal * 0.02) * tuning.speedMult,
         collected: false,
       });
     };
@@ -404,7 +410,7 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
       spawnCooldown -= dt;
       if (spawnCooldown <= 0) {
         spawnDrop();
-        spawnCooldown = Math.max(0.36, 0.7 - elapsedTotal * 0.005);
+        spawnCooldown = Math.max(0.22, (0.7 - elapsedTotal * 0.005) * tuning.spawnMult);
       }
 
       // 낙하 및 받기 판정 (가시 공은 15% 관대한 판정)

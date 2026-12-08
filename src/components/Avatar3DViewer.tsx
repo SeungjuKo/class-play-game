@@ -68,8 +68,8 @@ export function Avatar3DViewer({
     const scene = new THREE.Scene();
 
     const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 40);
-    camera.position.set(0, 1.38, 4.45);
-    camera.lookAt(0, 1.02, 0);
+    camera.position.set(0, 1.52, 5.55);
+    camera.lookAt(0, 1.18, 0);
 
     const hemiLight = new THREE.HemisphereLight('#FFFDF8', '#DDD7CC', 1.15);
     scene.add(hemiLight);

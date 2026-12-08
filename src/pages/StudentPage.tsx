@@ -520,6 +520,24 @@ export function StudentPage({
     void patchStudentProgressToServer(res.student);
   };
 
+  const handleUpdateStatusMessage = (message: string) => {
+    if (!loggedInProfile) return;
+    const cleaned = message.trim().slice(0, 22);
+    if (cleaned) {
+      setAvatarBubble(cleaned);
+    }
+    const updatedStudent: StudentProfile = {
+      ...loggedInProfile,
+      statusMessage: cleaned,
+    };
+    const next = rosterStudents.map((s) =>
+      s.id === loggedInProfile.id ? updatedStudent : s,
+    );
+    setRosterStudents(next);
+    saveStudents(next);
+    void patchStudentProgressToServer(updatedStudent);
+  };
+
   const handleRoomSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = roomInput.replace(/\D/g, '').slice(0, 4);
@@ -761,8 +779,8 @@ export function StudentPage({
                       }}
                       className={`toy-block flex h-full min-h-0 flex-col items-center justify-between px-4 py-4 sm:px-5 sm:py-5 ${cardColors[idx % cardColors.length]}`}
                     >
-                      {/* 1) 캐릭터 무대 영역 (카드 높이의 약 58%를 꽉 채움 + 부드러운 흰색 원형 후광 + 발밑 원형 발판) */}
-                      <div className="relative flex min-h-0 w-full flex-[58] items-center justify-center">
+                      {/* 1) 캐릭터 무대 영역 (오늘의 상태 말풍선 + 대형 3D 캐릭터 + 원형 후광, 불필요한 밑 선반 제거) */}
+                      <div className="relative flex min-h-0 w-full flex-[58] flex-col items-center justify-center">
                         <div
                           className="pointer-events-none absolute h-48 w-48 rounded-full sm:h-60 sm:w-60"
                           style={{
@@ -771,13 +789,17 @@ export function StudentPage({
                           }}
                           aria-hidden="true"
                         />
+                        {student.statusMessage && (
+                          <div className="relative z-20 mb-1.5 max-w-[92%] rounded-2xl border-[3px] border-[#1e293b] bg-white px-3.5 py-1 text-sm font-bold text-[#1e293b] shadow-[0_3px_0_#1e293b] sm:text-base">
+                            <span className="block truncate">{student.statusMessage}</span>
+                            <span
+                              className="absolute -bottom-2 left-1/2 h-3.5 w-3.5 -translate-x-1/2 rotate-45 border-r-[3px] border-b-[3px] border-[#1e293b] bg-white"
+                              aria-hidden="true"
+                            />
+                          </div>
+                        )}
                         <div className="relative z-10 flex flex-col items-center justify-center">
                           <StudentAvatar student={student} size={184} mood="idle" highlighted />
-                          {/* 발밑 입체 원형 발판 */}
-                          <div
-                            className="-mt-4 h-6 w-40 rounded-full border-[3px] border-[#1e293b]/40 bg-white/75 shadow-[0_4px_0_rgba(30,41,59,0.22)] sm:w-48"
-                            aria-hidden="true"
-                          />
                         </div>
                       </div>
 
@@ -1025,10 +1047,14 @@ export function StudentPage({
                 {/* 캐릭터 머리 바로 위 말풍선 (꼬리 화살표 포함 + 1.5배 큰 글씨) */}
                 <div className="relative z-20 flex flex-1 flex-col items-center justify-center">
                   <div
-                    key={avatarBubble + String(avatarJumping)}
+                    key={(loggedInProfile.statusMessage || avatarBubble) + String(avatarJumping)}
                     className="animate-pop-in relative mb-2 rounded-2xl border-[3px] border-[#1e293b] bg-[#FEF08A] px-5 py-2 text-lg font-bold text-[#1e293b] shadow-[0_5px_0_#1e293b] sm:text-xl"
                   >
-                    <span>{avatarBubble}</span>
+                    <span>
+                      {avatarJumping
+                        ? avatarBubble
+                        : loggedInProfile.statusMessage || avatarBubble}
+                    </span>
                     {/* 말풍선 꼬리(아래 화살표) */}
                     <span
                       className="absolute -bottom-2.5 left-1/2 h-4 w-4 -translate-x-1/2 rotate-45 border-r-[3px] border-b-[3px] border-[#1e293b] bg-[#FEF08A]"
@@ -1036,17 +1062,13 @@ export function StudentPage({
                     />
                   </div>
 
-                  {/* 좌측 패널 높이의 55~60%를 채우는 대형 3D 캐릭터 */}
+                  {/* 좌측 패널 높이의 55~60%를 채우는 대형 3D 캐릭터 (불필요한 밑 선반 제거) */}
                   <div className="relative flex flex-col items-center">
                     <StudentAvatar
                       student={loggedInProfile}
                       size={206}
                       mood={avatarJumping ? 'jumping' : 'idle'}
                       highlighted
-                    />
-                    <div
-                      className="-mt-4 h-7 w-48 rounded-full border-[3px] border-[#1e293b]/45 bg-white/75 shadow-[0_4px_0_rgba(30,41,59,0.25)]"
-                      aria-hidden="true"
                     />
                   </div>
                 </div>
@@ -1376,7 +1398,7 @@ export function StudentPage({
           </button>
 
           <h1
-            className="toy-block-title pointer-events-none truncate text-center leading-none text-white"
+            className="toy-block-title pointer-events-none overflow-visible px-2 py-1.5 text-center leading-snug text-white"
             style={{ fontSize: 'clamp(28px, 3.6vw, 44px)' }}
           >
             {loggedInProfile.name}의 게임
@@ -1595,6 +1617,7 @@ export function StudentPage({
                 student={loggedInProfile}
                 onBuy={handleHomeShopBuy}
                 onEquip={handleHomeShopEquip}
+                onChangeStatusMessage={handleUpdateStatusMessage}
               />
             )}
           </div>

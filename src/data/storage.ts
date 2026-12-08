@@ -356,6 +356,10 @@ function normalizeStudentsList(raw: unknown): StudentProfile[] | null {
     const ownedItemIds = normalizeOwnedItemIds(item.ownedItemIds);
     const equipment = normalizeEquipment(item.equipment, hat);
     const avatarTraits = normalizeAvatarTraits(item.avatarTraits, studentId);
+    const statusMessage =
+      typeof item.statusMessage === 'string' && item.statusMessage.trim().length > 0
+        ? item.statusMessage.trim().slice(0, 24)
+        : undefined;
 
     byId.set(studentId, {
       id: studentId,
@@ -368,6 +372,7 @@ function normalizeStudentsList(raw: unknown): StudentProfile[] | null {
       ownedItemIds,
       equipment,
       avatarTraits,
+      ...(statusMessage !== undefined ? { statusMessage } : {}),
     });
   }
 
@@ -1293,7 +1298,7 @@ export function saveLoggedInStudentId(id: StudentId | null): void {
 export async function patchStudentProgressToServer(
   student: Pick<
     StudentProfile,
-    'id' | 'coins' | 'ownedItemIds' | 'equipment' | 'hat'
+    'id' | 'coins' | 'ownedItemIds' | 'equipment' | 'hat' | 'statusMessage'
   >,
 ): Promise<boolean> {
   if (typeof fetch !== 'function') {
@@ -1311,6 +1316,7 @@ export async function patchStudentProgressToServer(
         ownedItemIds: student.ownedItemIds,
         equipment: student.equipment,
         hat: student.hat,
+        statusMessage: student.statusMessage,
       }),
     });
 

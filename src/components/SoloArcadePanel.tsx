@@ -24,7 +24,11 @@ import { SoloBumper3D } from './solo/SoloBumper3D';
 import { SoloCatch3D } from './solo/SoloCatch3D';
 import { SoloMemory3D } from './solo/SoloMemory3D';
 import { SoloMeteor3D } from './solo/SoloMeteor3D';
-import { SoloRunner3D } from './solo/SoloRunner3D';
+import {
+  getDifficultyTuning,
+  SoloRunner3D,
+  type SoloDifficulty,
+} from './solo/SoloRunner3D';
 import { SoloSlide3D } from './solo/SoloSlide3D';
 import { SoloStack3D } from './solo/SoloStack3D';
 import { SoloWhack3D } from './solo/SoloWhack3D';
@@ -219,6 +223,7 @@ export function SoloArcadePanel({
   onPlayingChange,
 }: SoloArcadePanelProps) {
   const [activeGameId, setActiveGameId] = useState<SoloGameId | null>(null);
+  const [difficulty, setDifficulty] = useState<SoloDifficulty>('normal');
   const [playKey, setPlayKey] = useState<number>(0);
   const [finishState, setFinishState] = useState<SoloFinishState | null>(null);
   const [highScores, setHighScores] = useState<Record<SoloGameId, number>>(() =>
@@ -304,23 +309,25 @@ export function SoloArcadePanel({
       setHighScores(updatedHighScores);
 
       const isNewRecord = result.score > prevBest && result.score > 0;
-      const earnedCoins = Math.max(
+      const tuning = getDifficultyTuning(difficulty);
+      const baseCoins = Math.max(
         10,
         Math.min(45, 10 + Math.floor(result.score / 10)),
       );
+      const earnedCoins = Math.round(baseCoins * tuning.coinMult);
 
       onEarnCoins(earnedCoins);
 
       setFinishState({
         gameId: activeGameId,
         score: result.score,
-        summary: result.summary,
+        summary: `[${tuning.label}] ${result.summary}`,
         earnedCoins,
         isNewRecord,
       });
       setConfettiKey((k) => k + 1);
     },
-    [activeGameId, highScores, onEarnCoins],
+    [activeGameId, difficulty, highScores, onEarnCoins],
   );
 
   const activeMeta = activeGameId
@@ -429,6 +436,17 @@ export function SoloArcadePanel({
             <h2 className="text-base font-bold text-[var(--text)] sm:text-lg">
               {activeMeta?.title}
             </h2>
+            <span
+              className={`rounded-full border-2 border-[#1e293b] px-2.5 py-0.5 text-xs font-extrabold ${
+                difficulty === 'hard'
+                  ? 'bg-[#FB7185] text-white'
+                  : difficulty === 'normal'
+                    ? 'bg-[#FACC15] text-[#1e293b]'
+                    : 'bg-[#86EFAC] text-[#1e293b]'
+              }`}
+            >
+              {getDifficultyTuning(difficulty).label}
+            </span>
             <span className="hidden text-xs font-bold text-[var(--muted)] sm:inline">
               · {student.name}
             </span>
@@ -465,65 +483,73 @@ export function SoloArcadePanel({
         <div className="flex min-h-0 flex-1 flex-col">
           {activeGameId === 'runner' && (
             <SoloRunner3D
-              key={`runner-${playKey}`}
+              key={`runner-${difficulty}-${playKey}`}
               student={student}
               muted={muted}
+              difficulty={difficulty}
               onFinish={handleFinishGame}
             />
           )}
           {activeGameId === 'whack' && (
             <SoloWhack3D
-              key={`whack-${playKey}`}
+              key={`whack-${difficulty}-${playKey}`}
               student={student}
               muted={muted}
+              difficulty={difficulty}
               onFinish={handleFinishGame}
             />
           )}
           {activeGameId === 'catch' && (
             <SoloCatch3D
-              key={`catch-${playKey}`}
+              key={`catch-${difficulty}-${playKey}`}
               student={student}
               muted={muted}
+              difficulty={difficulty}
               onFinish={handleFinishGame}
             />
           )}
           {activeGameId === 'stack' && (
             <SoloStack3D
-              key={`stack-${playKey}`}
+              key={`stack-${difficulty}-${playKey}`}
               student={student}
               muted={muted}
+              difficulty={difficulty}
               onFinish={handleFinishGame}
             />
           )}
           {activeGameId === 'memory' && (
             <SoloMemory3D
-              key={`memory-${playKey}`}
+              key={`memory-${difficulty}-${playKey}`}
               student={student}
               muted={muted}
+              difficulty={difficulty}
               onFinish={handleFinishGame}
             />
           )}
           {activeGameId === 'meteor' && (
             <SoloMeteor3D
-              key={`meteor-${playKey}`}
+              key={`meteor-${difficulty}-${playKey}`}
               student={student}
               muted={muted}
+              difficulty={difficulty}
               onFinish={handleFinishGame}
             />
           )}
           {activeGameId === 'bumper' && (
             <SoloBumper3D
-              key={`bumper-${playKey}`}
+              key={`bumper-${difficulty}-${playKey}`}
               student={student}
               muted={muted}
+              difficulty={difficulty}
               onFinish={handleFinishGame}
             />
           )}
           {activeGameId === 'slide' && (
             <SoloSlide3D
-              key={`slide-${playKey}`}
+              key={`slide-${difficulty}-${playKey}`}
               student={student}
               muted={muted}
+              difficulty={difficulty}
               onFinish={handleFinishGame}
             />
           )}
@@ -532,9 +558,37 @@ export function SoloArcadePanel({
     );
   }
 
-  // 3) 8종 3D 게임 팩 선택 화면 (4열 × 2행 대칭 장난감 블록 원터치 실행)
+  // 3) 8종 3D 게임 팩 선택 화면 (쉬움/중간/어려움 선택 바 + 4열 × 2행 대칭 장난감 블록 원터치 실행)
   return (
-    <section className="flex min-h-0 flex-1 flex-col">
+    <section className="flex min-h-0 flex-1 flex-col gap-3">
+      {/* 쉬움 / 중간 / 어려움 난이도 선택 장난감 바 */}
+      <div className="flex shrink-0 items-center justify-center gap-2.5">
+        {(
+          [
+            { id: 'easy', label: '쉬움', activeBg: 'bg-[#4ADE80] text-[#1e293b]' },
+            { id: 'normal', label: '중간 · 코인 1.3배', activeBg: 'bg-[#FACC15] text-[#1e293b]' },
+            { id: 'hard', label: '어려움 · 코인 1.7배', activeBg: 'bg-[#FB7185] text-white' },
+          ] as const
+        ).map((opt) => {
+          const active = difficulty === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => {
+                playSoundEffect('pop', muted);
+                setDifficulty(opt.id);
+              }}
+              className={`toy-block-hud h-11 px-4 text-sm font-bold sm:px-5 sm:text-base ${
+                active ? opt.activeBg : 'bg-white/95 text-[#475569]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+
       <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-4 gap-3 sm:grid-cols-4 sm:grid-rows-2 sm:gap-4">
         {SOLO_GAMES.map((game) => {
           const best = highScores[game.id] ?? 0;

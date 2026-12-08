@@ -27,7 +27,7 @@ import {
   SpringScalar,
   ToyParticleSystem,
 } from '../gameEngine/toyEngine3d';
-import type { SoloGameProps } from './SoloRunner3D';
+import { getDifficultyTuning, type SoloGameProps } from './SoloRunner3D';
 
 type SlideEntityKind = 'ring' | 'boost' | 'ball';
 
@@ -57,7 +57,13 @@ const RAINBOW_BANDS = ['#FB7185', '#FB923C', '#FACC15', '#4ADE80', '#38BDF8', '#
  * - 무지개 트랙을 초고속으로 드리프트하며 터보 부스터 패드(Dynamic FOV 68)와 무지개 링을 통과!
  * - 굴러오는 대형 비치볼을 점프·드리프트로 피하고, 5콤보 시 무지개 하이퍼 피버(무적·거대화·2배·BGM 1.15x)!
  */
-export function SoloSlide3D({ student, muted, onFinish }: SoloGameProps) {
+export function SoloSlide3D({
+  student,
+  muted,
+  difficulty = 'normal',
+  onFinish,
+}: SoloGameProps) {
+  const tuning = getDifficultyTuning(difficulty);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [started, setStarted] = useState(false);
   const [score, setScore] = useState(0);
@@ -381,7 +387,7 @@ export function SoloSlide3D({ student, muted, onFinish }: SoloGameProps) {
         if (turboTimer === 0) setTurbo(false);
       }
 
-      const baseSpd = 15.5 + Math.min(9.5, elapsedTotal * 0.16);
+      const baseSpd = (15.5 + Math.min(9.5, elapsedTotal * 0.16)) * tuning.speedMult;
       const slideSpeed = baseSpd * (turboTimer > 0 ? 1.45 : isFeverActive ? 1.26 : 1);
 
       // 무지개 세그먼트 고속 스크롤
@@ -454,7 +460,7 @@ export function SoloSlide3D({ student, muted, onFinish }: SoloGameProps) {
       spawnCooldown -= dt;
       if (spawnCooldown <= 0) {
         spawnEntity();
-        spawnCooldown = Math.max(0.32, 0.68 - elapsedTotal * 0.005);
+        spawnCooldown = Math.max(0.2, (0.68 - elapsedTotal * 0.005) * tuning.spawnMult);
       }
 
       for (let i = entities.length - 1; i >= 0; i -= 1) {

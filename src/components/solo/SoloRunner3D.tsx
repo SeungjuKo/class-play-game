@@ -29,9 +29,22 @@ import {
   ToyParticleSystem,
 } from '../gameEngine/toyEngine3d';
 
+export type SoloDifficulty = 'easy' | 'normal' | 'hard';
+
+export function getDifficultyTuning(difficulty: SoloDifficulty = 'normal') {
+  if (difficulty === 'easy') {
+    return { speedMult: 0.9, spawnMult: 1.15, scoreMult: 1.0, coinMult: 1.0, label: '쉬움' };
+  }
+  if (difficulty === 'hard') {
+    return { speedMult: 1.62, spawnMult: 0.56, scoreMult: 1.7, coinMult: 1.7, label: '어려움' };
+  }
+  return { speedMult: 1.25, spawnMult: 0.78, scoreMult: 1.3, coinMult: 1.3, label: '중간' };
+}
+
 export interface SoloGameProps {
   student: StudentProfile;
   muted: boolean;
+  difficulty?: SoloDifficulty;
   onFinish: (result: { score: number; summary: string }) => void;
 }
 
@@ -76,7 +89,13 @@ function enableCastShadow(obj: THREE.Object3D): void {
  * - 4중 타격감 (0.08초 Hit-Flash + 40ms Hit-stop + 바닥 바운스 20파티클 + 도파민 팝업 + 콤보 음계/BGM 1.15x)
  * - 아동용 몰입 장치 (콤보 5+ 무지개 피버 무적·거대화·2배 점수 + 탭 즉시 시작 + 코믹 스핀아웃 별)
  */
-export function SoloRunner3D({ student, muted, onFinish }: SoloGameProps) {
+export function SoloRunner3D({
+  student,
+  muted,
+  difficulty = 'normal',
+  onFinish,
+}: SoloGameProps) {
+  const tuning = getDifficultyTuning(difficulty);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [started, setStarted] = useState<boolean>(false);
   const [score, setScore] = useState<number>(0);
@@ -500,7 +519,7 @@ export function SoloRunner3D({ student, muted, onFinish }: SoloGameProps) {
         return;
       }
 
-      const baseSpeed = 12.2 + Math.min(8.5, elapsedTotal * 0.15);
+      const baseSpeed = (12.2 + Math.min(8.5, elapsedTotal * 0.15)) * tuning.speedMult;
       const runSpeed = isFeverActive ? baseSpeed * 1.24 : baseSpeed;
 
       // 나무 스크롤
@@ -613,7 +632,7 @@ export function SoloRunner3D({ student, muted, onFinish }: SoloGameProps) {
       spawnCooldown -= dt;
       if (spawnCooldown <= 0) {
         spawnEntity();
-        spawnCooldown = Math.max(0.38, 0.82 - elapsedTotal * 0.006);
+        spawnCooldown = Math.max(0.24, (0.82 - elapsedTotal * 0.006) * tuning.spawnMult);
       }
 
       // 엔티티 이동 및 충돌 판정 (15% Forgiving Hitbox)
@@ -639,7 +658,9 @@ export function SoloRunner3D({ student, muted, onFinish }: SoloGameProps) {
             coinsCollected += 1;
             currentCombo += 1;
             const multiplier = isFeverActive ? 2 : 1;
-            const gained = (10 + Math.min(20, (currentCombo - 1) * 2)) * multiplier;
+            const gained = Math.round(
+              (10 + Math.min(20, (currentCombo - 1) * 2)) * multiplier * tuning.scoreMult,
+            );
             currentScore += gained;
             setScore(currentScore);
             setCombo(currentCombo);

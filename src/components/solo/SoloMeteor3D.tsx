@@ -27,7 +27,7 @@ import {
   SpringScalar,
   ToyParticleSystem,
 } from '../gameEngine/toyEngine3d';
-import type { SoloGameProps } from './SoloRunner3D';
+import { getDifficultyTuning, type SoloGameProps } from './SoloRunner3D';
 
 type SpaceEntityKind = 'meteor' | 'gold-meteor' | 'star';
 
@@ -63,7 +63,13 @@ const BASE_SCALE = 0.72;
  * - 내 3D 캐릭터가 호버 로켓 보드를 타고 우주 고속도로를 초고속 비행하며 3D 운석을 레이저 빔으로 격파!
  * - 콤보 5+ 달성 시 무지개 하이퍼 피버: 3갈래 광선 + Dynamic FOV 66 + 무적 + 2배 점수 + BGM 1.15x
  */
-export function SoloMeteor3D({ student, muted, onFinish }: SoloGameProps) {
+export function SoloMeteor3D({
+  student,
+  muted,
+  difficulty = 'normal',
+  onFinish,
+}: SoloGameProps) {
+  const tuning = getDifficultyTuning(difficulty);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [started, setStarted] = useState(false);
   const [score, setScore] = useState(0);
@@ -558,11 +564,14 @@ export function SoloMeteor3D({ student, muted, onFinish }: SoloGameProps) {
       }
 
       // 우주 엔티티 스폰 & 이동
-      const worldSpeed = (14.5 + Math.min(9, elapsedTotal * 0.16)) * (isFeverActive ? 1.22 : 1);
+      const worldSpeed =
+        (14.5 + Math.min(9, elapsedTotal * 0.16)) *
+        tuning.speedMult *
+        (isFeverActive ? 1.22 : 1);
       spawnCooldown -= dt;
       if (spawnCooldown <= 0) {
         spawnEntity();
-        spawnCooldown = Math.max(0.32, 0.68 - elapsedTotal * 0.005);
+        spawnCooldown = Math.max(0.2, (0.68 - elapsedTotal * 0.005) * tuning.spawnMult);
       }
 
       for (let i = entities.length - 1; i >= 0; i -= 1) {

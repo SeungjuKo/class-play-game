@@ -25,7 +25,7 @@ import {
   SpringScalar,
   ToyParticleSystem,
 } from '../gameEngine/toyEngine3d';
-import type { SoloGameProps } from './SoloRunner3D';
+import { getDifficultyTuning, type SoloGameProps } from './SoloRunner3D';
 
 interface JellyBot {
   mesh: THREE.Group;
@@ -55,7 +55,13 @@ const BASE_SCALE = 0.82;
  * - 부딪힌 젤리 봇이 실제 넉백 물리로 아레나 밖으로 빙글빙글 날아감 (RING OUT!)
  * - 콤보 5+ 무지개 자이언트 피버: 캐릭터 1.3배 거대화 + 2배 점수 + BGM 1.15x
  */
-export function SoloBumper3D({ student, muted, onFinish }: SoloGameProps) {
+export function SoloBumper3D({
+  student,
+  muted,
+  difficulty = 'normal',
+  onFinish,
+}: SoloGameProps) {
+  const tuning = getDifficultyTuning(difficulty);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [started, setStarted] = useState(false);
   const [score, setScore] = useState(0);
@@ -490,9 +496,9 @@ export function SoloBumper3D({ student, muted, onFinish }: SoloGameProps) {
         const b = bots[i];
         if (b.knockedOut) continue;
 
-        // 중앙으로 조금씩 모이며 통통 뜀
+        // 중앙으로 조금씩 모이며 통통 뜀 (난이도에 따라 봇 속도 상승)
         const toCenterAngle = Math.atan2(-b.z, -b.x);
-        const chaseSpd = b.isKing ? 1.8 : 2.2;
+        const chaseSpd = (b.isKing ? 1.8 : 2.2) * tuning.speedMult;
         b.vx += (Math.cos(toCenterAngle) * chaseSpd - b.vx) * dt * 1.4;
         b.vz += (Math.sin(toCenterAngle) * chaseSpd - b.vz) * dt * 1.4;
 

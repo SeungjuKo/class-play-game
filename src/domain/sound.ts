@@ -119,33 +119,68 @@ function rampSfxBusGain(target: number, timeConstantSec = 0.04): void {
   }
 }
 
+function unlockIosAudioContext(ctx: AudioContext): void {
+  try {
+    // iPadOS / iOS Safari 하드웨어 오디오 언락용 1샘플 무음 버퍼 재생
+    const silentBuffer = ctx.createBuffer(1, 1, 22050);
+    const source = ctx.createBufferSource();
+    source.buffer = silentBuffer;
+    source.connect(ctx.destination);
+    source.start(0);
+  } catch {
+    // 무시
+  }
+}
+
 function attachBrowserAudioLifecycle(): void {
   if (lifecycleListenersAttached || typeof window === 'undefined' || typeof document === 'undefined') {
     return;
   }
   lifecycleListenersAttached = true;
 
-  // 1) 브라우저 자동재생 정책 대응: 첫 pointerdown/keydown 시 자동 resume + BGM 자연 재개
-  const handleFirstGesture = () => {
-    const ctx = sharedAudioContext;
-    if (ctx && ctx.state === 'suspended') {
+  // 1) iPadOS/iOS Safari + PC 브라우저 자동재생 정책 완벽 대응:
+  //    touchstart / touchend / pointerdown / click / keydown 시 AudioContext 생성·언락·재개
+  const handleUserGesture = () => {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    unlockIosAudioContext(ctx);
+
+    const ensureBgmRunning = () => {
+      if (bgmActive && !bgmMuted && soundPrefs.bgmEnabled && bgmMode) {
+        const buses = getAudioBuses(ctx);
+        const now = ctx.currentTime;
+        buses.bgmGain.gain.cancelScheduledValues(now);
+        buses.bgmGain.gain.setValueAtTime(
+          Math.max(0.0001, Math.min(MAX_BGM_BUS_GAIN, MAX_BGM_BUS_GAIN * bgmVolume)),
+          now,
+        );
+        if (bgmTimerId === null) {
+          startBgmScheduler(true);
+        }
+      }
+    };
+
+    if (ctx.state === 'suspended') {
       ctx
         .resume()
         .then(() => {
-          if (bgmActive && !bgmMuted && soundPrefs.bgmEnabled) {
-            rampBgmBusGain(MAX_BGM_BUS_GAIN * bgmVolume, 0.08);
-            if (bgmTimerId === null) {
-              startBgmScheduler(true);
-            }
-          }
+          unlockIosAudioContext(ctx);
+          ensureBgmRunning();
         })
         .catch(() => {
           // 무시
         });
+    } else if (ctx.state === 'running') {
+      ensureBgmRunning();
     }
   };
-  window.addEventListener('pointerdown', handleFirstGesture, { passive: true });
-  window.addEventListener('keydown', handleFirstGesture, { passive: true });
+
+  window.addEventListener('touchstart', handleUserGesture, { passive: true });
+  window.addEventListener('touchend', handleUserGesture, { passive: true });
+  window.addEventListener('pointerdown', handleUserGesture, { passive: true });
+  window.addEventListener('click', handleUserGesture, { passive: true });
+  window.addEventListener('keydown', handleUserGesture, { passive: true });
 
   // 2) 백그라운드 자동 음소거 (태블릿 화면 끄기 / 앱·탭 전환 시 자동 일시정지 & 복귀 시 재개)
   document.addEventListener('visibilitychange', () => {

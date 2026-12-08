@@ -259,6 +259,10 @@ export default {
           updated.hat = body.hat;
         }
 
+        if (typeof body.statusMessage === 'string') {
+          updated.statusMessage = body.statusMessage.trim().slice(0, 28);
+        }
+
         return updated;
       });
 

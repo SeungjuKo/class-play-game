@@ -186,20 +186,6 @@ html[data-high-contrast="true"] {
     box-shadow 160ms ease;
 }
 
-/* 매끈한 장난감 플라스틱 광택 하이라이트 */
-.toy-block::before {
-  content: '';
-  position: absolute;
-  top: 7px;
-  left: 10%;
-  width: 80%;
-  height: 22%;
-  max-height: 30px;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.45);
-  pointer-events: none;
-}
-
 .toy-block:active:not(:disabled) {
   transform: translateY(7px);
   box-shadow:
