@@ -521,22 +521,17 @@ export function FishingStage({ state }: FishingStageProps) {
     : null;
 
   return (
-    <div className="relative flex flex-col gap-3 rounded border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+    <div className="toy-card relative flex flex-col gap-3 p-4 sm:p-5">
       <ConfettiBurst triggerKey={burstKey} />
 
       {/* 상단 헤더 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex h-6 items-center rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-2 text-xs font-extrabold tabular-nums text-[var(--accent)]">
-            ARCADE 02 · 3D
-          </span>
-          <h3 className="text-base font-extrabold tracking-tight text-[var(--text)]">
-            황금 바다 낚시왕
-          </h3>
-        </div>
-        <span className="text-xs font-bold tabular-nums text-[var(--muted)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--border)] pb-3">
+        <h3 className="game-text-3d-sm font-jua text-xl tracking-tight text-[#38BDF8] sm:text-2xl">
+          황금 바다 낚시왕
+        </h3>
+        <span className="text-sm font-bold text-[var(--muted)]">
           우리반 총 어획량{' '}
-          <strong className="text-[var(--accent)]">
+          <strong className="font-hud game-text-3d-sm ml-1 text-xl text-[#FACC15]">
             {fishing.totalWeight.s1 + fishing.totalWeight.s2 + fishing.totalWeight.s3} kg
           </strong>
         </span>
@@ -546,21 +541,21 @@ export function FishingStage({ state }: FishingStageProps) {
       {fishing.lastCatch && lastCatchStudent && (
         <div
           key={fishing.lastCatch.id}
-          className="animate-stage-enter flex flex-wrap items-center justify-between gap-2 rounded border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-2"
+          className="animate-pop-in flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1e293b] bg-[var(--accent-soft)] px-4 py-2"
         >
-          <p className="text-sm font-extrabold text-[var(--text)]">
+          <p className="text-sm font-bold text-[var(--text)]">
             {lastCatchStudent.name} 친구가{' '}
             <span className="text-[var(--accent)]">{fishing.lastCatch.fishName}</span>을(를)
             낚았어요!
           </p>
-          <span className="rounded border border-[#18181B] bg-[var(--surface)] px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-[var(--accent)]">
+          <span className="font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-3 py-0.5 text-base text-white">
             +{fishing.lastCatch.weightKg} kg
           </span>
         </div>
       )}
 
       {/* 3D 바다 낚시 뷰포트 */}
-      <div className="relative h-[330px] w-full overflow-hidden rounded border-2 border-[#18181B] bg-[#CBEFFB] sm:h-[380px]">
+      <div className="relative h-[330px] w-full overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#CBEFFB] sm:h-[380px]">
         {webglError ? (
           <div className="flex h-full items-center justify-around p-4">
             {state.students.map((s) => (
@@ -577,10 +572,10 @@ export function FishingStage({ state }: FishingStageProps) {
         {state.students.map((student) => (
           <div
             key={student.id}
-            className="flex flex-col items-center justify-center gap-1 rounded border border-[var(--border)] bg-[var(--bg)] px-2 py-2 text-center"
+            className="flex flex-col items-center justify-center gap-1 rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] px-2 py-2 text-center"
           >
             <NeonNameTag student={student} size="sm" />
-            <span className="text-xs font-extrabold tabular-nums text-[var(--accent)]">
+            <span className="font-hud game-text-3d-sm text-lg text-[#FACC15]">
               {fishing.totalWeight[student.id] ?? 0} kg
             </span>
           </div>

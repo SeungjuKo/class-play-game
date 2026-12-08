@@ -476,33 +476,28 @@ export function ZepOxStage({ state }: ZepOxStageProps) {
   const isUrgent = !zepOx.roundSolved && zepOx.roundSecondsLeft <= 3;
 
   return (
-    <div className="relative flex flex-col gap-3 rounded border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+    <div className="toy-card relative flex flex-col gap-3 p-4 sm:p-5">
       <ConfettiBurst triggerKey={burstKey} />
 
       {/* 상단 헤더 + 대형 카운트다운 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex h-6 items-center rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-2 text-xs font-extrabold tabular-nums text-[var(--accent)]">
-            ARCADE 04 · 3D
-          </span>
-          <h3 className="text-base font-extrabold tracking-tight text-[var(--text)]">
-            ZEP Quiz 운동장 달리기
-          </h3>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-[var(--border)] pb-3">
+        <h3 className="game-text-3d-sm font-jua text-xl tracking-tight text-[#4ADE80] sm:text-2xl">
+          운동장 달리기 OX
+        </h3>
 
         <div
-          className={`flex items-center gap-2 rounded border-2 px-3.5 py-1.5 ${
+          className={`flex items-center gap-2 rounded-full border-2 border-[#1e293b] px-4 py-1 ${
             zepOx.roundSolved
-              ? 'border-[#18181B] bg-[var(--surface-subtle)] text-[var(--text)]'
+              ? 'bg-[var(--surface-subtle)] text-[var(--text)]'
               : isUrgent
-                ? 'animate-action-pulse border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-text)]'
-                : 'border-[#18181B] bg-[var(--bg)] text-[var(--text)]'
+                ? 'animate-action-pulse bg-[var(--accent)] text-white'
+                : 'bg-[#38BDF8] text-white'
           }`}
         >
           <span className="text-xs font-bold">
             {zepOx.roundSolved ? '판정 완료' : '남은 시간'}
           </span>
-          <span className="text-2xl font-extrabold leading-none tabular-nums">
+          <span className="font-hud game-text-3d-sm text-2xl leading-none text-white">
             {zepOx.roundSolved ? '0' : zepOx.roundSecondsLeft}
           </span>
           <span className="text-xs font-bold">초</span>
@@ -510,7 +505,7 @@ export function ZepOxStage({ state }: ZepOxStageProps) {
       </div>
 
       {/* 3D 메타버스 운동장 뷰포트 */}
-      <div className="relative h-[340px] w-full overflow-hidden rounded border-2 border-[#18181B] bg-[#DFF1FA] sm:h-[400px]">
+      <div className="relative h-[340px] w-full overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#DFF1FA] sm:h-[400px]">
         {webglError ? (
           <div className="flex h-full items-center justify-around p-4">
             {state.students.map((s) => (

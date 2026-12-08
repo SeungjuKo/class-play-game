@@ -381,22 +381,22 @@ export function RedLightStage({ state }: RedLightStageProps) {
             />
           </span>
           <div>
-            <p className="text-base font-extrabold tracking-tight sm:text-xl">
+            <p className="game-text-3d-sm font-jua text-lg tracking-tight text-white sm:text-2xl">
               {isRed ? '빨간불 — 멈춰요! 움직이면 얼음!' : '초록불 — 앞으로 달려요!'}
             </p>
             {redLight.lastEvent && (
-              <p className="text-xs font-bold opacity-90">{redLight.lastEvent.text}</p>
+              <p className="animate-pop-in text-xs font-bold opacity-95">{redLight.lastEvent.text}</p>
             )}
           </div>
         </div>
 
-        <span className="rounded border border-[#18181B] bg-[var(--surface)] px-3 py-1 text-sm font-extrabold tabular-nums text-[var(--text)]">
+        <span className="font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-3.5 py-1 text-lg text-white">
           전환까지 {redLight.switchInSec}초
         </span>
       </div>
 
       {/* 3D 무궁화 트랙 뷰포트 */}
-      <div className="relative h-[340px] w-full overflow-hidden rounded border-2 border-[#18181B] bg-[#E3F4E7] sm:h-[400px]">
+      <div className="relative h-[340px] w-full overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#E3F4E7] sm:h-[400px]">
         {webglError ? (
           <div className="flex h-full items-center justify-around p-4">
             {state.students.map((s) => (

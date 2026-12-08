@@ -552,10 +552,10 @@ export function RocketStage({ state }: RocketStageProps) {
       </div>
 
       {/* 3D 우주 비행 뷰포트 */}
-      <div className="relative h-[340px] w-full overflow-hidden rounded border-2 border-[#18181B] bg-[#0B132B] sm:h-[400px]">
+      <div className="relative h-[340px] w-full overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#0B132B] sm:h-[400px]">
         {webglError ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-4 text-center text-white">
-            <p className="text-sm font-extrabold">달 기지까지 {progressPercent}% 비행 중!</p>
+            <p className="font-hud game-text-3d-sm text-lg">달 기지까지 {progressPercent}% 비행 중!</p>
             <div className="flex items-center gap-4">
               {state.students.map((s) => (
                 <StudentAvatar key={s.id} student={s} size={64} />
@@ -568,11 +568,11 @@ export function RocketStage({ state }: RocketStageProps) {
 
         {/* 고도 프로그레스 HUD 오버레이 */}
         <div className="pointer-events-none absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
-          <span className="rounded border border-white/25 bg-[#0B132B]/85 px-2.5 py-1 text-xs font-extrabold tabular-nums text-white">
+          <span className="font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#0B132B]/85 px-3.5 py-1 text-base text-white">
             달 기지 도착률 {progressPercent}%
           </span>
           {reachedMoon && (
-            <span className="rounded border border-[#18181B] bg-[#FACC15] px-2.5 py-1 text-xs font-extrabold text-[#18181B]">
+            <span className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-4 py-1 text-base text-white">
               달 기지 착륙 성공!
             </span>
           )}
@@ -582,10 +582,8 @@ export function RocketStage({ state }: RocketStageProps) {
         {floatingLabel && (
           <div
             key={floatingLabel.key}
-            className={`pointer-events-none absolute left-1/2 top-1/4 -translate-x-1/2 rounded border-2 px-4 py-1.5 text-sm font-extrabold sm:text-base ${
-              floatingLabel.isSuper
-                ? 'border-[#18181B] bg-[#FACC15] text-[#18181B]'
-                : 'border-white bg-[var(--accent)] text-white'
+            className={`animate-pop-in font-hud game-text-3d pointer-events-none absolute left-1/2 top-1/4 -translate-x-1/2 px-4 py-1.5 text-2xl sm:text-3xl ${
+              floatingLabel.isSuper ? 'text-[#FACC15]' : 'text-[#38BDF8]'
             }`}
           >
             {floatingLabel.text}

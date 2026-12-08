@@ -518,9 +518,9 @@ export function TowerDefenseStage({ state }: TowerDefenseStageProps) {
       {/* 최근 액션 배너 */}
       <div
         key={towerDefense.lastAction?.id ?? 'idle'}
-        className={`rounded border-2 px-4 py-2 text-sm font-extrabold ${
+        className={`rounded-2xl border-2 px-4 py-2 text-sm font-bold ${
           towerDefense.lastAction
-            ? 'animate-stage-enter border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+            ? 'animate-pop-in border-[#1e293b] bg-[var(--accent-soft)] text-[var(--accent)]'
             : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)]'
         }`}
       >
@@ -533,17 +533,17 @@ export function TowerDefenseStage({ state }: TowerDefenseStageProps) {
       {!webglFailed ? (
         <div
           ref={containerRef}
-          className="h-[330px] w-full overflow-hidden rounded border-2 border-[#18181B] bg-[#ECFDF5]"
+          className="h-[330px] w-full overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#ECFDF5]"
           aria-label="3D 젤리 슬라임 배틀 아레나"
         />
       ) : (
-        <div className="flex h-[240px] items-center justify-around rounded border-2 border-[#18181B] bg-[#ECFDF5] p-4">
+        <div className="flex h-[240px] items-center justify-around rounded-[20px] border-[3px] border-[#1e293b] bg-[#ECFDF5] p-4">
           <div className="flex gap-3">
             {state.students.map((s) => (
               <StudentAvatar key={s.id} student={s} size={74} />
             ))}
           </div>
-          <span className="text-lg font-extrabold text-[var(--accent)]">
+          <span className="font-hud game-text-3d text-2xl text-[#FACC15]">
             WAVE {towerDefense.wave} 슬라임 배틀!
           </span>
         </div>
@@ -557,14 +557,14 @@ export function TowerDefenseStage({ state }: TowerDefenseStageProps) {
           return (
             <div
               key={student.id}
-              className={`card-3d-depth flex items-center justify-between gap-2 rounded border px-3 py-2 ${
+              className={`flex items-center justify-between gap-2 rounded-2xl border-2 px-3 py-2 ${
                 isActing || energy > 0
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                  ? 'border-[#1e293b] bg-[var(--accent-soft)]'
                   : 'border-[var(--border)] bg-[var(--bg)]'
               }`}
             >
               <NeonNameTag student={student} size="sm" />
-              <span className="shrink-0 text-xs font-extrabold tabular-nums text-[var(--accent)]">
+              <span className="font-hud game-text-3d-sm shrink-0 text-base text-[#FACC15]">
                 에너지 {energy}
               </span>
             </div>
