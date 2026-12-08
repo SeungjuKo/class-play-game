@@ -662,33 +662,71 @@ export function StudentPage({
 
         {/* -------------------- 단계 0: 로그인 전 (풀-뷰포트 3명 캐릭터 장난감 블록 선택 / PIN) -------------------- */}
         {!loggedInStudentId ? (
-          <div className="relative z-10 flex h-full w-full flex-col p-3 sm:p-5">
-            {/* 상단 컴팩트 바 */}
-            <div className="flex h-[12%] min-h-[54px] shrink-0 items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="toy-block-hud inline-flex items-center gap-1.5 bg-[#FACC15] px-4 py-1.5 text-base font-bold text-[#1e293b] sm:text-lg">
-                  원촌게임방
-                </span>
+          <div
+            className="relative z-10 flex h-full w-full flex-col gap-3 px-4 pt-3 sm:px-6 sm:pt-4"
+            style={{ paddingBottom: 'max(28px, env(safe-area-inset-bottom))' }}
+          >
+            {/* 상단 타이틀 강조 바 (중복 작은 뱃지 제거 + 우측 소리 버튼) */}
+            <div className="relative flex shrink-0 items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
                 {cleanedInitialCode.length === 4 && (
-                  <span className="toy-block-hud bg-white px-3 py-1 text-xs font-bold tabular-nums text-[var(--accent)] sm:text-sm">
+                  <span className="toy-block-hud bg-white px-3.5 py-1.5 text-xs font-bold tabular-nums text-[var(--accent)] sm:text-sm">
                     방 {cleanedInitialCode} 자동 입장
                   </span>
                 )}
               </div>
 
-              {!isStandalone && (
+              {!pendingLoginStudent && (
+                <h1
+                  className="toy-block-title pointer-events-none mx-auto text-center leading-tight text-white"
+                  style={{ fontSize: 'clamp(32px, 4vw, 48px)' }}
+                >
+                  원촌게임방에 오신 걸 환영해요!
+                </h1>
+              )}
+
+              <div className="flex shrink-0 items-center gap-2">
+                {!isStandalone && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSoundEffect('pop', soloMuted);
+                      void handleInstallAppClick();
+                    }}
+                    className="toy-block-hud inline-flex h-11 items-center gap-1.5 bg-white px-3.5 text-xs font-bold text-[#1e293b] sm:text-sm"
+                  >
+                    <Download className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+                    <span className="hidden sm:inline">앱 설치</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  onClick={() => {
-                    playSoundEffect('pop', soloMuted);
-                    void handleInstallAppClick();
-                  }}
-                  className="toy-block-hud inline-flex h-11 items-center gap-1.5 bg-white px-4 text-xs font-bold text-[#1e293b] sm:text-sm"
+                  onClick={handleToggleBgm}
+                  aria-label={bgmEnabled ? '배경음악 끄기' : '배경음악 켜기'}
+                  className={`toy-block-hud flex h-11 items-center gap-1 px-3 text-xs font-bold sm:text-sm ${
+                    bgmEnabled ? 'bg-[#A78BFA] text-white' : 'bg-[#E2E8F0] text-[#64748B]'
+                  }`}
                 >
-                  <Download className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
-                  <span>앱 설치</span>
+                  <Music className="h-5 w-5" aria-hidden="true" />
+                  <span className="hidden sm:inline">BGM</span>
                 </button>
-              )}
+
+                <button
+                  type="button"
+                  onClick={handleToggleSfx}
+                  aria-label={sfxEnabled ? '효과음 끄기' : '효과음 켜기'}
+                  className={`toy-block-hud flex h-11 w-11 items-center justify-center ${
+                    sfxEnabled ? 'bg-[#38BDF8] text-white' : 'bg-[#E2E8F0] text-[#64748B]'
+                  }`}
+                >
+                  {sfxEnabled ? (
+                    <Volume2 className="h-5 w-5" aria-hidden="true" />
+                  ) : (
+                    <VolumeX className="h-5 w-5" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </div>
 
             {!rosterLoaded ? (
@@ -699,42 +737,79 @@ export function StudentPage({
                 </p>
               </div>
             ) : !pendingLoginStudent ? (
-              <div className="flex min-h-0 flex-1 flex-col justify-center gap-4 py-2">
-                <h1 className="toy-block-title text-center text-3xl text-white sm:text-5xl">
-                  원촌게임방에 오신 걸 환영해요!
-                </h1>
-
-                <div className="grid min-h-0 flex-1 max-h-[68vh] grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-5">
-                  {rosterStudents.map((student, idx) => {
-                    const cardColors = [
-                      'bg-gradient-to-b from-[#FEF08A] to-[#FACC15]',
-                      'bg-gradient-to-b from-[#A7F3D0] to-[#34D399]',
-                      'bg-gradient-to-b from-[#FBCFE8] to-[#F472B6]',
-                    ];
-                    return (
-                      <button
-                        key={student.id}
-                        type="button"
-                        onClick={() => {
-                          playSoundEffect('pop', soloMuted);
-                          setPendingLoginId(student.id);
-                          setPinInput('');
-                          setPinError(null);
-                        }}
-                        className={`toy-block flex h-full flex-row items-center justify-center gap-5 p-4 sm:flex-col sm:gap-3 sm:p-6 ${cardColors[idx % cardColors.length]}`}
-                      >
-                        <StudentAvatar student={student} size={118} />
-                        <div className="flex flex-col items-start gap-2 sm:items-center">
-                          <NeonNameTag student={student} size="lg" />
-                          <span className="font-hud inline-flex items-center gap-1.5 rounded-full border-[3px] border-[#1e293b] bg-white px-3.5 py-0.5 text-base text-[#D97706]">
-                            <CoinSvg size={16} />
-                            <span>{getStudentCoins(student)}</span>
-                          </span>
+              <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 pt-1 sm:grid-cols-3 sm:gap-5">
+                {rosterStudents.map((student, idx) => {
+                  const cardColors = [
+                    'bg-gradient-to-b from-[#FEF08A] to-[#FACC15]',
+                    'bg-gradient-to-b from-[#A7F3D0] to-[#34D399]',
+                    'bg-gradient-to-b from-[#FBCFE8] to-[#F472B6]',
+                  ];
+                  const btnAccents = [
+                    'text-[#B45309]',
+                    'text-[#047857]',
+                    'text-[#BE185D]',
+                  ];
+                  return (
+                    <button
+                      key={student.id}
+                      type="button"
+                      onClick={() => {
+                        playSoundEffect('pop', soloMuted);
+                        setPendingLoginId(student.id);
+                        setPinInput('');
+                        setPinError(null);
+                      }}
+                      className={`toy-block flex h-full min-h-0 flex-col items-center justify-between px-4 py-4 sm:px-5 sm:py-5 ${cardColors[idx % cardColors.length]}`}
+                    >
+                      {/* 1) 캐릭터 무대 영역 (카드 높이의 약 58%를 꽉 채움 + 부드러운 흰색 원형 후광 + 발밑 원형 발판) */}
+                      <div className="relative flex min-h-0 w-full flex-[58] items-center justify-center">
+                        <div
+                          className="pointer-events-none absolute h-48 w-48 rounded-full sm:h-60 sm:w-60"
+                          style={{
+                            background:
+                              'radial-gradient(circle, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0.28) 54%, transparent 74%)',
+                          }}
+                          aria-hidden="true"
+                        />
+                        <div className="relative z-10 flex flex-col items-center justify-center">
+                          <StudentAvatar student={student} size={184} mood="idle" highlighted />
+                          {/* 발밑 입체 원형 발판 */}
+                          <div
+                            className="-mt-4 h-6 w-40 rounded-full border-[3px] border-[#1e293b]/40 bg-white/75 shadow-[0_4px_0_rgba(30,41,59,0.22)] sm:w-48"
+                            aria-hidden="true"
+                          />
                         </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                      </div>
+
+                      {/* 2) 대형 순백색 이름표 + 굵은 진남색 외곽선 & 대형 알약 코인 뱃지 */}
+                      <div className="relative z-10 flex shrink-0 flex-col items-center gap-2 py-1">
+                        <span
+                          className="font-jua leading-none tracking-wide text-white"
+                          style={{
+                            fontSize: 'clamp(28px, 3.5vw, 42px)',
+                            paintOrder: 'stroke fill',
+                            WebkitTextStroke: '5px #1e293b',
+                            textShadow: '0 4px 0 #1e293b',
+                          }}
+                        >
+                          {student.name}
+                        </span>
+
+                        <span className="font-hud inline-flex items-center gap-2 rounded-full border-[3px] border-[#1e293b] bg-white px-5 py-1 text-[22px] leading-none text-[#D97706] shadow-[0_4px_0_#1e293b] sm:text-[26px]">
+                          <CoinSvg size={24} />
+                          <span>{getStudentCoins(student)}</span>
+                        </span>
+                      </div>
+
+                      {/* 3) 카드 하단 직관적인 '들어가기!' 장난감 버튼 */}
+                      <span
+                        className={`relative z-10 mt-2 inline-flex h-13 w-full shrink-0 items-center justify-center rounded-[20px] border-[3px] border-[#1e293b] bg-white text-xl font-bold shadow-[0_5px_0_#1e293b] sm:h-14 sm:text-2xl ${btnAccents[idx % btnAccents.length]}`}
+                      >
+                        들어가기!
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             ) : (
               <div
