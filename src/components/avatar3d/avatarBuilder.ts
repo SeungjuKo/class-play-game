@@ -9,6 +9,11 @@ import type {
   ParametricAvatarTraits,
   StudentProfile,
 } from '../../domain/types';
+import {
+  loadNormalizedGlbAvatar,
+  type GlbMotionState,
+  type NormalizedGlbAvatar,
+} from './glbAvatarLoader';
 
 export type AvatarExpression = 'idle' | 'jump' | 'happy' | 'hit' | 'blink';
 
@@ -21,9 +26,13 @@ export interface Avatar3DRig {
   rightLegGroup: THREE.Group;
   /** 실시간 3D 표정 변경 (idle / jump / happy / hit / blink) */
   setExpression: (expr: AvatarExpression) => void;
-  /** Parametric 3D 파츠는 즉시 준비 완료 (0ms) */
+  /** Procedural 파츠는 0ms, Custom GLB는 로드 및 Auto-Normalize 완료 시 resolve */
   faceReady: Promise<void>;
   cancelFaceLoad: () => void;
+  /** 커스텀 .glb 아바타 모드 여부 */
+  isGlb: boolean;
+  /** 커스텀 .glb 아바타 애니메이션/폴백 모션 1프레임 갱신 */
+  updateGlbMotion: (dt: number, state: GlbMotionState) => void;
 }
 
 export function disposeObject3D(root: THREE.Object3D): void {
@@ -1190,6 +1199,24 @@ export function build3DAvatarRig({
     }
   };
 
+  // Custom .glb 하이브리드 로드: avatarMode === 'glb' && glbUrl 이 있으면 자동 정규화해 교체
+  const isGlb = student.avatarMode === 'glb' && Boolean(student.glbUrl);
+  let cancelled = false;
+  let glbAvatar: NormalizedGlbAvatar | null = null;
+  let faceReady: Promise<void> = Promise.resolve();
+
+  if (isGlb && student.glbUrl) {
+    const proceduralChildren = [...root.children];
+    faceReady = loadNormalizedGlbAvatar(student.glbUrl).then((loaded) => {
+      if (cancelled || !loaded) return;
+      glbAvatar = loaded;
+      for (const child of proceduralChildren) {
+        child.visible = false;
+      }
+      root.add(loaded.group);
+    });
+  }
+
   return {
     root,
     headGroup,
@@ -1198,7 +1225,13 @@ export function build3DAvatarRig({
     leftLegGroup,
     rightLegGroup,
     setExpression,
-    faceReady: Promise.resolve(),
-    cancelFaceLoad: () => {},
+    faceReady,
+    cancelFaceLoad: () => {
+      cancelled = true;
+    },
+    isGlb,
+    updateGlbMotion: (dt, state) => {
+      glbAvatar?.updateMotion(dt, state);
+    },
   };
 }

@@ -48,7 +48,7 @@ export function getAvatarSnapshotCacheKey(
   student: StudentProfile,
   equipment: AvatarEquipment,
 ): string {
-  return `${student.id}|${quickHash(student.photoDataUrl)}|${student.shirtColor}|${JSON.stringify(student.avatarTraits ?? null)}|${JSON.stringify(equipment)}`;
+  return `${student.id}|${student.avatarMode ?? 'procedural'}|${quickHash(student.glbUrl ?? null)}|${quickHash(student.photoDataUrl)}|${student.shirtColor}|${JSON.stringify(student.avatarTraits ?? null)}|${JSON.stringify(equipment)}`;
 }
 
 /**

@@ -66,6 +66,8 @@ export interface ParametricAvatarTraits {
   glassesColor: string;
 }
 
+export type AvatarMode = 'procedural' | 'glb';
+
 export interface StudentProfile {
   id: StudentId;
   name: string;
@@ -81,6 +83,12 @@ export interface StudentProfile {
   ownedItemIds?: string[];
   equipment?: AvatarEquipment;
   avatarTraits?: ParametricAvatarTraits;
+  /** 3D 아바타 렌더링 모드: 'procedural'(기본 3D 블록/Mii) 또는 'glb'(커스텀 .glb 3D 모델) */
+  avatarMode?: AvatarMode;
+  /** .glb 3D 모델 URL (원격 HTTPS URL 또는 로컬 IndexedDB 키 'idb://...') */
+  glbUrl?: string;
+  /** 생성된 3D 아바타 미리보기 썸네일 URL */
+  thumbnailUrl?: string;
 }
 
 export interface RoomOptions {

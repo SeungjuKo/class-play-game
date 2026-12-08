@@ -11,6 +11,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Sparkles,
   Trash2,
   Upload,
   X,
@@ -27,10 +28,7 @@ import type {
   StudentHat,
   StudentProfile,
 } from '../domain/types';
-import {
-  compressQuestionImage,
-  readImageFileAsDataUrl,
-} from '../data/imageUtils';
+import { compressQuestionImage } from '../data/imageUtils';
 import {
   exportQuizSetJson,
   fetchRosterFromServer,
@@ -39,6 +37,11 @@ import {
   parseBulkQuestionsText,
   syncRosterToServer,
 } from '../data/storage';
+import { deleteStudentGlbBlob } from '../data/glbStorage';
+import {
+  AvatarStudioModal,
+  type AvatarStudioResult,
+} from '../components/AvatarStudioModal';
 import { FaceCropModal } from '../components/FaceCropModal';
 import { CoinSvg } from '../components/ShopItemArt';
 import { StudentAvatar } from '../components/StudentAvatar';
@@ -132,6 +135,7 @@ export function TeacherPage({
     studentId: StudentProfile['id'];
     imageDataUrl: string | null;
   } | null>(null);
+  const [studioStudentId, setStudioStudentId] = useState<StudentProfile['id'] | null>(null);
   const [bulkModalOpen, setBulkModalOpen] = useState<boolean>(false);
   const [bulkText, setBulkText] = useState<string>('');
   const [presetModalOpen, setPresetModalOpen] = useState<boolean>(false);
@@ -212,26 +216,6 @@ export function TeacherPage({
     markSaved('로그인 비밀번호가 자동 저장되었습니다.');
   };
 
-  const handleFaceUpload = async (
-    id: StudentProfile['id'],
-    file: File | undefined,
-  ) => {
-    if (!file) return;
-    try {
-      setStatusMessage('사진에서 3D 아바타 특징을 분석할 준비 중...');
-      const rawDataUrl = await readImageFileAsDataUrl(file);
-      setCropDraft({
-        studentId: id,
-        imageDataUrl: rawDataUrl,
-      });
-      setStatusMessage('추출된 3D Mii 아바타를 확인하고 저장해 주세요.');
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : '사진을 불러오지 못했습니다.',
-      );
-    }
-  };
-
   const handleOpenManual3D = (id: StudentProfile['id']) => {
     setCropDraft({
       studentId: id,
@@ -252,11 +236,49 @@ export function TeacherPage({
   };
 
   const handleClearFace = (id: StudentProfile['id']) => {
+    const target = students.find((s) => s.id === id);
+    if (target?.glbUrl) {
+      void deleteStudentGlbBlob(target.glbUrl);
+    }
     const next = students.map((s) =>
-      s.id === id ? { ...s, photoDataUrl: null, avatarTraits: undefined } : s,
+      s.id === id
+        ? {
+            ...s,
+            photoDataUrl: null,
+            avatarTraits: undefined,
+            avatarMode: 'procedural' as const,
+            glbUrl: undefined,
+            thumbnailUrl: undefined,
+          }
+        : s,
     );
     onUpdateStudents(next);
     markSaved('기본 3D 캐릭터로 초기화되었습니다.');
+  };
+
+  const handleConfirmStudioAvatar = (
+    studentId: StudentProfile['id'],
+    result: AvatarStudioResult,
+  ) => {
+    const next = students.map((s) =>
+      s.id === studentId
+        ? {
+            ...s,
+            photoDataUrl: null,
+            avatarMode: result.avatarMode,
+            glbUrl: result.glbUrl,
+            thumbnailUrl: result.thumbnailUrl,
+            avatarTraits: result.avatarTraits ?? s.avatarTraits,
+          }
+        : s,
+    );
+    onUpdateStudents(next);
+    setStudioStudentId(null);
+    markSaved(
+      result.avatarMode === 'glb'
+        ? '커스텀 3D 아바타(.glb)가 저장되었습니다.'
+        : '사진 기반 3D 아바타가 저장되었습니다(원본 사진 즉시 삭제됨).',
+    );
   };
 
   const handleStudentHatChange = (
@@ -720,7 +742,11 @@ export function TeacherPage({
                       학생 0{idx + 1} ({student.id.toUpperCase()})
                     </span>
                     <span className="text-xs font-semibold text-[var(--muted)]">
-                      {student.avatarTraits ? '3D 커스텀 완료' : '기본 3D 캐릭터'}
+                      {student.avatarMode === 'glb' && student.glbUrl
+                        ? '커스텀 .GLB 3D'
+                        : student.avatarTraits
+                          ? '3D 커스텀 완료'
+                          : '기본 3D 캐릭터'}
                     </span>
                   </div>
 
@@ -826,19 +852,14 @@ export function TeacherPage({
                   </div>
 
                   <div className="mt-auto flex flex-col gap-2 pt-1">
-                    <label className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-1.5 rounded border border-[#18181B] bg-[#18181B] px-3 py-2 text-xs font-extrabold text-white transition-colors hover:opacity-90">
-                      <Upload className="h-4 w-4" aria-hidden="true" />
-                      <span>사진으로 3D 아바타 생성</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          void handleFaceUpload(student.id, e.target.files?.[0]);
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setStudioStudentId(student.id)}
+                      className="toy-block-hud inline-flex min-h-[46px] w-full items-center justify-center gap-1.5 bg-gradient-to-b from-[#C4B5FD] to-[#7C3AED] px-3 py-2 text-xs font-extrabold text-white hover:brightness-105"
+                    >
+                      <Sparkles className="h-4 w-4" aria-hidden="true" />
+                      <span>사진·GLB 3D 아바타 스튜디오</span>
+                    </button>
 
                     <div className="flex gap-2">
                       <button
@@ -849,7 +870,9 @@ export function TeacherPage({
                         <span>3D 얼굴 직접 꾸미기</span>
                       </button>
 
-                      {(student.avatarTraits || student.photoDataUrl) && (
+                      {(student.avatarTraits ||
+                        student.photoDataUrl ||
+                        student.avatarMode === 'glb') && (
                         <button
                           type="button"
                           onClick={() => handleClearFace(student.id)}
@@ -1578,6 +1601,19 @@ export function TeacherPage({
           </div>
         </div>
       )}
+
+      {/* 사진·GLB 3D 아바타 스튜디오 모달 */}
+      {studioStudentId && (() => {
+        const targetStudent = students.find((s) => s.id === studioStudentId);
+        if (!targetStudent) return null;
+        return (
+          <AvatarStudioModal
+            student={targetStudent}
+            onClose={() => setStudioStudentId(null)}
+            onConfirm={(result) => handleConfirmStudioAvatar(targetStudent.id, result)}
+          />
+        );
+      })()}
 
       {/* 사진 → 3D Mii 아바타 생성 및 직접 꾸미기 모달 */}
       {cropDraft && (() => {
