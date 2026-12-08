@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Delete,
   Dices,
+  Download,
   Gamepad2,
   KeyRound,
   Layers,
@@ -50,6 +51,11 @@ import { CoinSvg } from '../components/ShopItemArt';
 import { SoloArcadePanel } from '../components/SoloArcadePanel';
 import { StageCurtainTransition } from '../components/StageCurtainTransition';
 import { NeonNameTag, StudentAvatar } from '../components/StudentAvatar';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 interface StudentPageProps {
   students: StudentProfile[];
@@ -143,6 +149,55 @@ export function StudentPage({
   const [homeTab, setHomeTab] = useState<'solo' | 'shop'>('solo');
   const [soloMuted, setSoloMuted] = useState<boolean>(false);
   const [soloPlaying, setSoloPlaying] = useState<boolean>(false);
+
+  // 원촌게임방 PWA 홈 화면 설치 상태
+  const [isStandalone, setIsStandalone] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const iosStandalone = (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+    const mqlStandalone =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(display-mode: standalone)').matches;
+    return iosStandalone || mqlStandalone;
+  });
+  const [deferredInstallPrompt, setDeferredInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+  const [installGuideOpen, setInstallGuideOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const handleInstalled = () => {
+      setIsStandalone(true);
+      setDeferredInstallPrompt(null);
+      setInstallGuideOpen(false);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, []);
+
+  const handleInstallAppClick = async () => {
+    if (deferredInstallPrompt) {
+      try {
+        await deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice.outcome === 'accepted') {
+          setIsStandalone(true);
+        }
+        setDeferredInstallPrompt(null);
+      } catch {
+        setInstallGuideOpen((prev) => !prev);
+      }
+      return;
+    }
+    setInstallGuideOpen((prev) => !prev);
+  };
 
   const [roomInput, setRoomInput] = useState<string>(cleanedInitialCode);
   const [activeRoomCode, setActiveRoomCode] = useState<string>(() => {
@@ -481,17 +536,32 @@ export function StudentPage({
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       {/* 상단 콤팩트 헤더 */}
       <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[var(--surface)]">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-2 px-4 py-3">
-          <button
-            type="button"
-            onClick={() => onNavigate('/')}
-            className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>나가기</span>
-          </button>
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-3">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onNavigate('/')}
+              className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>나가기</span>
+            </button>
+            <span className="hidden text-sm font-extrabold tracking-tight text-[var(--text)] sm:inline">
+              원촌게임방
+            </span>
+          </div>
 
           <div className="flex items-center gap-2">
+            {!isStandalone && (
+              <button
+                type="button"
+                onClick={() => void handleInstallAppClick()}
+                className="inline-flex h-10 items-center gap-1.5 rounded border border-[#18181B] bg-[var(--accent-soft)] px-2.5 text-xs font-extrabold text-[var(--accent)] transition-colors hover:bg-[var(--accent)] hover:text-white"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>앱 설치</span>
+              </button>
+            )}
             {activeRoomCode && (
               <span className="rounded border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-xs font-extrabold tabular-nums text-[var(--text)]">
                 방 {activeRoomCode}
@@ -511,6 +581,24 @@ export function StudentPage({
             )}
           </div>
         </div>
+
+        {/* iOS Safari 등 홈 화면 추가 인라인 안내 배너 */}
+        {installGuideOpen && !isStandalone && (
+          <div className="border-t border-[var(--border)] bg-[var(--accent-soft)] px-4 py-2.5">
+            <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 text-xs font-extrabold text-[var(--text)]">
+              <span>
+                아이패드·아이폰: 공유 버튼 → &apos;홈 화면에 추가&apos;를 누르면 &apos;원촌게임방&apos; 앱이 생겨요!
+              </span>
+              <button
+                type="button"
+                onClick={() => setInstallGuideOpen(false)}
+                className="shrink-0 rounded border border-[#18181B] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-bold text-[var(--text)]"
+              >
+                닫기
+              </button>
+            </div>
+          </div>
+        )}
       </header>
 
       <main
@@ -524,8 +612,8 @@ export function StudentPage({
         {!loggedInStudentId && activeRoomCode.length !== 4 && (
           <section className="rounded border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
-                STUDENT LOGIN · 우리반 로그인
+              <p className="text-xs font-extrabold tracking-wider text-[var(--accent)]">
+                원촌게임방 · 우리반 로그인
               </p>
               {cleanedInitialCode.length === 4 && (
                 <span className="rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-[var(--accent)]">
@@ -537,10 +625,10 @@ export function StudentPage({
             {!pendingLoginStudent ? (
               <>
                 <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-[var(--text)]">
-                  나는 누구인가요?
+                  원촌게임방에 오신 걸 환영해요!
                 </h1>
                 <p className="mt-1 text-sm text-[var(--muted)]">
-                  내 얼굴 캐릭터를 눌러 4자리 비밀번호로 로그인해요.
+                  나는 누구인가요? 내 3D 캐릭터를 눌러 4자리 비밀번호로 로그인해요.
                 </p>
 
                 <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
