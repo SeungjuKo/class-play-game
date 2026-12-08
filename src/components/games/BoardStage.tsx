@@ -215,8 +215,8 @@ export function BoardStage({ state }: BoardStageProps) {
         </div>
       )}
 
-      {/* 그림책 보물섬 바다 보드판 */}
-      <div className="relative overflow-hidden rounded border border-[var(--border)] bg-[var(--bg)] p-3 sm:p-4">
+      {/* 그림책 보물섬 3D 입체 보드판 */}
+      <div className="stage-3d-wrap relative overflow-hidden rounded border border-[var(--border)] bg-[var(--bg)] p-3 sm:p-4">
         {/* 출렁이는 바다 물결 배경 SVG */}
         <svg
           className="pointer-events-none absolute inset-0 h-full w-full opacity-35"
@@ -233,8 +233,8 @@ export function BoardStage({ state }: BoardStageProps) {
           </g>
         </svg>
 
-        {/* 12칸 일러스트 그리드 */}
-        <div className="relative z-10 grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3">
+        {/* 12칸 입체 3D 일러스트 그리드 */}
+        <div className="stage-3d-floor relative z-10 grid grid-cols-3 gap-2.5 rounded bg-[var(--bg)]/60 p-2 sm:grid-cols-4 sm:gap-3">
           {BOARD_TILES.map((tile) => {
             const studentsOnTile = state.students.filter(
               (student) => (displayPositions[student.id] ?? 0) === tile.index,
@@ -253,12 +253,12 @@ export function BoardStage({ state }: BoardStageProps) {
                 key={tile.index}
                 className={`relative flex min-h-[126px] flex-col items-center justify-between rounded border-2 p-2 transition-colors sm:min-h-[144px] sm:p-2.5 ${
                   isPressed
-                    ? 'animate-tile-press border-[var(--accent)] bg-[var(--accent-soft)]'
+                    ? 'animate-tile-press card-3d-depth-accent border-[var(--accent)] bg-[var(--accent-soft)]'
                     : isGoal
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                      ? 'card-3d-depth-accent border-[var(--accent)] bg-[var(--accent-soft)]'
                       : isSpecial
-                        ? 'border-[#18181B]/45 bg-[var(--surface)]'
-                        : 'border-[var(--border)] bg-[var(--surface)]'
+                        ? 'card-3d-depth border-[#18181B]/45 bg-[var(--surface)]'
+                        : 'card-3d-depth border-[var(--border)] bg-[var(--surface)]'
                 }`}
               >
                 {/* 좌상단 칸 번호 + 우상단 보너스 숫자 배지 */}

@@ -177,8 +177,9 @@ export function SkyJumpStage({ state }: SkyJumpStageProps) {
 
       {/* 메인 2D 계단 뷰포트 + 우측 0~20층 고도 미니바 */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_140px]">
-        {/* 2D 세로 점프 무대 */}
-        <div className="flex flex-col divide-y divide-dashed divide-[var(--border)]/80 overflow-hidden rounded border border-[var(--border)] bg-[var(--bg)]">
+        {/* 2D -> 입체 3D 세로 점프 무대 */}
+        <div className="stage-3d-wrap">
+          <div className="card-3d-depth flex flex-col divide-y divide-dashed divide-[var(--border)]/80 overflow-hidden rounded border-2 border-[#18181B] bg-[var(--bg)]">
           {visibleLevels.map((level) => {
             const platform = skyJump.platforms[level];
             if (!platform) return null;
@@ -259,6 +260,7 @@ export function SkyJumpStage({ state }: SkyJumpStageProps) {
               </div>
             );
           })}
+          </div>
         </div>
 
         {/* 우측 0~20층 전체 고도 미니바 */}

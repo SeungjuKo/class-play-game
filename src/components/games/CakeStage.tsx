@@ -265,8 +265,8 @@ export function CakeStage({ state }: CakeStageProps) {
 
       {/* 본 무대: 케이크 타워 + 요리사 3명 */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_240px]">
-        {/* 케이크 타워 */}
-        <div className="relative flex min-h-[290px] flex-col items-center justify-end overflow-hidden rounded border border-[var(--border)] bg-[var(--bg)] px-4 pt-10 pb-4">
+        {/* 입체 3D 케이크 타워 */}
+        <div className="card-3d-depth relative flex min-h-[290px] flex-col items-center justify-end overflow-hidden rounded border-2 border-[#18181B] bg-[var(--bg)] px-4 pt-10 pb-4">
           {/* `+1층!` 플로팅 배지 */}
           {dropEventKey > 0 && cake.layers > 0 && (
             <div

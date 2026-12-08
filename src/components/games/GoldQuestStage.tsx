@@ -125,8 +125,9 @@ export function GoldQuestStage({ state }: GoldQuestStageProps) {
         </div>
       </div>
 
-      {/* 메인 무대: 3명 동전 탑 대결 */}
-      <div className="grid min-h-[300px] grid-cols-3 items-end gap-3 rounded border border-[var(--border)] bg-[var(--bg)] px-3 pt-10 pb-4 sm:min-h-[330px] sm:gap-6 sm:px-6">
+      {/* 메인 무대: 입체 3D 단상 위 3명 동전 탑 대결 */}
+      <div className="stage-3d-wrap pb-2">
+        <div className="stage-3d-floor grid min-h-[300px] grid-cols-3 items-end gap-3 rounded border-2 border-[#18181B] bg-[var(--bg)] px-3 pt-10 pb-4 sm:min-h-[330px] sm:gap-6 sm:px-6">
         {state.students.map((student) => {
           const gold = goldQuest.gold[student.id] ?? 0;
           const isLeader = leaderGold > 0 && gold === leaderGold;
@@ -245,6 +246,7 @@ export function GoldQuestStage({ state }: GoldQuestStageProps) {
             </div>
           );
         })}
+        </div>
       </div>
     </div>
   );

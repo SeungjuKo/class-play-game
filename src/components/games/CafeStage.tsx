@@ -193,8 +193,8 @@ export function CafeStage({ state }: CafeStageProps) {
               key={student.id}
               className={`flex flex-col justify-between gap-3 rounded border-2 p-4 ${
                 isServing
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                  : 'border-[var(--border)] bg-[var(--bg)]'
+                  ? 'card-3d-depth-accent border-[var(--accent)] bg-[var(--accent-soft)]'
+                  : 'card-3d-depth border-[#18181B]/45 bg-[var(--bg)]'
               }`}
             >
               {/* 카운터 뒤 얼굴 바리스타 */}

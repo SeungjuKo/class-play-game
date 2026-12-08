@@ -71,8 +71,9 @@ export function ZepOxStage({ state }: ZepOxStageProps) {
         </div>
       </div>
 
-      {/* 초록 운동장 아레나 (구역 바닥 + 자유 이동 캐릭터 오버레이) */}
-      <div className="relative h-[320px] w-full overflow-hidden rounded border-2 border-[#18181B] bg-[#DCFCE7] sm:h-[360px]">
+      {/* 입체 3D 원근 초록 운동장 아레나 */}
+      <div className="stage-3d-wrap pb-2">
+        <div className="stage-3d-floor relative h-[320px] w-full overflow-hidden rounded border-2 border-[#18181B] bg-[#DCFCE7] sm:h-[360px]">
         {/* 구역 바닥 그리드 */}
         <div className={`grid h-full w-full ${gridClass}`}>
           {zepOx.zones.map((zone) => {
@@ -167,6 +168,7 @@ export function ZepOxStage({ state }: ZepOxStageProps) {
               </div>
             );
           })}
+        </div>
         </div>
       </div>
 

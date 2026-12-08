@@ -198,8 +198,8 @@ export function FishingStage({ state }: FishingStageProps) {
         </div>
       )}
 
-      {/* 메인 바다 무대: 3척 통통배 + 다층 파도 + 헤엄치는 물고기 */}
-      <div className="relative overflow-hidden rounded border border-[var(--border)] bg-[var(--bg)] pt-6">
+      {/* 메인 입체 3D 바다 무대: 3척 통통배 + 다층 파도 + 헤엄치는 물고기 */}
+      <div className="card-3d-depth relative overflow-hidden rounded border-2 border-[#18181B] bg-[var(--bg)] pt-6">
         {/* 상단 구름 */}
         <div className="pointer-events-none flex justify-around px-6 pb-2 opacity-80" aria-hidden="true">
           <svg width="68" height="28" viewBox="0 0 68 28" className="animate-cloud-drift">

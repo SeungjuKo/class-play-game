@@ -148,8 +148,8 @@ export function JumpStage({ state }: JumpStageProps) {
         </span>
       </div>
 
-      {/* 무대 본체: 둥둥 구름 + 잔디 언덕 그림책 배경 */}
-      <div className="relative flex min-h-[310px] flex-col justify-between gap-6 overflow-hidden rounded border border-[var(--border)] bg-[var(--bg)] p-4 sm:min-h-[340px] sm:p-5">
+      {/* 무대 본체: 입체 3D 구름 + 잔디 언덕 그림책 배경 */}
+      <div className="card-3d-depth relative flex min-h-[310px] flex-col justify-between gap-6 overflow-hidden rounded border-2 border-[#18181B] bg-[var(--bg)] p-4 sm:min-h-[340px] sm:p-5">
         {/* 상단 둥둥 떠가는 구름 SVG 배경 */}
         <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-between px-4 opacity-85" aria-hidden="true">
           <svg width="78" height="36" viewBox="0 0 78 36" className="animate-cloud-drift">

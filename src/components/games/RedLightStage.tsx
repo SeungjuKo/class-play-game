@@ -70,8 +70,9 @@ export function RedLightStage({ state }: RedLightStageProps) {
         </span>
       </div>
 
-      {/* 달리기 트랙 + 우측 결승선 & 술래 인형 */}
-      <div className="grid grid-cols-1 gap-4 rounded border-2 border-[#18181B] bg-[var(--bg)] p-4 sm:grid-cols-[1fr_116px] sm:items-center">
+      {/* 입체 3D 달리기 트랙 + 우측 결승선 & 술래 인형 */}
+      <div className="stage-3d-wrap pb-2">
+        <div className="stage-3d-floor grid grid-cols-1 gap-4 rounded border-2 border-[#18181B] bg-[var(--bg)] p-4 sm:grid-cols-[1fr_116px] sm:items-center">
         {/* 3개 달리기 레인 */}
         <div className="space-y-4">
           {state.students.map((student) => {
@@ -197,6 +198,7 @@ export function RedLightStage({ state }: RedLightStageProps) {
           >
             {isRed ? '지켜보는 중!' : '뒤돌아봄'}
           </span>
+        </div>
         </div>
       </div>
     </div>

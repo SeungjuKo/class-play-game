@@ -127,8 +127,8 @@ export function RocketStage({ state }: RocketStageProps) {
 
       {/* 메인 우주 비행 트랙 */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_140px]">
-        {/* 비행 무대 */}
-        <div className="relative flex min-h-[300px] flex-col justify-between overflow-hidden rounded border border-[var(--border)] bg-[var(--bg)] p-4 sm:min-h-[330px]">
+        {/* 입체 3D 비행 무대 */}
+        <div className="card-3d-depth relative flex min-h-[300px] flex-col justify-between overflow-hidden rounded border-2 border-[#18181B] bg-[var(--bg)] p-4 sm:min-h-[330px]">
           <ConfettiBurst triggerKey={burstKey} />
 
           {/* 실시간 패럴랙스 별/유성/속도선 레이어 */}
