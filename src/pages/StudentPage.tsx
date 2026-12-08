@@ -58,6 +58,7 @@ import { CoinSvg } from '../components/ShopItemArt';
 import { SoloArcadePanel } from '../components/SoloArcadePanel';
 import { StageCurtainTransition } from '../components/StageCurtainTransition';
 import { NeonNameTag, StudentAvatar } from '../components/StudentAvatar';
+import { TogetherLobbyHub } from '../components/together/TogetherLobbyHub';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -182,7 +183,7 @@ export function StudentPage({
   const [pinInput, setPinInput] = useState<string>('');
   const [pinError, setPinError] = useState<string | null>(null);
   const [pinShakeKey, setPinShakeKey] = useState<number>(0);
-  const [lobbyView, setLobbyView] = useState<'hub' | 'solo' | 'shop'>('hub');
+  const [lobbyView, setLobbyView] = useState<'hub' | 'solo' | 'shop' | 'together'>('hub');
   const [roomDoorOpen, setRoomDoorOpen] = useState<boolean>(false);
   const [avatarBubble, setAvatarBubble] = useState<string>('안녕! 오늘도 신나게 놀자!');
   const [avatarJumping, setAvatarJumping] = useState<boolean>(false);
@@ -285,7 +286,8 @@ export function StudentPage({
         setSoloPlaying(false);
         setLobbyView('shop');
       } else {
-        setRoomDoorOpen(true);
+        setSoloPlaying(false);
+        setLobbyView('together');
       }
       setLobbyTransition({ target, phase: 'reveal' });
     }, coverMs);
@@ -1465,18 +1467,17 @@ export function StudentPage({
                 </span>
               </div>
 
-              {/* 우측(약 62%): 큼직한 장난감 블록 버튼 3개 비대칭 그리드 */}
+              {/* 우측(약 62%): 큼직한 장난감 블록 버튼 3개 (상단 좌 혼자 / 상단 우 함께 / 하단 와이드 상점) */}
               <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-[1.22fr_1fr] gap-4">
-                {/* 1. 게임 (가장 큰 메인 블록 — 스타 버스트 & 점프 출격) */}
+                {/* 1. 상단 좌측 대형 블록 — 혼자 게임하기 (선명한 노랑/주황 햇살 배경 + 게임패드) */}
                 <button
                   type="button"
                   disabled={lobbyTransition !== null}
                   onClick={() => triggerLobbyTransition('solo')}
-                  className="toy-block col-span-2 flex flex-col items-center justify-center gap-2 bg-gradient-to-b from-[#FDE047] via-[#FACC15] to-[#FB923C] p-4"
+                  className="toy-block relative flex flex-col items-center justify-center gap-2 overflow-hidden bg-gradient-to-b from-[#FDE047] via-[#FACC15] to-[#FB923C] p-4"
                 >
-                  {/* 은은한 반투명 햇살(Sunburst) 배경 */}
                   <div
-                    className="pointer-events-none absolute inset-0 opacity-20"
+                    className="pointer-events-none absolute inset-0 opacity-22"
                     style={{
                       background:
                         'repeating-conic-gradient(from 0deg at 50% 50%, #FFFFFF 0deg 15deg, transparent 15deg 30deg)',
@@ -1486,44 +1487,12 @@ export function StudentPage({
 
                   <div className="relative z-10 flex items-center justify-center">
                     <Gamepad2
-                      className="h-28 w-28 text-white drop-shadow-[0_6px_0_#1e293b] sm:h-32 sm:w-32"
+                      className="h-22 w-22 text-white drop-shadow-[0_6px_0_#1e293b] sm:h-28 sm:w-28"
                       strokeWidth={2.3}
                       aria-hidden="true"
                     />
                     <Star
-                      className="absolute -top-2 -right-6 h-12 w-12 fill-[#FFFBEB] text-[#1e293b] drop-shadow-[0_4px_0_#1e293b]"
-                      strokeWidth={2.4}
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <span
-                    className="font-jua relative z-10 leading-none tracking-wide text-white"
-                    style={{
-                      fontSize: 'clamp(42px, 5vw, 60px)',
-                      paintOrder: 'stroke fill',
-                      WebkitTextStroke: '5px #1e293b',
-                      textShadow: '0 5px 0 #1e293b',
-                    }}
-                  >
-                    게임
-                  </span>
-                </button>
-
-                {/* 2. 내 아바타 꾸미기 상점 (민트·초록 블록 — 차양막·커튼 연출) */}
-                <button
-                  type="button"
-                  disabled={lobbyTransition !== null}
-                  onClick={() => triggerLobbyTransition('shop')}
-                  className="toy-block flex flex-col items-center justify-center gap-3 bg-gradient-to-b from-[#6EE7B7] to-[#10B981] p-4"
-                >
-                  <div className="relative z-10 flex items-center justify-center">
-                    <ShoppingBag
-                      className="h-24 w-24 text-white drop-shadow-[0_5px_0_#1e293b] sm:h-[100px] sm:w-[100px]"
-                      strokeWidth={2.3}
-                      aria-hidden="true"
-                    />
-                    <Crown
-                      className="absolute -top-4 -right-4 h-12 w-12 fill-[#FACC15] text-[#1e293b] drop-shadow-[0_3px_0_#1e293b]"
+                      className="absolute -top-2 -right-4 h-10 w-10 fill-[#FFFBEB] text-[#1e293b] drop-shadow-[0_4px_0_#1e293b] sm:h-11 sm:w-11"
                       strokeWidth={2.4}
                       aria-hidden="true"
                     />
@@ -1531,114 +1500,83 @@ export function StudentPage({
                   <span
                     className="font-jua relative z-10 text-center leading-tight text-white"
                     style={{
-                      fontSize: 'clamp(26px, 2.8vw, 36px)',
+                      fontSize: 'clamp(26px, 3vw, 40px)',
+                      paintOrder: 'stroke fill',
+                      WebkitTextStroke: '5px #1e293b',
+                      textShadow: '0 5px 0 #1e293b',
+                    }}
+                  >
+                    혼자 게임하기
+                  </span>
+                </button>
+
+                {/* 2. 상단 우측 대형 블록 — 함께 게임하기 (선명한 보라/코랄 + 교실 문·전자칠판 + '방 번호 입장' 뱃지) */}
+                <button
+                  type="button"
+                  disabled={lobbyTransition !== null}
+                  onClick={() => triggerLobbyTransition('room')}
+                  className="toy-block relative flex flex-col items-center justify-center gap-1.5 overflow-hidden bg-gradient-to-b from-[#C084FC] via-[#A855F7] to-[#FB7185] p-4"
+                >
+                  <span className="relative z-10 rounded-full border-[2.5px] border-[#1e293b] bg-[#FEF08A] px-3 py-0.5 text-xs font-extrabold text-[#1e293b] shadow-[0_3px_0_#1e293b] sm:text-sm">
+                    방 번호 입장
+                  </span>
+                  <svg
+                    viewBox="0 0 140 112"
+                    className="relative z-10 h-22 w-26 drop-shadow-[0_5px_0_rgba(30,41,59,0.45)] sm:h-26 sm:w-32"
+                    aria-hidden="true"
+                  >
+                    {/* 전자칠판 프레임 (오른쪽) */}
+                    <rect x="64" y="16" width="66" height="48" rx="10" fill="#1E293B" stroke="#1e293b" strokeWidth="3.5" />
+                    <rect x="70" y="22" width="54" height="36" rx="5" fill="#10B981" />
+                    <text x="97" y="46" textAnchor="middle" fill="#FEF08A" fontSize="15" fontWeight="900">1234</text>
+                    {/* 아치형 교실 문 (왼쪽) */}
+                    <path d="M12 102 V48 A30 30 0 0 1 72 48 V102 Z" fill="#92400E" stroke="#1e293b" strokeWidth="4" strokeLinejoin="round" />
+                    <path d="M18 102 V49 A24 24 0 0 1 66 49 V102 Z" fill="#FEF08A" />
+                    <path d="M18 102 V49 A24 24 0 0 1 52 28 L52 94 L18 102 Z" fill="#F97316" stroke="#1e293b" strokeWidth="3.4" strokeLinejoin="round" />
+                    <circle cx="46" cy="72" r="4.2" fill="#FACC15" stroke="#1e293b" strokeWidth="2.4" />
+                  </svg>
+                  <span
+                    className="font-jua relative z-10 text-center leading-tight text-white"
+                    style={{
+                      fontSize: 'clamp(26px, 3vw, 40px)',
+                      paintOrder: 'stroke fill',
+                      WebkitTextStroke: '5px #1e293b',
+                      textShadow: '0 5px 0 #1e293b',
+                    }}
+                  >
+                    함께 게임하기
+                  </span>
+                </button>
+
+                {/* 3. 하단 와이드 블록 — 내 아바타 꾸미기 상점 (선명한 민트/초록 + 옷장·왕관) */}
+                <button
+                  type="button"
+                  disabled={lobbyTransition !== null}
+                  onClick={() => triggerLobbyTransition('shop')}
+                  className="toy-block col-span-2 flex flex-row items-center justify-center gap-4 bg-gradient-to-b from-[#6EE7B7] to-[#10B981] px-6 py-4 sm:gap-6"
+                >
+                  <div className="relative z-10 flex shrink-0 items-center justify-center">
+                    <ShoppingBag
+                      className="h-20 w-20 text-white drop-shadow-[0_5px_0_#1e293b] sm:h-24 sm:w-24"
+                      strokeWidth={2.3}
+                      aria-hidden="true"
+                    />
+                    <Crown
+                      className="absolute -top-3.5 -right-3.5 h-11 w-11 fill-[#FACC15] text-[#1e293b] drop-shadow-[0_3px_0_#1e293b]"
+                      strokeWidth={2.4}
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <span
+                    className="font-jua relative z-10 text-center leading-tight text-white"
+                    style={{
+                      fontSize: 'clamp(28px, 3.4vw, 44px)',
                       paintOrder: 'stroke fill',
                       WebkitTextStroke: '5px #1e293b',
                       textShadow: '0 5px 0 #1e293b',
                     }}
                   >
                     내 아바타 꾸미기 상점
-                  </span>
-                </button>
-
-                {/* 3. 수업 방 입구 (보라 블록 — 교실 문 3D 열림 줌인 연출) */}
-                <button
-                  type="button"
-                  disabled={lobbyTransition !== null}
-                  onClick={() => triggerLobbyTransition('room')}
-                  className="toy-block flex flex-col items-center justify-center gap-2 bg-gradient-to-b from-[#C084FC] to-[#8B5CF6] p-4"
-                >
-                  <svg
-                    viewBox="0 0 120 116"
-                    className="relative z-10 h-26 w-26 drop-shadow-[0_5px_0_rgba(30,41,59,0.5)] sm:h-28 sm:w-28"
-                    aria-hidden="true"
-                  >
-                    {/* 바닥 환영 매트 */}
-                    <path
-                      d="M24 104 L96 104 L104 113 L16 113 Z"
-                      fill="#FACC15"
-                      stroke="#1e293b"
-                      strokeWidth="3.5"
-                      strokeLinejoin="round"
-                    />
-                    {/* 아치형 나무 문틀 */}
-                    <path
-                      d="M20 104 V46 A40 40 0 0 1 100 46 V104 Z"
-                      fill="#92400E"
-                      stroke="#1e293b"
-                      strokeWidth="4.2"
-                      strokeLinejoin="round"
-                    />
-                    {/* 안쪽 밝은 교실 불빛 */}
-                    <path
-                      d="M28 104 V47 A32 32 0 0 1 92 47 V104 Z"
-                      fill="#FEF08A"
-                    />
-                    {/* 살짝 열린 나무 문짝 */}
-                    <path
-                      d="M28 104 V47 A32 32 0 0 1 72 20 L72 96 L28 104 Z"
-                      fill="#F97316"
-                      stroke="#1e293b"
-                      strokeWidth="3.8"
-                      strokeLinejoin="round"
-                    />
-                    {/* 문짝 아치 창문 */}
-                    <path
-                      d="M37 46 A14 14 0 0 1 63 39 V58 L37 62 Z"
-                      fill="#BAE6FD"
-                      stroke="#1e293b"
-                      strokeWidth="3"
-                    />
-                    <line
-                      x1="43"
-                      y1="54"
-                      x2="54"
-                      y2="43"
-                      stroke="#FFFFFF"
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                    />
-                    {/* 황금 손잡이 */}
-                    <circle
-                      cx="64"
-                      cy="74"
-                      r="5.5"
-                      fill="#FACC15"
-                      stroke="#1e293b"
-                      strokeWidth="2.8"
-                    />
-                    {/* 상단 OPEN 간판 */}
-                    <rect
-                      x="24"
-                      y="4"
-                      width="72"
-                      height="22"
-                      rx="9"
-                      fill="#FFFDF9"
-                      stroke="#1e293b"
-                      strokeWidth="3.2"
-                    />
-                    <text
-                      x="60"
-                      y="19.5"
-                      textAnchor="middle"
-                      fill="#1e293b"
-                      fontSize="13"
-                      fontWeight="900"
-                    >
-                      OPEN
-                    </text>
-                  </svg>
-                  <span
-                    className="font-jua relative z-10 text-center leading-tight text-white"
-                    style={{
-                      fontSize: 'clamp(26px, 2.8vw, 36px)',
-                      paintOrder: 'stroke fill',
-                      WebkitTextStroke: '5px #1e293b',
-                      textShadow: '0 5px 0 #1e293b',
-                    }}
-                  >
-                    수업 방 입구
                   </span>
                 </button>
               </div>
@@ -2059,6 +1997,29 @@ export function StudentPage({
             onEquip={handleHomeShopEquip}
           />
         </main>
+        {renderLobbyTransitionOverlay()}
+      </div>
+    );
+  }
+
+  // ======================== 함께 게임하기 듀얼 모드 허브 (학생 태블릿 방 입장 & 선생님 전자칠판 방) ========================
+  if (
+    activeRoomCode.length !== 4 &&
+    loggedInStudentId &&
+    loggedInProfile &&
+    lobbyView === 'together'
+  ) {
+    return (
+      <div
+        className="toy-sky-bg relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden overflow-y-auto px-3 pt-3 text-[var(--text)] select-none sm:px-5 sm:pt-4 md:h-[100dvh] md:overflow-hidden"
+        style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
+      >
+        <TogetherLobbyHub
+          student={loggedInProfile}
+          muted={soloMuted}
+          onBackToLobby={() => setLobbyView('hub')}
+          onEarnCoins={handleHomeEarnCoins}
+        />
         {renderLobbyTransitionOverlay()}
       </div>
     );
