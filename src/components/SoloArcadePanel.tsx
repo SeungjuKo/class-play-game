@@ -18,9 +18,12 @@ import type { StudentProfile } from '../domain/types';
 import { ConfettiBurst } from './ConfettiBurst';
 import { CoinSvg } from './ShopItemArt';
 import { NeonNameTag, StudentAvatar } from './StudentAvatar';
+import { SoloBumper3D } from './solo/SoloBumper3D';
 import { SoloCatch3D } from './solo/SoloCatch3D';
 import { SoloMemory3D } from './solo/SoloMemory3D';
+import { SoloMeteor3D } from './solo/SoloMeteor3D';
 import { SoloRunner3D } from './solo/SoloRunner3D';
+import { SoloSlide3D } from './solo/SoloSlide3D';
 import { SoloStack3D } from './solo/SoloStack3D';
 import { SoloWhack3D } from './solo/SoloWhack3D';
 
@@ -94,6 +97,36 @@ const SOLO_GAMES: SoloGameMeta[] = [
     accent: '#CA8A04',
     bg: '#FEF9C3',
   },
+  {
+    id: 'meteor',
+    code: 'S6',
+    title: '3D 로켓 부스터 슈터',
+    subtitle: '우주 고속도로를 비행하며 3D 운석을 레이저 빔으로 팡팡 격파!',
+    difficulty: '스피디',
+    controls: '좌·우·빔 발사! / 화면 터치 / 스페이스',
+    accent: '#6366F1',
+    bg: '#E0E7FF',
+  },
+  {
+    id: 'bumper',
+    code: 'S7',
+    title: '3D 범퍼 아레나 팡팡',
+    subtitle: '폭풍 대시로 젤리 봇을 하늘 섬 밖으로 빙글빙글 날려버려요!',
+    difficulty: '스피디',
+    controls: '화면 터치·드래그 / 폭풍 대시! / 방향키',
+    accent: '#EC4899',
+    bg: '#FCE7F3',
+  },
+  {
+    id: 'slide',
+    code: 'S8',
+    title: '3D 무지개 터보 슬라이더',
+    subtitle: '무지개 미끄럼틀에서 터보 발판을 밟고 초고속 드리프트 질주!',
+    difficulty: '스피디',
+    controls: '좌·우·점프! / 화면 터치 / 스페이스',
+    accent: '#0EA5E9',
+    bg: '#E0F2FE',
+  },
 ];
 
 function SoloGameIconSvg({ id }: { id: SoloGameId }) {
@@ -155,6 +188,30 @@ function SoloGameIconSvg({ id }: { id: SoloGameId }) {
             strokeWidth="1.6"
             strokeLinejoin="round"
           />
+        </svg>
+      );
+    case 'meteor':
+      return (
+        <svg viewBox="0 0 48 48" className="h-10 w-10" aria-hidden="true">
+          <path d="M24 6 L33 26 L24 22 L15 26 Z" fill="#38BDF8" stroke="#18181B" strokeWidth="2.2" strokeLinejoin="round" />
+          <path d="M20 28 L24 40 L28 28 Z" fill="#FACC15" stroke="#18181B" strokeWidth="2" strokeLinejoin="round" />
+          <circle cx="37" cy="14" r="5" fill="#A855F7" stroke="#18181B" strokeWidth="2" />
+        </svg>
+      );
+    case 'bumper':
+      return (
+        <svg viewBox="0 0 48 48" className="h-10 w-10" aria-hidden="true">
+          <circle cx="24" cy="24" r="17" fill="#FEF3C7" stroke="#F97316" strokeWidth="3.2" />
+          <circle cx="19" cy="22" r="6" fill="#EC4899" stroke="#18181B" strokeWidth="2" />
+          <circle cx="31" cy="27" r="5" fill="#4ADE80" stroke="#18181B" strokeWidth="2" />
+        </svg>
+      );
+    case 'slide':
+      return (
+        <svg viewBox="0 0 48 48" className="h-10 w-10" aria-hidden="true">
+          <path d="M8 38 Q24 10 40 38" fill="none" stroke="#FB7185" strokeWidth="4.5" strokeLinecap="round" />
+          <path d="M12 38 Q24 17 36 38" fill="none" stroke="#FACC15" strokeWidth="4.5" strokeLinecap="round" />
+          <path d="M16 38 Q24 24 32 38" fill="none" stroke="#38BDF8" strokeWidth="4.5" strokeLinecap="round" />
         </svg>
       );
   }
@@ -407,6 +464,30 @@ export function SoloArcadePanel({
         {activeGameId === 'memory' && (
           <SoloMemory3D
             key={`memory-${playKey}`}
+            student={student}
+            muted={muted}
+            onFinish={handleFinishGame}
+          />
+        )}
+        {activeGameId === 'meteor' && (
+          <SoloMeteor3D
+            key={`meteor-${playKey}`}
+            student={student}
+            muted={muted}
+            onFinish={handleFinishGame}
+          />
+        )}
+        {activeGameId === 'bumper' && (
+          <SoloBumper3D
+            key={`bumper-${playKey}`}
+            student={student}
+            muted={muted}
+            onFinish={handleFinishGame}
+          />
+        )}
+        {activeGameId === 'slide' && (
+          <SoloSlide3D
+            key={`slide-${playKey}`}
             student={student}
             muted={muted}
             onFinish={handleFinishGame}

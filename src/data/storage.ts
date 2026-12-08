@@ -1144,7 +1144,15 @@ export function parseBulkQuestionsText(rawText: string): {
   return { questions, errors };
 }
 
-export type SoloGameId = 'runner' | 'whack' | 'catch' | 'stack' | 'memory';
+export type SoloGameId =
+  | 'runner'
+  | 'whack'
+  | 'catch'
+  | 'stack'
+  | 'memory'
+  | 'meteor'
+  | 'bumper'
+  | 'slide';
 
 const SOLO_HIGH_SCORES_STORAGE_KEY = 'classplay.soloHighScores.v1';
 const SOLO_GAME_IDS: readonly SoloGameId[] = [
@@ -1153,6 +1161,9 @@ const SOLO_GAME_IDS: readonly SoloGameId[] = [
   'catch',
   'stack',
   'memory',
+  'meteor',
+  'bumper',
+  'slide',
 ];
 
 function createDefaultSoloHighScores(): Record<SoloGameId, number> {
@@ -1162,6 +1173,9 @@ function createDefaultSoloHighScores(): Record<SoloGameId, number> {
     catch: 0,
     stack: 0,
     memory: 0,
+    meteor: 0,
+    bumper: 0,
+    slide: 0,
   };
 }
 
