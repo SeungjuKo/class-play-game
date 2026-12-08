@@ -127,11 +127,13 @@ export function TogetherLobbyHub({
       return;
     }
 
-    const roomCode = hostStateRef.current.roomCode;
+    const roomCode = hostState.roomCode;
     const channel = createTogetherHostChannel(roomCode, (event) => {
       if (event.type === 'PLAYER_JOIN') {
+        let isNewJoin = false;
         setHostState((prev) => {
           const exists = prev.players.some((p) => p.id === event.player.id);
+          isNewJoin = !exists;
           const nextPlayers = exists
             ? prev.players.map((p) =>
                 p.id === event.player.id ? { ...event.player, score: p.score } : p,
@@ -145,7 +147,9 @@ export function TogetherLobbyHub({
           channel.publishState(next);
           return next;
         });
-        playSoundEffect('pop', muted);
+        if (isNewJoin) {
+          playSoundEffect('pop', muted);
+        }
       } else if (event.type === 'PLAYER_LEAVE') {
         setHostState((prev) => {
           const next: TogetherRoomState = {
@@ -171,7 +175,7 @@ export function TogetherLobbyHub({
       channel.destroy();
       hostChannelRef.current = null;
     };
-  }, [mode, muted]);
+  }, [mode, muted, hostState.roomCode]);
 
   const updateAndPublishHost = (updater: (prev: TogetherRoomState) => TogetherRoomState) => {
     setHostState((prev) => {

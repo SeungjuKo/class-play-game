@@ -170,7 +170,8 @@ export function profileToTogetherPlayer(profile: StudentProfile): TogetherPlayer
     shirtColor: profile.shirtColor,
     equipment: getStudentEquipment(profile),
     avatarTraits: profile.avatarTraits,
-    photoDataUrl: profile.photoDataUrl,
+    // 실시간 네트워크 페이로드 경량화를 위해 사진 데이터는 전송하지 않음 (3D 아바타 렌더링에 불필요)
+    photoDataUrl: null,
     score: 0,
     joinedAt: Date.now(),
   };
@@ -261,12 +262,54 @@ export function loadTogetherRoomState(roomCode: string): TogetherRoomState | nul
   }
 }
 
+interface ServerQueueItem {
+  seq: number;
+  message: unknown;
+}
+
+type ServerStudentQueues = Record<string, { items?: ServerQueueItem[] }>;
+
+function extractClientEvent(raw: unknown, roomCode: string): TogetherClientEvent | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const ev = raw as Partial<TogetherClientEvent>;
+  if (ev.roomCode !== roomCode) return null;
+  if (
+    ev.type === 'PLAYER_JOIN' ||
+    ev.type === 'PLAYER_LEAVE' ||
+    ev.type === 'PLAYER_SCORE' ||
+    ev.type === 'PARTY_ACTION'
+  ) {
+    return ev as TogetherClientEvent;
+  }
+  return null;
+}
+
 export function createTogetherHostChannel(
   roomCode: string,
   onClientEvent: (event: TogetherClientEvent) => void,
 ) {
   const channelName = CHANNEL_PREFIX + roomCode;
   const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(channelName) : null;
+  // 중복 이벤트 방지: 학생별 마지막 처리 seq 기록
+  const lastSeqByStudent = new Map<string, number>();
+
+  const drainServerQueues = (queues: ServerStudentQueues | undefined) => {
+    if (!queues || typeof queues !== 'object') return;
+    for (const [studentId, record] of Object.entries(queues)) {
+      const items = Array.isArray(record?.items) ? record.items : [];
+      const sorted = [...items].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+      let lastSeq = lastSeqByStudent.get(studentId) ?? 0;
+      for (const item of sorted) {
+        if (typeof item.seq !== 'number' || item.seq <= lastSeq) continue;
+        lastSeq = item.seq;
+        lastSeqByStudent.set(studentId, lastSeq);
+        const ev = extractClientEvent(item.message, roomCode);
+        if (ev) {
+          onClientEvent(ev);
+        }
+      }
+    }
+  };
 
   const handleMessage = (ev: MessageEvent) => {
     const data = ev.data as { kind?: string; event?: TogetherClientEvent } | null;
@@ -293,6 +336,27 @@ export function createTogetherHostChannel(
     window.addEventListener('storage', handleStorage);
   }
 
+  const pollServerQueues = () => {
+    if (typeof fetch !== 'function') return;
+    void fetch(`/api/room?code=${encodeURIComponent(roomCode)}&role=host`, {
+      method: 'GET',
+      cache: 'no-store',
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { ok?: boolean; studentQueues?: ServerStudentQueues } | null) => {
+        if (json?.ok && json.studentQueues) {
+          drainServerQueues(json.studentQueues);
+        }
+      })
+      .catch(() => {});
+  };
+
+  let hostPollTimer: number | null = null;
+  if (typeof window !== 'undefined' && typeof fetch === 'function') {
+    pollServerQueues();
+    hostPollTimer = window.setInterval(pollServerQueues, 550);
+  }
+
   const publishState = (state: TogetherRoomState) => {
     const storage = getSafeStorage();
     if (storage) {
@@ -308,11 +372,18 @@ export function createTogetherHostChannel(
       // 무시
     }
     if (typeof fetch === 'function') {
-      void fetch(`/api/room?code=${encodeURIComponent(roomCode)}`, {
+      void fetch(`/api/room?code=${encodeURIComponent(roomCode)}&role=host`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role: 'host', state }),
-      }).catch(() => {});
+        body: JSON.stringify({ state }),
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json: { ok?: boolean; studentQueues?: ServerStudentQueues } | null) => {
+          if (json?.ok && json.studentQueues) {
+            drainServerQueues(json.studentQueues);
+          }
+        })
+        .catch(() => {});
     }
   };
 
@@ -323,6 +394,9 @@ export function createTogetherHostChannel(
     }
     if (typeof window !== 'undefined') {
       window.removeEventListener('storage', handleStorage);
+    }
+    if (hostPollTimer !== null) {
+      window.clearInterval(hostPollTimer);
     }
   };
 
@@ -335,6 +409,7 @@ export function createTogetherStudentChannel(
 ) {
   const channelName = CHANNEL_PREFIX + roomCode;
   const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(channelName) : null;
+  let seqCounter = Date.now();
 
   const handleMessage = (ev: MessageEvent) => {
     const data = ev.data as { kind?: string; state?: TogetherRoomState } | null;
@@ -366,26 +441,30 @@ export function createTogetherStudentChannel(
     onHostState(cached);
   }
 
+  const pollHostState = () => {
+    if (typeof fetch !== 'function') return;
+    void fetch(`/api/room?code=${encodeURIComponent(roomCode)}&role=client`, {
+      cache: 'no-store',
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { ok?: boolean; found?: boolean; state?: TogetherRoomState } | null) => {
+        if (
+          json?.ok &&
+          json.found &&
+          json.state &&
+          json.state.roomCode === roomCode &&
+          Array.isArray(json.state.players)
+        ) {
+          onHostState(json.state);
+        }
+      })
+      .catch(() => {});
+  };
+
   let pollTimer: number | null = null;
   if (typeof window !== 'undefined' && typeof fetch === 'function') {
-    pollTimer = window.setInterval(() => {
-      void fetch(`/api/room?code=${encodeURIComponent(roomCode)}&role=client`, {
-        cache: 'no-store',
-      })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((json: { ok?: boolean; found?: boolean; state?: TogetherRoomState } | null) => {
-          if (
-            json?.ok &&
-            json.found &&
-            json.state &&
-            json.state.roomCode === roomCode &&
-            Array.isArray(json.state.players)
-          ) {
-            onHostState(json.state);
-          }
-        })
-        .catch(() => {});
-    }, 850);
+    pollHostState();
+    pollTimer = window.setInterval(pollHostState, 550);
   }
 
   const sendEvent = (event: TogetherClientEvent) => {
@@ -404,6 +483,20 @@ export function createTogetherStudentChannel(
       bc?.postMessage({ kind: 'CLIENT_EVENT', event });
     } catch {
       // 무시
+    }
+    // 다른 기기(학생 태블릿 → 교사 전자칠판) 실시간 전송을 위해 /api/room?role=client 로 POST!
+    if (typeof fetch === 'function') {
+      const studentId = event.type === 'PLAYER_JOIN' ? event.player.id : event.playerId;
+      seqCounter += 1;
+      void fetch(`/api/room?code=${encodeURIComponent(roomCode)}&role=client`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          studentId,
+          seq: seqCounter,
+          message: event,
+        }),
+      }).catch(() => {});
     }
   };
 
