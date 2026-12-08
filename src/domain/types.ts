@@ -51,6 +51,7 @@ export interface StudentProfile {
   photoDataUrl: string | null;
   shirtColor: string;
   hat?: StudentHat;
+  pin?: string;
   coins?: number;
   ownedItemIds?: string[];
   equipment?: AvatarEquipment;

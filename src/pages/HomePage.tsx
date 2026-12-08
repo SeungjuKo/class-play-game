@@ -295,7 +295,7 @@ export function HomePage({ students, quizSets, onNavigate }: HomePageProps) {
                 <div className="flex items-center gap-2">
                   <Tablet className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
                   <h3 className="text-base font-extrabold tracking-tight text-[var(--text)]">
-                    학생 태블릿 입장
+                    학생 로그인 · 수업 방 입장
                   </h3>
                 </div>
                 <span className="text-xs font-semibold text-[var(--muted)]">
@@ -345,7 +345,7 @@ export function HomePage({ students, quizSets, onNavigate }: HomePageProps) {
                     onClick={() => onNavigate('/play')}
                     className="inline-flex min-h-[52px] items-center justify-center rounded border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-subtle)]"
                   >
-                    입장 화면 열기
+                    학생 로그인 열기
                   </button>
                 </div>
               </form>

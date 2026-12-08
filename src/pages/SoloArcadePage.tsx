@@ -10,6 +10,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import {
+  loadLoggedInStudentId,
   loadSoloHighScores,
   saveSoloHighScore,
   type SoloGameId,
@@ -185,7 +186,7 @@ export function SoloArcadePage({
   onNavigate,
 }: SoloArcadePageProps) {
   const [selectedStudentId, setSelectedStudentId] = useState<StudentId>(
-    students[0]?.id ?? 's1',
+    () => loadLoggedInStudentId() ?? students[0]?.id ?? 's1',
   );
   const [activeGameId, setActiveGameId] = useState<SoloGameId | null>(null);
   const [playKey, setPlayKey] = useState<number>(0);

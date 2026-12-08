@@ -20,13 +20,21 @@ const STUDENTS_STORAGE_KEY = 'classplay.students.v1';
 const QUIZ_SETS_STORAGE_KEY = 'classplay.quizSets.v1';
 const FIXED_ROOM_CODE_STORAGE_KEY = 'classplay.fixedRoomCode.v1';
 const LAST_STUDENT_SESSION_STORAGE_KEY = 'classplay.lastStudentSession.v1';
+const LOGGED_IN_STUDENT_ID_STORAGE_KEY = 'classplay.loggedInStudentId.v1';
 const PLAY_HISTORY_STORAGE_KEY = 'classplay.playHistory.v1';
 const PRAISE_STARS_STORAGE_KEY = 'classplay.praiseStars.v1';
 
+const ROSTER_API_ENDPOINT = '/api/roster';
 const ROOM_CODE_REGEX = /^\d{4}$/;
+const PIN_REGEX = /^\d{4}$/;
 const MAX_PLAY_HISTORY_ENTRIES = 30;
 const DEFAULT_PRAISE_STARS = { count: 0, goal: 20 } as const;
 const DEFAULT_STARTING_COINS = 30;
+const DEFAULT_STUDENT_PINS: Record<StudentId, string> = {
+  s1: '1111',
+  s2: '2222',
+  s3: '3333',
+};
 const DEFAULT_OWNED_ITEM_IDS: readonly string[] = [
   'hat-none',
   'top-hoodie',
@@ -175,10 +183,98 @@ function normalizeOwnedItemIds(raw: unknown): string[] {
 function cloneDefaultStudents(): StudentProfile[] {
   return DEFAULT_STUDENTS.map((student) => ({
     ...student,
+    pin: DEFAULT_STUDENT_PINS[student.id],
     coins: DEFAULT_STARTING_COINS,
     ownedItemIds: [...DEFAULT_OWNED_ITEM_IDS],
     equipment: createDefaultEquipment(student.hat),
   }));
+}
+
+function normalizeStudentsList(raw: unknown): StudentProfile[] | null {
+  if (!Array.isArray(raw)) {
+    return null;
+  }
+
+  const byId = new Map<StudentId, StudentProfile>();
+  for (const item of raw) {
+    if (!isPlainObject(item)) continue;
+    const id = item.id;
+    if (typeof id !== 'string' || !STUDENT_IDS.includes(id as StudentId)) {
+      continue;
+    }
+    const studentId = id as StudentId;
+
+    const fallback = DEFAULT_STUDENTS.find((s) => s.id === studentId)!;
+    const name =
+      typeof item.name === 'string' && item.name.trim().length > 0
+        ? item.name.trim()
+        : fallback.name;
+    const shirtColor =
+      typeof item.shirtColor === 'string' && item.shirtColor.trim().length > 0
+        ? item.shirtColor.trim()
+        : fallback.shirtColor;
+    const photoDataUrl =
+      item.photoDataUrl === null || item.photoDataUrl === undefined
+        ? null
+        : isSafeImageDataUrl(item.photoDataUrl)
+          ? item.photoDataUrl
+          : null;
+    const hat =
+      typeof item.hat === 'string' &&
+      VALID_STUDENT_HATS.includes(item.hat as StudentHat)
+        ? (item.hat as StudentHat)
+        : undefined;
+    const pin =
+      typeof item.pin === 'string' && PIN_REGEX.test(item.pin.trim())
+        ? item.pin.trim()
+        : DEFAULT_STUDENT_PINS[studentId];
+    const coins =
+      typeof item.coins === 'number' &&
+      Number.isFinite(item.coins) &&
+      item.coins >= 0
+        ? Math.floor(item.coins)
+        : DEFAULT_STARTING_COINS;
+    const ownedItemIds = normalizeOwnedItemIds(item.ownedItemIds);
+    const equipment = normalizeEquipment(item.equipment, hat);
+
+    byId.set(studentId, {
+      id: studentId,
+      name,
+      photoDataUrl,
+      shirtColor,
+      ...(hat !== undefined ? { hat } : {}),
+      pin,
+      coins,
+      ownedItemIds,
+      equipment,
+    });
+  }
+
+  return DEFAULT_STUDENTS.map((fallback) => {
+    const saved = byId.get(fallback.id);
+    if (saved) {
+      return {
+        ...saved,
+        pin:
+          typeof saved.pin === 'string' && PIN_REGEX.test(saved.pin)
+            ? saved.pin
+            : DEFAULT_STUDENT_PINS[fallback.id],
+        ownedItemIds: saved.ownedItemIds
+          ? [...saved.ownedItemIds]
+          : [...DEFAULT_OWNED_ITEM_IDS],
+        equipment: saved.equipment
+          ? { ...saved.equipment }
+          : createDefaultEquipment(saved.hat),
+      };
+    }
+    return {
+      ...fallback,
+      pin: DEFAULT_STUDENT_PINS[fallback.id],
+      coins: DEFAULT_STARTING_COINS,
+      ownedItemIds: [...DEFAULT_OWNED_ITEM_IDS],
+      equipment: createDefaultEquipment(fallback.hat),
+    };
+  });
 }
 
 function cloneQuizSets(sets: QuizSet[]): QuizSet[] {
@@ -208,79 +304,7 @@ export function loadStudents(): StudentProfile[] {
     }
 
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      return cloneDefaultStudents();
-    }
-
-    const byId = new Map<StudentId, StudentProfile>();
-    for (const item of parsed) {
-      if (!isPlainObject(item)) continue;
-      const id = item.id;
-      if (typeof id !== 'string' || !STUDENT_IDS.includes(id as StudentId)) {
-        continue;
-      }
-
-      const fallback = DEFAULT_STUDENTS.find((s) => s.id === id)!;
-      const name =
-        typeof item.name === 'string' && item.name.trim().length > 0
-          ? item.name.trim()
-          : fallback.name;
-      const shirtColor =
-        typeof item.shirtColor === 'string' && item.shirtColor.trim().length > 0
-          ? item.shirtColor.trim()
-          : fallback.shirtColor;
-      const photoDataUrl =
-        item.photoDataUrl === null || item.photoDataUrl === undefined
-          ? null
-          : isSafeImageDataUrl(item.photoDataUrl)
-            ? item.photoDataUrl
-            : null;
-      const hat =
-        typeof item.hat === 'string' &&
-        VALID_STUDENT_HATS.includes(item.hat as StudentHat)
-          ? (item.hat as StudentHat)
-          : undefined;
-      const coins =
-        typeof item.coins === 'number' &&
-        Number.isFinite(item.coins) &&
-        item.coins >= 0
-          ? Math.floor(item.coins)
-          : DEFAULT_STARTING_COINS;
-      const ownedItemIds = normalizeOwnedItemIds(item.ownedItemIds);
-      const equipment = normalizeEquipment(item.equipment, hat);
-
-      byId.set(id as StudentId, {
-        id: id as StudentId,
-        name,
-        photoDataUrl,
-        shirtColor,
-        ...(hat !== undefined ? { hat } : {}),
-        coins,
-        ownedItemIds,
-        equipment,
-      });
-    }
-
-    return DEFAULT_STUDENTS.map((fallback) => {
-      const saved = byId.get(fallback.id);
-      if (saved) {
-        return {
-          ...saved,
-          ownedItemIds: saved.ownedItemIds
-            ? [...saved.ownedItemIds]
-            : [...DEFAULT_OWNED_ITEM_IDS],
-          equipment: saved.equipment
-            ? { ...saved.equipment }
-            : createDefaultEquipment(saved.hat),
-        };
-      }
-      return {
-        ...fallback,
-        coins: DEFAULT_STARTING_COINS,
-        ownedItemIds: [...DEFAULT_OWNED_ITEM_IDS],
-        equipment: createDefaultEquipment(fallback.hat),
-      };
-    });
+    return normalizeStudentsList(parsed) ?? cloneDefaultStudents();
   } catch {
     return cloneDefaultStudents();
   }
@@ -1070,4 +1094,109 @@ export function saveSoloHighScore(
   }
 
   return next;
+}
+
+/**
+ * 현재 기기에 로그인된 학생 ID(s1 | s2 | s3)를 불러온다.
+ */
+export function loadLoggedInStudentId(): StudentId | null {
+  const storage = getSafeStorage();
+  if (!storage) return null;
+
+  try {
+    const raw = storage.getItem(LOGGED_IN_STUDENT_ID_STORAGE_KEY);
+    if (!raw) return null;
+    const trimmed = raw.trim();
+    return STUDENT_IDS.includes(trimmed as StudentId)
+      ? (trimmed as StudentId)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 현재 기기의 로그인 학생 ID를 저장하거나 로그아웃(null) 처리한다.
+ */
+export function saveLoggedInStudentId(id: StudentId | null): void {
+  const storage = getSafeStorage();
+  if (!storage) return;
+
+  try {
+    if (id === null) {
+      storage.removeItem(LOGGED_IN_STUDENT_ID_STORAGE_KEY);
+      return;
+    }
+    if (!STUDENT_IDS.includes(id)) {
+      return;
+    }
+    storage.setItem(LOGGED_IN_STUDENT_ID_STORAGE_KEY, id);
+  } catch (error) {
+    console.warn('로그인 학생 정보를 저장하지 못했습니다.', error);
+  }
+}
+
+/**
+ * 학생 3명 로스터(이름·얼굴·아바타·PIN)를 서버(/api/roster)에 동기화한다.
+ * 네트워크 오류나 로컬 개발 환경에서도 예외 없이 false를 반환한다.
+ */
+export async function syncRosterToServer(
+  students: StudentProfile[],
+): Promise<boolean> {
+  if (typeof fetch !== 'function') {
+    return false;
+  }
+
+  try {
+    const response = await fetch(ROSTER_API_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify({ students }),
+    });
+
+    if (!response.ok) {
+      return false;
+    }
+
+    const data: unknown = await response.json();
+    return isPlainObject(data) && data.ok === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 서버(/api/roster)에 저장된 학생 3명 로스터를 불러와 유효성 보정 후 반환한다.
+ * 서버에 없거나 네트워크 실패 시 null을 반환한다.
+ */
+export async function fetchRosterFromServer(): Promise<StudentProfile[] | null> {
+  if (typeof fetch !== 'function') {
+    return null;
+  }
+
+  try {
+    const response = await fetch(ROSTER_API_ENDPOINT, {
+      method: 'GET',
+      cache: 'no-store',
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const data: unknown = await response.json();
+    if (
+      !isPlainObject(data) ||
+      data.ok !== true ||
+      data.found !== true ||
+      !Array.isArray(data.students)
+    ) {
+      return null;
+    }
+
+    return normalizeStudentsList(data.students);
+  } catch {
+    return null;
+  }
 }

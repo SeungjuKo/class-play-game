@@ -152,6 +152,13 @@ export function TeacherPage({
     markSaved('학생 이름이 자동 저장되었습니다.');
   };
 
+  const handleStudentPinChange = (id: StudentProfile['id'], rawPin: string) => {
+    const cleaned = rawPin.replace(/\D/g, '').slice(0, 4);
+    const next = students.map((s) => (s.id === id ? { ...s, pin: cleaned } : s));
+    onUpdateStudents(next);
+    markSaved('로그인 비밀번호가 자동 저장되었습니다.');
+  };
+
   const handleFaceUpload = async (
     id: StudentProfile['id'],
     file: File | undefined,
@@ -596,6 +603,33 @@ export function TeacherPage({
                         handleStudentNameChange(student.id, e.target.value)
                       }
                       className="h-11 w-full rounded border border-[var(--border)] bg-[var(--bg)] px-3 text-sm font-bold text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+                    />
+                  </div>
+
+                  {/* 로그인 비밀번호 (4자리 숫자) */}
+                  <div>
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <label
+                        htmlFor={`student-pin-${student.id}`}
+                        className="text-xs font-bold text-[var(--muted)]"
+                      >
+                        로그인 비밀번호 (4자리 숫자)
+                      </label>
+                      <span className="text-[11px] font-semibold tabular-nums text-[var(--muted)]">
+                        기본 {idx === 0 ? '1111' : idx === 1 ? '2222' : '3333'}
+                      </span>
+                    </div>
+                    <input
+                      id={`student-pin-${student.id}`}
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={4}
+                      placeholder={idx === 0 ? '1111' : idx === 1 ? '2222' : '3333'}
+                      value={student.pin ?? (idx === 0 ? '1111' : idx === 1 ? '2222' : '3333')}
+                      onChange={(e) =>
+                        handleStudentPinChange(student.id, e.target.value)
+                      }
+                      className="h-11 w-full rounded border border-[var(--border)] bg-[var(--bg)] px-3 text-center text-base font-extrabold tracking-[0.28em] tabular-nums text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
                     />
                   </div>
 

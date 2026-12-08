@@ -4,18 +4,30 @@ import {
   CheckCircle2,
   Delete,
   Dices,
+  Gamepad2,
+  KeyRound,
   Layers,
+  LogOut,
   Pause,
   RefreshCw,
   ShoppingBag,
   Volume2,
 } from 'lucide-react';
 import { isArcadeGameType } from '../domain/arcadeEngine';
-import { getStudentCoins } from '../domain/shopCatalog';
+import {
+  equipShopItem,
+  getStudentCoins,
+  purchaseShopItem,
+} from '../domain/shopCatalog';
+import { playSoundEffect } from '../domain/sound';
 import { speakKorean } from '../domain/tts';
 import {
+  fetchRosterFromServer,
   loadLastStudentSession,
+  loadLoggedInStudentId,
   saveLastStudentSession,
+  saveLoggedInStudentId,
+  syncRosterToServer,
 } from '../data/storage';
 import type {
   ClientMessage,
@@ -35,16 +47,23 @@ import { ShapeMarker } from '../components/ShapeMarker';
 import { ShopBoutiquePanel } from '../components/ShopBoutiquePanel';
 import { CoinSvg } from '../components/ShopItemArt';
 import { StageCurtainTransition } from '../components/StageCurtainTransition';
-import { StudentAvatar } from '../components/StudentAvatar';
+import { NeonNameTag, StudentAvatar } from '../components/StudentAvatar';
 
 interface StudentPageProps {
   students: StudentProfile[];
   initialRoomCode: string;
   initialStudentId: StudentId | null;
+  onUpdateStudents: (next: StudentProfile[]) => void;
   onNavigate: (path: string) => void;
 }
 
 const VALID_STUDENT_IDS: StudentId[] = ['s1', 's2', 's3'];
+
+const DEFAULT_PIN_BY_ID: Record<StudentId, string> = {
+  s1: '1111',
+  s2: '2222',
+  s3: '3333',
+};
 
 const GAME_TITLES: Record<RoomState['gameType'], string> = {
   'gold-quest': 'A1 · 황금 보물상자 쟁탈전',
@@ -83,17 +102,51 @@ export function StudentPage({
   students: localStudents,
   initialRoomCode,
   initialStudentId,
+  onUpdateStudents,
   onNavigate,
 }: StudentPageProps) {
   const cleanedInitialCode = initialRoomCode.replace(/\D/g, '').slice(0, 4);
-  const [roomInput, setRoomInput] = useState<string>(cleanedInitialCode);
-  const [activeRoomCode, setActiveRoomCode] = useState<string>(
-    cleanedInitialCode.length === 4 ? cleanedInitialCode : '',
-  );
-  const [selectedStudentId, setSelectedStudentId] = useState<StudentId | null>(
+  const directSimStudentId =
     initialStudentId && VALID_STUDENT_IDS.includes(initialStudentId)
       ? initialStudentId
-      : null,
+      : null;
+
+  // 서버 최신 로스터 반영 (실패 시 localStudents 사용)
+  const [rosterStudents, setRosterStudents] = useState<StudentProfile[]>(localStudents);
+
+  useEffect(() => {
+    setRosterStudents(localStudents);
+  }, [localStudents]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchRosterFromServer().then((remote) => {
+      if (!cancelled && remote && remote.length > 0) {
+        setRosterStudents(remote);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // 로그인된 학생 ID (교사 시뮬레이션 directSimStudentId는 자동 로그인)
+  const [loggedInStudentId, setLoggedInStudentId] = useState<StudentId | null>(
+    () => directSimStudentId ?? loadLoggedInStudentId(),
+  );
+  const [pendingLoginId, setPendingLoginId] = useState<StudentId | null>(null);
+  const [pinInput, setPinInput] = useState<string>('');
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [pinShakeKey, setPinShakeKey] = useState<number>(0);
+  const [homeShopOpen, setHomeShopOpen] = useState<boolean>(false);
+
+  const [roomInput, setRoomInput] = useState<string>(cleanedInitialCode);
+  const [activeRoomCode, setActiveRoomCode] = useState<string>(() => {
+    const initLoggedIn = directSimStudentId ?? loadLoggedInStudentId();
+    return cleanedInitialCode.length === 4 && initLoggedIn ? cleanedInitialCode : '';
+  });
+  const [selectedStudentId, setSelectedStudentId] = useState<StudentId | null>(
+    () => directSimStudentId ?? loadLoggedInStudentId(),
   );
   const [roomState, setRoomState] = useState<RoomState | null>(null);
   const [transportStatus, setTransportStatus] = useState<TransportStatus>('idle');
@@ -202,14 +255,106 @@ export function StudentPage({
   }, [roomState?.phase, roomState?.gameType, roomState]);
 
   const availableStudents = useMemo(
-    () => (roomState?.students && roomState.students.length > 0 ? roomState.students : localStudents),
-    [roomState?.students, localStudents],
+    () =>
+      roomState?.students && roomState.students.length > 0
+        ? roomState.students
+        : rosterStudents,
+    [roomState?.students, rosterStudents],
   );
 
   const myProfile = useMemo(
-    () => availableStudents.find((s) => s.id === selectedStudentId) ?? null,
-    [availableStudents, selectedStudentId],
+    () => availableStudents.find((s) => s.id === (selectedStudentId ?? loggedInStudentId)) ?? null,
+    [availableStudents, selectedStudentId, loggedInStudentId],
   );
+
+  const loggedInProfile = useMemo(
+    () => rosterStudents.find((s) => s.id === loggedInStudentId) ?? null,
+    [rosterStudents, loggedInStudentId],
+  );
+
+  const pendingLoginStudent = useMemo(
+    () => rosterStudents.find((s) => s.id === pendingLoginId) ?? null,
+    [rosterStudents, pendingLoginId],
+  );
+
+  // PIN 숫자 키 입력 (4자리 입력 즉시 자동 검증)
+  const handlePinDigit = (digit: string) => {
+    if (!pendingLoginStudent || pinInput.length >= 4) return;
+    const nextPin = pinInput + digit;
+    setPinInput(nextPin);
+    setPinError(null);
+    playSoundEffect('pop', false);
+
+    if (nextPin.length === 4) {
+      const expectedPin =
+        pendingLoginStudent.pin && pendingLoginStudent.pin.length === 4
+          ? pendingLoginStudent.pin
+          : DEFAULT_PIN_BY_ID[pendingLoginStudent.id];
+
+      if (nextPin === expectedPin) {
+        playSoundEffect('boost', false);
+        saveLoggedInStudentId(pendingLoginStudent.id);
+        setLoggedInStudentId(pendingLoginStudent.id);
+        setSelectedStudentId(pendingLoginStudent.id);
+        setPendingLoginId(null);
+        setPinInput('');
+        setPinError(null);
+        // URL에 방 코드가 있었다면 로그인 직후 바로 입장!
+        if (cleanedInitialCode.length === 4) {
+          setActiveRoomCode(cleanedInitialCode);
+        }
+      } else {
+        playSoundEffect('wrong', false);
+        setPinShakeKey((k) => k + 1);
+        setPinError('비밀번호가 달라요! 다시 4자리를 눌러 볼까요?');
+        window.setTimeout(() => {
+          setPinInput('');
+        }, 360);
+      }
+    }
+  };
+
+  const handlePinBackspace = () => {
+    setPinInput((prev) => prev.slice(0, -1));
+    setPinError(null);
+  };
+
+  const handleLogoutStudent = () => {
+    saveLoggedInStudentId(null);
+    setLoggedInStudentId(null);
+    setSelectedStudentId(null);
+    setActiveRoomCode('');
+    setRoomState(null);
+    setPendingLoginId(null);
+    setPinInput('');
+    setPinError(null);
+    setHomeShopOpen(false);
+  };
+
+  // 마이홈(방 미입장) 3D 상점 구매/착용 핸들러
+  const handleHomeShopBuy = (itemId: string) => {
+    if (!loggedInProfile) return;
+    const res = purchaseShopItem(loggedInProfile, itemId);
+    if (!res.ok) return;
+    const next = rosterStudents.map((s) =>
+      s.id === loggedInProfile.id ? res.student : s,
+    );
+    setRosterStudents(next);
+    onUpdateStudents(next);
+    void syncRosterToServer(next);
+  };
+
+  const handleHomeShopEquip = (itemId: string) => {
+    if (!loggedInProfile) return;
+    const res = equipShopItem(loggedInProfile, itemId);
+    if (!res.ok) return;
+    const next = rosterStudents.map((s) =>
+      s.id === loggedInProfile.id ? res.student : s,
+    );
+    setRosterStudents(next);
+    onUpdateStudents(next);
+    void syncRosterToServer(next);
+  };
 
   const handleRoomSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -219,6 +364,10 @@ export function StudentPage({
       return;
     }
     setCodeError(null);
+    if (loggedInStudentId) {
+      setSelectedStudentId(loggedInStudentId);
+    }
+    setHomeShopOpen(false);
     setActiveRoomCode(cleaned);
   };
 
@@ -228,7 +377,7 @@ export function StudentPage({
 
   const handleResetRoomCode = () => {
     setActiveRoomCode('');
-    setSelectedStudentId(null);
+    setSelectedStudentId(loggedInStudentId);
     setRoomState(null);
     setCodeError(null);
   };
@@ -348,71 +497,320 @@ export function StudentPage({
 
       <main
         className={`mx-auto flex flex-col gap-5 px-4 py-6 ${
-          shopCornerOpen ? 'max-w-5xl' : 'max-w-2xl'
+          shopCornerOpen || homeShopOpen ? 'max-w-5xl' : 'max-w-2xl'
         }`}
       >
-        {/* ======================== 단계 1: 방 코드 입력 ======================== */}
-        {activeRoomCode.length !== 4 && (
+        {/* ======================== 단계 0: 학생 로그인 (얼굴 선택 + 4자리 PIN 패드) ======================== */}
+        {!loggedInStudentId && activeRoomCode.length !== 4 && (
           <section className="rounded border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7">
-            <p className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
-              STEP 01 · 방 입장
-            </p>
-            <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[var(--text)]">
-              전자칠판 방 코드를 입력해요
-            </h1>
-            <p className="mt-1.5 text-sm text-[var(--muted)]">
-              교실 앞 화면에 적힌 숫자 4자리를 입력해 주세요.
-            </p>
-
-            <form onSubmit={handleRoomSubmit} className="mt-6 space-y-4">
-              {lastSession && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRoomInput(lastSession.roomCode);
-                    setActiveRoomCode(lastSession.roomCode);
-                    setSelectedStudentId(lastSession.studentId);
-                  }}
-                  className="flex min-h-[68px] w-full flex-col items-center justify-center gap-0.5 rounded border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3 text-center transition-transform active:scale-95 hover:bg-[var(--accent)] hover:text-white"
-                >
-                  <span className="text-xs font-extrabold opacity-80">
-                    방금 들어갔던 교실로 원클릭 복귀
-                  </span>
-                  <span className="text-lg font-extrabold tabular-nums">
-                    방 {lastSession.roomCode} ·{' '}
-                    {localStudents.find((s) => s.id === lastSession.studentId)?.name ??
-                      lastSession.studentId}
-                    (이)로 바로 다시 들어가기
-                  </span>
-                </button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                STUDENT LOGIN · 우리반 로그인
+              </p>
+              {cleanedInitialCode.length === 4 && (
+                <span className="rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-[var(--accent)]">
+                  로그인 후 방 {cleanedInitialCode} 자동 입장
+                </span>
               )}
+            </div>
 
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={4}
-                value={roomInput}
-                onChange={(e) => {
-                  const next = e.target.value.replace(/\D/g, '').slice(0, 4);
-                  setRoomInput(next);
-                  if (codeError) setCodeError(null);
-                }}
-                placeholder="4자리 숫자"
-                aria-label="4자리 방 코드"
-                className="h-16 w-full rounded border-2 border-[var(--border)] bg-[var(--bg)] px-4 text-center text-3xl font-extrabold tracking-[0.28em] tabular-nums text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
-              />
-              {codeError && (
-                <p className="text-xs font-bold text-[var(--accent)]">{codeError}</p>
-              )}
+            {!pendingLoginStudent ? (
+              <>
+                <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-[var(--text)]">
+                  나는 누구인가요?
+                </h1>
+                <p className="mt-1 text-sm text-[var(--muted)]">
+                  내 얼굴 캐릭터를 눌러 4자리 비밀번호로 로그인해요.
+                </p>
+
+                <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {rosterStudents.map((student) => (
+                    <button
+                      key={student.id}
+                      type="button"
+                      onClick={() => {
+                        setPendingLoginId(student.id);
+                        setPinInput('');
+                        setPinError(null);
+                      }}
+                      className="flex min-h-[126px] flex-row items-center gap-4 rounded border-2 border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-all active:scale-95 hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] sm:flex-col sm:justify-center sm:py-6 sm:text-center"
+                    >
+                      <StudentAvatar student={student} size={78} />
+                      <div className="space-y-1">
+                        <NeonNameTag student={student} size="md" />
+                        <p className="inline-flex items-center gap-1 text-xs font-extrabold tabular-nums text-[var(--muted)] sm:justify-center">
+                          <CoinSvg size={13} />
+                          <span>{getStudentCoins(student)} 코인</span>
+                        </p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div
+                key={pinShakeKey > 0 ? `pin-shake-${pinShakeKey}` : 'pin-panel'}
+                className={`mt-4 flex flex-col items-center gap-4 ${
+                  pinShakeKey > 0 ? 'animate-screen-shake' : ''
+                }`}
+              >
+                <div className="flex w-full items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingLoginId(null);
+                      setPinInput('');
+                      setPinError(null);
+                    }}
+                    className="inline-flex h-10 items-center gap-1 rounded border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
+                  >
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    <span>다른 친구 고르기</span>
+                  </button>
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--muted)]">
+                    <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>4자리 비밀번호</span>
+                  </span>
+                </div>
+
+                <div className="flex flex-col items-center gap-2">
+                  <StudentAvatar student={pendingLoginStudent} size={86} />
+                  <NeonNameTag student={pendingLoginStudent} size="md" />
+                  <p className="text-sm font-bold text-[var(--muted)]">
+                    {pendingLoginStudent.name}의 비밀번호 4자리를 눌러 주세요!
+                  </p>
+                </div>
+
+                {/* 4자리 PIN 표시 점 */}
+                <div className="flex items-center justify-center gap-3 py-1">
+                  {[0, 1, 2, 3].map((slot) => {
+                    const filled = slot < pinInput.length;
+                    return (
+                      <div
+                        key={slot}
+                        className={`flex h-14 w-14 items-center justify-center rounded border-2 text-2xl font-extrabold tabular-nums transition-colors ${
+                          filled
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)]'
+                        }`}
+                      >
+                        {filled ? '●' : ''}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {pinError && (
+                  <p className="rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-extrabold text-[var(--accent)]">
+                    {pinError}
+                  </p>
+                )}
+
+                {/* 초1~2학년용 대형 0~9 숫자 PIN 패드 */}
+                <div className="grid w-full max-w-xs grid-cols-3 gap-2.5">
+                  {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
+                    <button
+                      key={digit}
+                      type="button"
+                      onClick={() => handlePinDigit(digit)}
+                      className="flex h-16 items-center justify-center rounded border-2 border-[#18181B] bg-[var(--surface)] text-2xl font-extrabold tabular-nums text-[var(--text)] transition-transform active:scale-95 hover:bg-[var(--accent-soft)]"
+                    >
+                      {digit}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPinInput('');
+                      setPinError(null);
+                    }}
+                    className="flex h-16 items-center justify-center rounded border border-[var(--border)] bg-[var(--surface-subtle)] text-xs font-extrabold text-[var(--muted)] active:scale-95"
+                  >
+                    전체 지우기
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handlePinDigit('0')}
+                    className="flex h-16 items-center justify-center rounded border-2 border-[#18181B] bg-[var(--surface)] text-2xl font-extrabold tabular-nums text-[var(--text)] transition-transform active:scale-95 hover:bg-[var(--accent-soft)]"
+                  >
+                    0
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePinBackspace}
+                    aria-label="한 글자 지우기"
+                    className="flex h-16 items-center justify-center rounded border border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text)] active:scale-95"
+                  >
+                    <Delete className="h-6 w-6" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* ======================== 단계 1: 로그인 후 학생 마이홈 (방 입장 / 3D 상점 / 3D 오락실) ======================== */}
+        {loggedInStudentId && loggedInProfile && activeRoomCode.length !== 4 && (
+          <div className="flex flex-col gap-5">
+            {/* 상단: 내 3D 아바타 + 보유 코인 + 로그아웃 */}
+            <section className="flex flex-wrap items-center justify-between gap-4 rounded border-2 border-[#18181B] bg-[var(--surface)] p-4 sm:p-5">
+              <div className="flex items-center gap-3.5">
+                <StudentAvatar student={loggedInProfile} size={74} />
+                <div className="space-y-1">
+                  <p className="text-[11px] font-bold tracking-wider text-[var(--muted)]">
+                    MY CLASSROOM HOME
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <NeonNameTag student={loggedInProfile} size="md" />
+                    <span className="inline-flex items-center gap-1 rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-[var(--accent)]">
+                      <CoinSvg size={14} />
+                      <span>{getStudentCoins(loggedInProfile)} 코인</span>
+                    </span>
+                  </div>
+                </div>
+              </div>
 
               <button
-                type="submit"
-                className="min-h-[64px] w-full rounded border border-[var(--accent)] bg-[var(--accent)] px-6 py-4 text-lg font-extrabold text-[var(--accent-text)] transition-colors hover:opacity-95"
+                type="button"
+                onClick={handleLogoutStudent}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-xs font-bold text-[var(--muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
               >
-                방 들어가기
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span>다른 친구로 로그인</span>
               </button>
-            </form>
-          </section>
+            </section>
+
+            {/* 내 3D 아바타 상점 펼침 패널 */}
+            {homeShopOpen ? (
+              <section className="space-y-3">
+                <div className="flex items-center justify-between rounded border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+                  <h2 className="text-base font-extrabold text-[var(--text)]">
+                    {loggedInProfile.name}의 3D 아바타 상점
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setHomeShopOpen(false)}
+                    className="inline-flex h-10 items-center gap-1 rounded border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
+                  >
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    <span>마이홈으로</span>
+                  </button>
+                </div>
+                <ShopBoutiquePanel
+                  student={loggedInProfile}
+                  onBuy={handleHomeShopBuy}
+                  onEquip={handleHomeShopEquip}
+                />
+              </section>
+            ) : (
+              <>
+                {/* 코너 1: 수업 방 들어가기 */}
+                <section className="rounded border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                    CORNER 01 · 전자칠판 수업 방
+                  </p>
+                  <h2 className="mt-1 text-xl font-extrabold tracking-tight text-[var(--text)]">
+                    수업 방 들어가기
+                  </h2>
+                  <p className="mt-1 text-xs text-[var(--muted)]">
+                    전자칠판에 적힌 숫자 4자리를 입력하면 {loggedInProfile.name} 이름으로 바로 입장해요.
+                  </p>
+
+                  <form onSubmit={handleRoomSubmit} className="mt-4 space-y-3">
+                    {lastSession && lastSession.studentId === loggedInProfile.id && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRoomInput(lastSession.roomCode);
+                          setSelectedStudentId(loggedInProfile.id);
+                          setActiveRoomCode(lastSession.roomCode);
+                        }}
+                        className="flex min-h-[56px] w-full flex-col items-center justify-center rounded border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-2 text-center transition-transform active:scale-95 hover:bg-[var(--accent)] hover:text-white"
+                      >
+                        <span className="text-[11px] font-extrabold opacity-80">
+                          방금 들어갔던 수업 방 원클릭 복귀
+                        </span>
+                        <span className="text-base font-extrabold tabular-nums">
+                          방 {lastSession.roomCode} 바로 다시 입장하기
+                        </span>
+                      </button>
+                    )}
+
+                    <div className="flex flex-col gap-2.5 sm:flex-row">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={4}
+                        value={roomInput}
+                        onChange={(e) => {
+                          const next = e.target.value.replace(/\D/g, '').slice(0, 4);
+                          setRoomInput(next);
+                          if (codeError) setCodeError(null);
+                        }}
+                        placeholder="4자리 방 코드"
+                        aria-label="4자리 방 코드"
+                        className="h-14 flex-1 rounded border-2 border-[var(--border)] bg-[var(--bg)] px-4 text-center text-2xl font-extrabold tracking-[0.28em] tabular-nums text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        className="min-h-[56px] rounded border border-[#18181B] bg-[var(--accent)] px-6 py-3 text-base font-extrabold text-white transition-opacity hover:opacity-95 sm:w-48"
+                      >
+                        수업 방 입장하기!
+                      </button>
+                    </div>
+                    {codeError && (
+                      <p className="text-xs font-bold text-[var(--accent)]">{codeError}</p>
+                    )}
+                  </form>
+                </section>
+
+                {/* 코너 2 & 3: 내 3D 아바타 상점 + 혼자 놀기 3D 오락실 */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => setHomeShopOpen(true)}
+                    className="flex min-h-[140px] flex-col justify-between gap-3 rounded border-2 border-[var(--accent)] bg-[var(--accent-soft)] p-5 text-left transition-colors hover:bg-[var(--accent)] hover:text-white"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex h-10 w-10 items-center justify-center rounded border border-[#18181B] bg-[var(--surface)] text-[var(--accent)]">
+                        <ShoppingBag className="h-5 w-5" aria-hidden="true" />
+                      </span>
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider opacity-80">
+                        CORNER 02
+                      </span>
+                    </div>
+                    <div>
+                      <p className="text-lg font-extrabold">내 3D 아바타 상점</p>
+                      <p className="mt-0.5 text-xs opacity-85">
+                        3D 캐릭터를 360° 돌려보며 모자·옷·검·방패 입어보기
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/solo')}
+                    className="flex min-h-[140px] flex-col justify-between gap-3 rounded border-2 border-[#18181B] bg-[#18181B] p-5 text-left text-white transition-opacity hover:opacity-95"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex h-10 w-10 items-center justify-center rounded border border-white/25 bg-[var(--accent)] text-white">
+                        <Gamepad2 className="h-5 w-5" aria-hidden="true" />
+                      </span>
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-white/75">
+                        CORNER 03
+                      </span>
+                    </div>
+                    <div>
+                      <p className="text-lg font-extrabold">혼자 놀기 3D 오락실</p>
+                      <p className="mt-0.5 text-xs text-white/80">
+                        3D 미니게임 5종 놀고 코인 모아 상점에서 쇼핑하기
+                      </p>
+                    </div>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         )}
 
         {/* ======================== 단계 2: 내 얼굴 선택 ======================== */}

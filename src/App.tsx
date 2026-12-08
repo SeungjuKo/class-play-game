@@ -6,6 +6,7 @@ import {
   loadStudents,
   saveQuizSets,
   saveStudents,
+  syncRosterToServer,
 } from './data/storage';
 import { HomePage } from './pages/HomePage';
 import { HostPage } from './pages/HostPage';
@@ -73,6 +74,7 @@ export function App() {
   const handleUpdateStudents = useCallback((next: StudentProfile[]) => {
     setStudents(next);
     saveStudents(next);
+    void syncRosterToServer(next);
   }, []);
 
   const handleUpdateQuizSets = useCallback((next: QuizSet[]) => {
@@ -121,6 +123,7 @@ export function App() {
         students={students}
         initialRoomCode={initialRoomCode}
         initialStudentId={initialStudentId}
+        onUpdateStudents={handleUpdateStudents}
         onNavigate={navigate}
       />
     );
