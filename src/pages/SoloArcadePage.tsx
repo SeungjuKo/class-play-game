@@ -225,12 +225,28 @@ export function SoloArcadePage({
     });
   };
 
-  const handleStartGame = (gameId: SoloGameId) => {
-    playSoundEffect('pop', muted);
-    setFinishState(null);
-    setActiveGameId(gameId);
-    setPlayKey((k) => k + 1);
-  };
+  const handleStartGame = useCallback(
+    (gameId: SoloGameId) => {
+      playSoundEffect('pop', muted);
+      setFinishState(null);
+      setActiveGameId(gameId);
+      setPlayKey((k) => k + 1);
+    },
+    [muted],
+  );
+
+  // 결과/게임오버 화면에서 Space / Enter 키로 0.5초 내 즉시 재시작 (Instant Restart)
+  useEffect(() => {
+    if (!finishState) return;
+    const handleRestartKey = (e: KeyboardEvent) => {
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        handleStartGame(finishState.gameId);
+      }
+    };
+    window.addEventListener('keydown', handleRestartKey);
+    return () => window.removeEventListener('keydown', handleRestartKey);
+  }, [finishState, handleStartGame]);
 
   const handleFinishGame = useCallback(
     (result: { score: number; summary: string }) => {
@@ -430,7 +446,7 @@ export function SoloArcadePage({
                 className="inline-flex min-h-[50px] flex-1 items-center justify-center gap-1.5 rounded border border-[#18181B] bg-[var(--accent)] px-4 py-2.5 text-sm font-extrabold text-white transition-opacity hover:opacity-95"
               >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                <span>다시 하기</span>
+                <span>다시 하기 (Space)</span>
               </button>
               <button
                 type="button"

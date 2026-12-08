@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Layers, Sparkles } from 'lucide-react';
 import { getStudentEquipment } from '../../domain/shopCatalog';
-import { playSoundEffect } from '../../domain/sound';
+import {
+  playCollectSfx,
+  playGameOverSfx,
+  playHitSfx,
+  playSoundEffect,
+} from '../../domain/sound';
 import {
   build3DAvatarRig,
   disposeObject3D,
@@ -207,6 +212,8 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
     let currentLevel = 0;
     let perfectCount = 0;
     let streak = 0;
+    let hitStopSec = 0;
+    let shake = 0;
     let flashBlock: THREE.Mesh | null = null;
     let flashTimer = 0;
     let feedbackTimer = 0;
@@ -281,7 +288,7 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
       if (completed) {
         playSoundEffect('finish', mutedRef.current);
       } else {
-        playSoundEffect('wrong', mutedRef.current);
+        playGameOverSfx(mutedRef.current);
       }
       const finalScore = currentScore;
       const summary = completed
@@ -316,6 +323,9 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
           life: 0,
         });
         showFeedback('앗! 블록이 떨어졌어요');
+        hitStopSec = 0.04;
+        shake = 0.36;
+        playHitSfx(mutedRef.current);
         finishGame(false);
         return;
       }
@@ -335,7 +345,9 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
         currentScore += gained;
         setPerfectStreak(streak);
         setScore(currentScore);
-        playSoundEffect('boost', mutedRef.current);
+        hitStopSec = 0.04;
+        shake = 0.18;
+        playCollectSfx(streak + 2, mutedRef.current);
         spawnShockRing(top.x, y + BLOCK_HEIGHT * 0.5, top.z, Math.max(top.w, top.d));
         flashBlock = curMesh;
         flashTimer = 0.25;
@@ -408,7 +420,9 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
 
         currentScore += 10;
         setScore(currentScore);
-        playSoundEffect('pop', mutedRef.current);
+        hitStopSec = 0.04;
+        shake = 0.08;
+        playCollectSfx(1, mutedRef.current);
         showFeedback('척! +10');
 
         stack.push({
@@ -472,9 +486,24 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
 
     const animate = (now: number) => {
       rafId = window.requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - prevTime) / 1000);
+      const rawDt = Math.min(0.05, (now - prevTime) / 1000);
       prevTime = now;
       const t = now / 1000;
+
+      if (hitStopSec > 0) {
+        hitStopSec = Math.max(0, hitStopSec - rawDt);
+        shake *= Math.exp(-10 * rawDt);
+        camera.position.set(
+          5.6 + (Math.random() - 0.5) * shake,
+          camY + (Math.random() - 0.5) * shake,
+          5.6,
+        );
+        camera.lookAt(0, targetY, 0);
+        renderer.render(scene, camera);
+        return;
+      }
+
+      const dt = rawDt;
 
       // 슬라이딩 블록 이동
       if (activeMesh && !finishedRef.current) {
@@ -579,7 +608,12 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
       const desiredCamY = desiredTargetY + 3.8;
       targetY += (desiredTargetY - targetY) * Math.min(1, dt * 4.5);
       camY += (desiredCamY - camY) * Math.min(1, dt * 4.5);
-      camera.position.set(5.6, camY, 5.6);
+      shake *= Math.exp(-12 * dt);
+      camera.position.set(
+        5.6 + (Math.random() - 0.5) * shake,
+        camY + (Math.random() - 0.5) * shake,
+        5.6,
+      );
       camera.lookAt(0, targetY, 0);
 
       // 구름 천천히 회전

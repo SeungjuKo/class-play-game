@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { getStudentEquipment } from '../../domain/shopCatalog';
-import { playSoundEffect } from '../../domain/sound';
+import {
+  playCollectSfx,
+  playHitSfx,
+  playSoundEffect,
+} from '../../domain/sound';
 import {
   build3DAvatarRig,
   disposeObject3D,
@@ -129,18 +133,23 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
     const width = Math.max(300, container.clientWidth || 640);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, canvasHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, width / canvasHeight, 0.1, 60);
-    camera.position.set(0, 5.8, 6.4);
+    const baseCamPos = new THREE.Vector3(0, 5.8, 6.4);
+    camera.position.copy(baseCamPos);
     camera.lookAt(0, 0.3, 0);
 
-    scene.add(new THREE.HemisphereLight('#FFFDF8', '#86EFAC', 1.25));
-    const sun = new THREE.DirectionalLight('#FFFFFF', 1.15);
-    sun.position.set(4, 9, 5);
+    scene.add(new THREE.HemisphereLight('#FFFDF8', '#86EFAC', 1.15));
+    const sun = new THREE.DirectionalLight('#FFFFFF', 1.25);
+    sun.position.set(4, 11, 5);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
     scene.add(sun);
 
     // 3x3 입체 초원 보드
@@ -149,6 +158,7 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
       makeStandardMat('#BBF7D0', { roughness: 0.8 }),
     );
     board.position.y = -0.32;
+    board.receiveShadow = true;
     scene.add(board);
 
     // 옆 코너에서 응원하는 내 3D 캐릭터
@@ -198,6 +208,9 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
           g.userData.holeIndex = idx;
           g.traverse((child) => {
             child.userData.holeIndex = idx;
+            if (child instanceof THREE.Mesh) {
+              child.castShadow = true;
+            }
           });
           scene.add(g);
           hitTargets.push(g);
@@ -238,6 +251,8 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
     scene.add(burstGroup);
 
     let burstLife = 0;
+    let hitStopSec = 0;
+    let shake = 0;
     let currentScore = 0;
     let currentCombo = 0;
     let caughtCount = 0;
@@ -269,16 +284,20 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
       if (hole.kind === 'bomb') {
         currentScore = Math.max(0, currentScore - 10);
         currentCombo = 0;
+        hitStopSec = 0.04;
+        shake = 0.34;
         setScore(currentScore);
         setCombo(0);
         setHitNotice('앗! 장난 폭탄! (-10점)');
-        playSoundEffect('wrong', mutedRef.current);
+        playHitSfx(mutedRef.current);
       } else {
         currentCombo += 1;
         caughtCount += 1;
         const base = hole.kind === 'king' ? 30 : 10;
         const bonus = currentCombo >= 5 ? 5 : 0;
         currentScore += base + bonus;
+        hitStopSec = 0.04;
+        shake = hole.kind === 'king' ? 0.2 : 0.1;
         setScore(currentScore);
         setCombo(currentCombo);
         setHitNotice(
@@ -286,7 +305,7 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
             ? `킹 슬라임 팡! +${base + bonus}점!`
             : `젤리 슬라임 팡! +${base + bonus}점!`,
         );
-        playSoundEffect(hole.kind === 'king' ? 'boost' : 'pop', mutedRef.current);
+        playCollectSfx(currentCombo, mutedRef.current);
 
         burstGroup.position.set(hole.x, 0.55, hole.z);
         burstLife = 1.0;
@@ -309,8 +328,24 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
 
     const animate = (now: number) => {
       if (finishedRef.current) return;
-      const dt = Math.min(0.05, (now - prevNow) / 1000);
+      const rawDt = Math.min(0.05, (now - prevNow) / 1000);
       prevNow = now;
+
+      if (hitStopSec > 0) {
+        hitStopSec = Math.max(0, hitStopSec - rawDt);
+        shake *= Math.exp(-10 * rawDt);
+        camera.position.set(
+          baseCamPos.x + (Math.random() - 0.5) * shake,
+          baseCamPos.y + (Math.random() - 0.5) * shake,
+          baseCamPos.z,
+        );
+        camera.lookAt(0, 0.3, 0);
+        renderer.render(scene, camera);
+        rafId = requestAnimationFrame(animate);
+        return;
+      }
+
+      const dt = rawDt;
       elapsedTotal += dt;
 
       const remaining = Math.max(0, Math.ceil(WHACK_DURATION_SEC - elapsedTotal));
@@ -394,6 +429,14 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
           mesh.visible = false;
         });
       }
+
+      shake *= Math.exp(-12 * dt);
+      camera.position.set(
+        baseCamPos.x + (Math.random() - 0.5) * shake,
+        baseCamPos.y + (Math.random() - 0.5) * shake,
+        baseCamPos.z,
+      );
+      camera.lookAt(0, 0.3, 0);
 
       renderer.render(scene, camera);
       rafId = requestAnimationFrame(animate);

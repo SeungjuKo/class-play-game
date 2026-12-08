@@ -235,6 +235,202 @@ export function playCurtainSound(muted: boolean): void {
 }
 
 // ---------------------------------------------------------------------------
+// 절차적 효과음 (Procedural SFX: 점프 · 수집 콤보 · 충돌 · 게임오버)
+// ---------------------------------------------------------------------------
+
+function randomPitchFactor(spread: number): number {
+  return 1 + (Math.random() * 2 - 1) * spread;
+}
+
+function playNoiseBurst(
+  ctx: AudioContext,
+  options: {
+    duration: number;
+    filterType: BiquadFilterType;
+    filterFreq: number;
+    gain: number;
+  },
+): void {
+  if (sfxVolume <= 0) {
+    return;
+  }
+
+  const now = ctx.currentTime;
+  const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * options.duration));
+  const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < sampleCount; i += 1) {
+    data[i] = Math.random() * 2 - 1;
+  }
+
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = options.filterType;
+  filter.frequency.setValueAtTime(options.filterFreq, now);
+
+  const gainNode = ctx.createGain();
+  const peak = Math.max(0.0002, options.gain * sfxVolume);
+  gainNode.gain.setValueAtTime(peak, now);
+  gainNode.gain.exponentialRampToValueAtTime(0.0001, now + options.duration);
+
+  source.connect(filter);
+  filter.connect(gainNode);
+  gainNode.connect(ctx.destination);
+
+  source.start(now);
+  source.stop(now + options.duration + 0.01);
+}
+
+const COLLECT_COMBO_SCALE = [
+  523.25, // C5 (1콤보)
+  587.33, // D5
+  659.25, // E5
+  783.99, // G5
+  880.0, // A5
+  1046.5, // C6
+  1174.66, // D6
+  1318.51, // E6
+  1567.98, // G6
+  1760.0, // A6
+  1975.53, // B6
+  2093.0, // C7 (12콤보+)
+] as const;
+
+/**
+ * 절차적 점프 SFX: 260Hz -> 640Hz 상승 톤(0.14초) + 0.95~1.05 미세 피치 랜덤화
+ */
+export function playJumpSfx(muted: boolean): void {
+  if (muted || sfxVolume <= 0) {
+    return;
+  }
+  const ctx = getAudioContext();
+  if (!ctx) {
+    return;
+  }
+
+  try {
+    const pitch = randomPitchFactor(0.05);
+    playSequence(ctx, [
+      {
+        freq: 260 * pitch,
+        slideToFreq: 640 * pitch,
+        startOffset: 0,
+        duration: 0.14,
+        type: 'triangle',
+        gain: 0.14,
+      },
+      {
+        freq: 390 * pitch,
+        slideToFreq: 780 * pitch,
+        startOffset: 0.01,
+        duration: 0.11,
+        type: 'sine',
+        gain: 0.08,
+      },
+    ]);
+  } catch {
+    // 오디오 재생 오류는 무시
+  }
+}
+
+/**
+ * 절차적 수집 SFX: 짧은 하이패스 화이트 노이즈(0.03초) + 콤보에 따라 상승하는 2화음(±3% 랜덤 피치)
+ */
+export function playCollectSfx(combo: number, muted: boolean): void {
+  if (muted || sfxVolume <= 0) {
+    return;
+  }
+  const ctx = getAudioContext();
+  if (!ctx) {
+    return;
+  }
+
+  try {
+    const safeCombo = Number.isFinite(combo) ? Math.max(1, Math.floor(combo)) : 1;
+    const scaleIndex = Math.min(COLLECT_COMBO_SCALE.length - 1, safeCombo - 1);
+    const pitch = randomPitchFactor(0.03);
+    const rootFreq = COLLECT_COMBO_SCALE[scaleIndex] * pitch;
+    const harmonyFreq = rootFreq * 1.25; // 밝은 장3도 화음
+
+    playNoiseBurst(ctx, {
+      duration: 0.03,
+      filterType: 'highpass',
+      filterFreq: 2800,
+      gain: 0.09,
+    });
+
+    playSequence(ctx, [
+      { freq: rootFreq, startOffset: 0, duration: 0.12, type: 'triangle', gain: 0.13 },
+      { freq: harmonyFreq, startOffset: 0.04, duration: 0.16, type: 'sine', gain: 0.12 },
+    ]);
+  } catch {
+    // 오디오 재생 오류는 무시
+  }
+}
+
+/**
+ * 절차적 충돌/피격 SFX: 로우패스 화이트 노이즈(0.12초) + 저음 하강 톤(160Hz -> 55Hz) + 미세 랜덤 피치
+ */
+export function playHitSfx(muted: boolean): void {
+  if (muted || sfxVolume <= 0) {
+    return;
+  }
+  const ctx = getAudioContext();
+  if (!ctx) {
+    return;
+  }
+
+  try {
+    const pitch = randomPitchFactor(0.05);
+    playNoiseBurst(ctx, {
+      duration: 0.12,
+      filterType: 'lowpass',
+      filterFreq: 520,
+      gain: 0.16,
+    });
+
+    playSequence(ctx, [
+      {
+        freq: 160 * pitch,
+        slideToFreq: 55 * pitch,
+        startOffset: 0,
+        duration: 0.16,
+        type: 'triangle',
+        gain: 0.18,
+      },
+    ]);
+  } catch {
+    // 오디오 재생 오류는 무시
+  }
+}
+
+/**
+ * 절차적 게임 종료/실패 SFX: 부드러운 하강 톤 4음 (440 -> 370 -> 311 -> 220Hz, 총 0.48초)
+ */
+export function playGameOverSfx(muted: boolean): void {
+  if (muted || sfxVolume <= 0) {
+    return;
+  }
+  const ctx = getAudioContext();
+  if (!ctx) {
+    return;
+  }
+
+  try {
+    playSequence(ctx, [
+      { freq: 440, startOffset: 0.0, duration: 0.12, type: 'triangle', gain: 0.13 },
+      { freq: 370, startOffset: 0.11, duration: 0.12, type: 'triangle', gain: 0.13 },
+      { freq: 311, startOffset: 0.22, duration: 0.12, type: 'triangle', gain: 0.13 },
+      { freq: 220, startOffset: 0.33, duration: 0.15, type: 'sine', gain: 0.15 },
+    ]);
+  } catch {
+    // 오디오 재생 오류는 무시
+  }
+}
+
+// ---------------------------------------------------------------------------
 // 통통 튀는 교실용 배경음악(BGM) 합성 엔진
 // ---------------------------------------------------------------------------
 

@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { ArrowLeft, ArrowRight, Heart } from 'lucide-react';
 import { getStudentEquipment } from '../../domain/shopCatalog';
-import { playSoundEffect } from '../../domain/sound';
+import {
+  playCollectSfx,
+  playGameOverSfx,
+  playHitSfx,
+  playSoundEffect,
+} from '../../domain/sound';
 import {
   build3DAvatarRig,
   disposeObject3D,
@@ -88,18 +93,23 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
     const width = Math.max(300, container.clientWidth || 640);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, canvasHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, width / canvasHeight, 0.1, 60);
-    camera.position.set(0, 3.1, 8.8);
+    const baseCamPos = new THREE.Vector3(0, 3.1, 8.8);
+    camera.position.copy(baseCamPos);
     camera.lookAt(0, 2.1, 0);
 
-    scene.add(new THREE.HemisphereLight('#FFFDF8', '#86EFAC', 1.25));
-    const sun = new THREE.DirectionalLight('#FFFFFF', 1.15);
-    sun.position.set(4, 10, 6);
+    scene.add(new THREE.HemisphereLight('#FFFDF8', '#86EFAC', 1.15));
+    const sun = new THREE.DirectionalLight('#FFFFFF', 1.25);
+    sun.position.set(4, 11, 6);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
     scene.add(sun);
 
     // 3D 초원 무대 바닥
@@ -108,6 +118,7 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
       makeStandardMat('#BBF7D0', { roughness: 0.8 }),
     );
     floor.position.y = -0.25;
+    floor.receiveShadow = true;
     scene.add(floor);
 
     // 내 3D 풀바디 캐릭터
@@ -117,6 +128,9 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
     });
     rig.root.scale.setScalar(0.8);
     rig.root.position.set(0, 0, 0);
+    rig.root.traverse((c) => {
+      if (c instanceof THREE.Mesh) c.castShadow = true;
+    });
     scene.add(rig.root);
 
     const drops: SkyDrop[] = [];
@@ -125,6 +139,8 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
     let currentHearts = 3;
     let streak = 0;
     let caughtTotal = 0;
+    let hitStopSec = 0;
+    let shake = 0;
     let elapsedTotal = 0;
     let lastSecReported = CATCH_DURATION_SEC;
 
@@ -163,6 +179,7 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
       }
 
       const x = (Math.random() * 2 - 1) * (ARENA_HALF_X - 0.3);
+      mesh.castShadow = true;
       mesh.position.set(x, 6.4, 0);
       scene.add(mesh);
       drops.push({
@@ -192,10 +209,14 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
     let rafId = 0;
     let prevNow = performance.now();
 
-    const finishGame = () => {
+    const finishGame = (isGameOver = false) => {
       if (finishedRef.current) return;
       finishedRef.current = true;
-      playSoundEffect('finish', mutedRef.current);
+      if (isGameOver) {
+        playGameOverSfx(mutedRef.current);
+      } else {
+        playSoundEffect('finish', mutedRef.current);
+      }
       onFinishRef.current({
         score: currentScore,
         summary: `하늘 별과 보석을 ${caughtTotal}개 받아냈어요!`,
@@ -204,8 +225,24 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
 
     const animate = (now: number) => {
       if (finishedRef.current) return;
-      const dt = Math.min(0.05, (now - prevNow) / 1000);
+      const rawDt = Math.min(0.05, (now - prevNow) / 1000);
       prevNow = now;
+
+      if (hitStopSec > 0) {
+        hitStopSec = Math.max(0, hitStopSec - rawDt);
+        shake *= Math.exp(-10 * rawDt);
+        camera.position.set(
+          baseCamPos.x + (Math.random() - 0.5) * shake,
+          baseCamPos.y + (Math.random() - 0.5) * shake,
+          baseCamPos.z,
+        );
+        camera.lookAt(0, 2.1, 0);
+        renderer.render(scene, camera);
+        rafId = requestAnimationFrame(animate);
+        return;
+      }
+
+      const dt = rawDt;
       elapsedTotal += dt;
 
       const remaining = Math.max(0, Math.ceil(CATCH_DURATION_SEC - elapsedTotal));
@@ -263,26 +300,32 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
           if (d.kind === 'spike') {
             currentHearts -= 1;
             streak = 0;
+            hitStopSec = 0.04;
+            shake = 0.38;
             setHearts(currentHearts);
             setFever(false);
-            playSoundEffect('wrong', mutedRef.current);
+            playHitSfx(mutedRef.current);
             if (currentHearts <= 0) {
-              finishGame();
+              finishGame(true);
               return;
             }
           } else if (d.kind === 'heart') {
             currentHearts = Math.min(3, currentHearts + 1);
+            hitStopSec = 0.04;
+            shake = 0.14;
             setHearts(currentHearts);
-            playSoundEffect('boost', mutedRef.current);
+            playCollectSfx(streak + 2, mutedRef.current);
           } else {
             streak += 1;
             caughtTotal += 1;
+            hitStopSec = 0.04;
+            shake = d.kind === 'gem' ? 0.14 : 0.07;
             const isFeverNow = streak >= 5;
             setFever(isFeverNow);
             const base = d.kind === 'gem' ? 25 : 10;
             currentScore += isFeverNow ? base * 2 : base;
             setScore(currentScore);
-            playSoundEffect(isFeverNow ? 'boost' : 'correct', mutedRef.current);
+            playCollectSfx(streak, mutedRef.current);
           }
         }
 
@@ -292,6 +335,14 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
           drops.splice(i, 1);
         }
       }
+
+      shake *= Math.exp(-12 * dt);
+      camera.position.set(
+        baseCamPos.x + (Math.random() - 0.5) * shake,
+        baseCamPos.y + (Math.random() - 0.5) * shake,
+        baseCamPos.z,
+      );
+      camera.lookAt(0, 2.1, 0);
 
       renderer.render(scene, camera);
       rafId = requestAnimationFrame(animate);
