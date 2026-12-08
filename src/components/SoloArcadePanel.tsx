@@ -419,28 +419,23 @@ export function SoloArcadePanel({
   // 3) 5종 3D 게임 허브 화면
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-2 border-b border-[var(--border)] pb-3">
-        <div>
-          <p className="text-[11px] font-bold tracking-wider text-[var(--muted)]">
-            SOLO 3D ARCADE · 5 GAMES
-          </p>
-          <h2 className="mt-0.5 text-lg font-extrabold tracking-tight text-[var(--text)] sm:text-xl">
-            {student.name}의 3D 캐릭터로 놀고 코인 모으기
-          </h2>
-        </div>
-        <span className="inline-flex items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-bold text-[var(--muted)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+        <h2 className="text-lg font-black tracking-tight text-[var(--text)] sm:text-xl">
+          {student.name}의 혼자 놀기 3D 게임
+        </h2>
+        <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-extrabold text-[var(--muted)]">
           <CoinSvg size={14} />
           <span>1판당 10 ~ 45 코인</span>
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {SOLO_GAMES.map((game) => {
           const best = highScores[game.id] ?? 0;
           return (
             <article
               key={game.id}
-              className="flex flex-col justify-between gap-3.5 rounded border border-[var(--border)] bg-[var(--surface)] p-4 transition-colors hover:border-[#18181B]"
+              className="toy-card flex flex-col justify-between gap-3.5 p-4 transition-colors hover:border-[var(--accent)]"
             >
               <div className="space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
@@ -481,11 +476,11 @@ export function SoloArcadePanel({
               <button
                 type="button"
                 onClick={() => handleStartGame(game.id)}
-                className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded border border-[#18181B] px-4 py-2 text-sm font-extrabold text-white transition-opacity hover:opacity-95 active:scale-[0.99]"
+                className="toy-btn inline-flex min-h-[48px] w-full items-center justify-center gap-2 border-[#3B302A]/25 px-4 py-2 text-sm font-black text-white"
                 style={{ backgroundColor: game.accent }}
               >
                 <Play className="h-4 w-4 fill-current" aria-hidden="true" />
-                <span>3D 게임 시작!</span>
+                <span>게임 시작!</span>
               </button>
             </article>
           );

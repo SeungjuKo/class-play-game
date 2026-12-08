@@ -1020,7 +1020,7 @@ export function HostPage({
         {roomState.phase === 'lobby' && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[0.95fr_1.35fr]">
             {/* 좌측: 방 코드 + QR + 학생 접속 상태 + 시뮬레이션 */}
-            <section className="flex flex-col gap-5 rounded border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+            <section className="toy-card flex flex-col gap-5 p-5 sm:p-6">
               <div className="border-b border-[var(--border)] pb-4">
                 <p className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
                   학생 태블릿 입장 안내
@@ -1222,7 +1222,7 @@ export function HostPage({
                                   active ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
                                 }`}
                               >
-                                ARCADE {game.num}
+                                {game.num}
                               </span>
                               {active && (
                                 <span className="text-xs font-extrabold text-[var(--accent)]">
@@ -1270,7 +1270,7 @@ export function HostPage({
                                   active ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
                                 }`}
                               >
-                                GAME {game.num}
+                                {game.num}
                               </span>
                               {active && (
                                 <span className="text-xs font-bold text-[var(--accent)]">
@@ -1856,12 +1856,12 @@ export function HostPage({
         {/* ======================== 3. 게임 종료 시상대 화면 ======================== */}
         {roomState.phase === 'finished' && (
           <div className="mx-auto max-w-4xl space-y-6">
-            <section className="animate-stage-enter relative overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)] p-6 text-center sm:p-8">
+            <section className="toy-card animate-stage-enter relative overflow-hidden p-6 text-center sm:p-8">
               <ConfettiBurst triggerKey={finishBurstKey} />
-              <span className="inline-flex rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-extrabold text-[var(--accent)]">
-                MISSION COMPLETE
+              <span className="inline-flex rounded-full border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-1 text-xs font-black text-[var(--accent)]">
+                원촌게임방 시상식
               </span>
-              <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-[var(--text)] sm:text-4xl">
+              <h2 className="mt-3 text-3xl font-black tracking-tight text-[var(--text)] sm:text-4xl">
                 우리반 모두 정말 잘했어요!
               </h2>
               <p className="mt-2 text-sm text-[var(--muted)] sm:text-base">
@@ -1969,7 +1969,7 @@ export function HostPage({
                       }`}
                     >
                       <span className="text-[11px] font-bold tabular-nums opacity-80">
-                        GAME {game.num}
+                        {game.num}
                       </span>
                       <span className="text-xs font-extrabold">{game.title}</span>
                     </button>

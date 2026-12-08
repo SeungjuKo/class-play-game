@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #F7F5F0;
-  --surface: #FFFFFF;
-  --surface-subtle: #EFECE4;
-  --text: #18181B;
-  --muted: #57534E;
-  --border: #DDD7CC;
-  --accent: #D94826;
+  --bg: #FAF6EE;
+  --surface: #FFFDF9;
+  --surface-subtle: #F2EAE0;
+  --text: #3B302A;
+  --muted: #786A60;
+  --border: #E6DCCF;
+  --accent: #E25432;
   --accent-text: #FFFFFF;
-  --accent-soft: #FBEAE5;
+  --accent-soft: #FDECE6;
 }
 
 /* 접근성 배려: 큰 글씨 모드 */
@@ -34,6 +34,8 @@ html[data-high-contrast="true"] {
   html,
   body {
     background-color: var(--bg);
+    background-image: radial-gradient(rgba(165, 142, 118, 0.18) 1.1px, transparent 1.1px);
+    background-size: 20px 20px;
     color: var(--text);
     font-family:
       "Pretendard Variable",
@@ -63,6 +65,65 @@ html[data-high-contrast="true"] {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* =========================================================
+   원촌게임방 — 둥글둥글·폭신한 토이 블록 & 크림 도화지 질감 유틸리티
+   ========================================================= */
+.toy-card {
+  border-radius: 1.5rem;
+  border: 2px solid var(--border);
+  background-color: var(--surface);
+  box-shadow:
+    0 6px 0 var(--border),
+    inset 0 2px 0 rgba(255, 255, 255, 0.88);
+}
+
+.toy-btn {
+  border-radius: 1rem;
+  border-width: 2px;
+  box-shadow:
+    0 5px 0 rgba(59, 48, 42, 0.22),
+    inset 0 2px 0 rgba(255, 255, 255, 0.35);
+  transition:
+    transform 110ms ease,
+    box-shadow 110ms ease,
+    background-color 140ms ease;
+}
+
+.toy-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    0 2px 0 rgba(59, 48, 42, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.toy-btn-accent {
+  border-color: #B93C1E;
+  background-color: var(--accent);
+  color: var(--accent-text);
+  box-shadow:
+    0 5px 0 #B93C1E,
+    inset 0 2px 0 rgba(255, 255, 255, 0.28);
+}
+
+.toy-btn-accent:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #B93C1E;
+}
+
+.toy-btn-cocoa {
+  border-color: #2A211D;
+  background-color: #3B302A;
+  color: #FFFFFF;
+  box-shadow:
+    0 5px 0 #241C18,
+    inset 0 2px 0 rgba(255, 255, 255, 0.16);
+}
+
+.toy-btn-cocoa:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #241C18;
 }
 
 /* =========================================================

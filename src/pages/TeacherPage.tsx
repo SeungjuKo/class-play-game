@@ -609,17 +609,17 @@ export function TeacherPage({
           <section className="space-y-5">
             {/* 선생님 PC ↔ 아이들 태블릿 서버 동기화 상태 바 */}
             <div
-              className={`flex flex-col gap-3 rounded border-2 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between ${
+              className={`toy-card flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between ${
                 syncState === 'done'
-                  ? 'border-[#16A34A] bg-[#DCFCE7]'
+                  ? '!border-[#16A34A] !bg-[#DCFCE7]'
                   : syncState === 'error'
-                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                    : 'border-[#18181B] bg-[var(--surface)]'
+                    ? '!border-[var(--accent)] !bg-[var(--accent-soft)]'
+                    : ''
               }`}
             >
               <div className="min-w-0 space-y-0.5">
-                <p className="text-xs font-extrabold text-[var(--text)] sm:text-sm">
-                  선생님 PC ↔ 아이들 태블릿 100% 동기화
+                <p className="text-xs font-black text-[var(--text)] sm:text-sm">
+                  선생님 PC ↔ 아이들 태블릿 동기화
                 </p>
                 <p className="text-xs font-semibold text-[var(--muted)]">
                   {syncMessage}
@@ -629,7 +629,7 @@ export function TeacherPage({
                 type="button"
                 disabled={syncState === 'syncing'}
                 onClick={() => void handleManualSyncRoster()}
-                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded border border-[#18181B] bg-[var(--accent)] px-4 py-2 text-xs font-extrabold text-white transition-opacity hover:opacity-95 disabled:opacity-60 sm:text-sm"
+                className="toy-btn toy-btn-accent inline-flex min-h-[46px] shrink-0 items-center justify-center gap-1.5 px-4 py-2 text-xs font-black disabled:opacity-60 sm:text-sm"
               >
                 <RefreshCw
                   className={`h-4 w-4 ${syncState === 'syncing' ? 'animate-spin' : ''}`}
@@ -645,7 +645,7 @@ export function TeacherPage({
               {students.map((student, idx) => (
                 <div
                   key={student.id}
-                  className="flex flex-col gap-4 rounded border border-[var(--border)] bg-[var(--surface)] p-5"
+                  className="toy-card flex flex-col gap-4 p-5"
                 >
                   <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
                     <span className="text-xs font-extrabold tabular-nums text-[var(--muted)]">

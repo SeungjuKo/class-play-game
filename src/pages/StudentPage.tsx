@@ -635,10 +635,10 @@ export function StudentPage({
       >
         {/* ======================== 단계 0: 학생 로그인 (얼굴 선택 + 4자리 PIN 패드) ======================== */}
         {!loggedInStudentId && activeRoomCode.length !== 4 && (
-          <section className="rounded border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7">
+          <section className="toy-card p-5 sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-extrabold tracking-wider text-[var(--accent)]">
-                원촌게임방 · 우리반 로그인
+              <p className="text-sm font-black tracking-tight text-[var(--accent)]">
+                원촌게임방
               </p>
               {cleanedInitialCode.length === 4 && (
                 <span className="rounded border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-[var(--accent)]">
@@ -679,7 +679,7 @@ export function StudentPage({
                         setPinInput('');
                         setPinError(null);
                       }}
-                      className="flex min-h-[126px] flex-row items-center gap-4 rounded border-2 border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-all active:scale-95 hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] sm:flex-col sm:justify-center sm:py-6 sm:text-center"
+                      className="toy-btn flex min-h-[126px] flex-row items-center gap-4 border-[var(--border)] bg-[var(--bg)] p-4 text-left hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] sm:flex-col sm:justify-center sm:py-6 sm:text-center"
                     >
                       <StudentAvatar student={student} size={78} />
                       <div className="space-y-1">
@@ -799,7 +799,7 @@ export function StudentPage({
         {loggedInStudentId && loggedInProfile && activeRoomCode.length !== 4 && (
           <div className="flex flex-col gap-4">
             {/* 1) 상단 내 프로필 바 */}
-            <section className="flex flex-wrap items-center justify-between gap-3 rounded border-2 border-[#18181B] bg-[var(--surface)] px-4 py-3">
+            <section className="toy-card flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
               <div className="flex items-center gap-3">
                 <StudentAvatar student={loggedInProfile} size={62} />
                 <div className="space-y-1">
@@ -849,7 +849,7 @@ export function StudentPage({
             </section>
 
             {/* 2) 상시 노출 — 전자칠판 수업 방 입장 바 (3D 게임 중엔 컴팩트 1줄 유지) */}
-            <section className="rounded border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+            <section className="toy-card px-4 py-3.5">
               <form
                 onSubmit={handleRoomSubmit}
                 className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between"
@@ -898,7 +898,7 @@ export function StudentPage({
                   />
                   <button
                     type="submit"
-                    className="inline-flex h-11 flex-1 items-center justify-center rounded border border-[#18181B] bg-[var(--accent)] px-4 text-sm font-extrabold text-white transition-opacity hover:opacity-95 sm:flex-none"
+                    className="toy-btn toy-btn-accent inline-flex h-11 flex-1 items-center justify-center px-5 text-sm font-black sm:flex-none"
                   >
                     수업 방 들어가기!
                   </button>
@@ -912,13 +912,13 @@ export function StudentPage({
             </section>
 
             {/* 3) 하단 메인 코너 탭 2개: 혼자 놀기 3D 오락실 | 내 3D 아바타 상점 */}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => setHomeTab('solo')}
-                className={`inline-flex min-h-[52px] items-center justify-center gap-2 rounded border-2 px-3 py-2.5 text-sm font-extrabold transition-colors sm:text-base ${
+                className={`toy-btn inline-flex min-h-[54px] items-center justify-center gap-2 px-3 py-2.5 text-sm font-black sm:text-base ${
                   homeTab === 'solo'
-                    ? 'border-[#18181B] bg-[#18181B] text-white'
+                    ? 'toy-btn-cocoa'
                     : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
                 }`}
               >
@@ -932,9 +932,9 @@ export function StudentPage({
                   setSoloPlaying(false);
                   setHomeTab('shop');
                 }}
-                className={`inline-flex min-h-[52px] items-center justify-center gap-2 rounded border-2 px-3 py-2.5 text-sm font-extrabold transition-colors sm:text-base ${
+                className={`toy-btn inline-flex min-h-[54px] items-center justify-center gap-2 px-3 py-2.5 text-sm font-black sm:text-base ${
                   homeTab === 'shop'
-                    ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                    ? 'toy-btn-accent'
                     : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
                 }`}
               >
@@ -969,8 +969,8 @@ export function StudentPage({
         {activeRoomCode.length === 4 && !selectedStudentId && (
           <section className="rounded border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
-                STEP 02 · 내 캐릭터 고르기
+              <p className="text-xs font-extrabold text-[var(--muted)]">
+                내 캐릭터 고르기
               </p>
               <span className="text-xs font-semibold text-[var(--muted)]">
                 {getConnectionText(transportStatus)}

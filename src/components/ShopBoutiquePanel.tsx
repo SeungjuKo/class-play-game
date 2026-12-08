@@ -129,17 +129,15 @@ export function ShopBoutiquePanel({
       }`}
     >
       {/* ======================== 왼쪽: 3D 피팅룸 ======================== */}
-      <aside className="relative flex flex-col gap-3.5 overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)] p-4 lg:sticky lg:top-20">
+      <aside className="toy-card relative flex flex-col gap-3.5 overflow-hidden p-4 lg:sticky lg:top-20">
         <ConfettiBurst triggerKey={burstKey} />
 
         {/* 피팅룸 헤더 */}
-        <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2.5">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
-              3D FITTING ROOM
-            </span>
-          </div>
-          <span className="inline-flex items-center gap-1 rounded border border-[#18181B] bg-[var(--bg)] px-2.5 py-0.5 text-sm font-extrabold tabular-nums text-[var(--text)]">
+        <div className="flex items-center justify-between gap-2 border-b-2 border-[var(--border)] pb-2.5">
+          <span className="text-sm font-black text-[var(--text)]">
+            내 3D 캐릭터
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full border-2 border-[var(--border)] bg-[var(--bg)] px-3 py-0.5 text-sm font-black tabular-nums text-[var(--text)]">
             <CoinSvg size={15} />
             <span>{coins} 코인</span>
           </span>
@@ -217,7 +215,7 @@ export function ShopBoutiquePanel({
               setJumpTrigger((n) => n + 1);
               playSoundEffect('pop', false);
             }}
-            className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--accent)] bg-[var(--accent)] px-3.5 text-xs font-extrabold text-white transition-transform active:scale-95"
+            className="toy-btn toy-btn-accent inline-flex h-10 items-center gap-1.5 px-4 text-xs font-black"
           >
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             <span>신나게 점프!</span>
@@ -253,15 +251,15 @@ export function ShopBoutiquePanel({
       </aside>
 
       {/* ======================== 오른쪽: 진짜 상점 나무 진열대 ======================== */}
-      <section className="overflow-hidden rounded border border-[#18181B] bg-[var(--surface)]">
+      <section className="toy-card overflow-hidden">
         {/* 상단 코랄 & 크림 줄무늬 상점 천막 어닝 SVG 지붕 + 간판 */}
         <div className="relative bg-[var(--bg)]">
-          <div className="flex items-center justify-between border-b border-[#18181B] bg-[#18181B] px-4 py-2 text-white">
-            <span className="text-sm font-extrabold tracking-tight">
-              우리반 보물 상점
+          <div className="flex items-center justify-between border-b-2 border-[#2A211D] bg-[#3B302A] px-4 py-2.5 text-white">
+            <span className="text-sm font-black tracking-tight">
+              원촌게임방 보물 상점
             </span>
-            <span className="text-[11px] font-bold text-white/75">
-              상품을 누르면 왼쪽 3D 아바타에 바로 입어볼 수 있어요!
+            <span className="hidden text-[11px] font-bold text-white/80 sm:inline">
+              누르면 바로 입어볼 수 있어요
             </span>
           </div>
 
