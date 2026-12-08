@@ -67,8 +67,10 @@ import {
 import { speakKorean, stopSpeaking } from '../domain/tts';
 import {
   appendPlayHistory,
+  fetchRosterFromServer,
   loadFixedRoomCode,
   loadPraiseStars,
+  patchStudentProgressToServer,
   saveFixedRoomCode,
   savePraiseStars,
 } from '../data/storage';
@@ -359,6 +361,48 @@ export function HostPage({
     }));
   }, [roomCode, students]);
 
+  // 호스트 진입 시 서버 로스터에서 아이들이 태블릿 상점에서 사서 입은 최신 장비·코인 병합
+  const mergeServerProgress = () => {
+    void fetchRosterFromServer().then((remote) => {
+      if (!remote || remote.length === 0) return;
+      const current = studentsRef.current;
+      let changed = false;
+      const merged = current.map((localStu) => {
+        const rem = remote.find((r) => r.id === localStu.id);
+        if (!rem) return localStu;
+        const nextCoins = rem.coins ?? localStu.coins;
+        const nextOwned = rem.ownedItemIds ?? localStu.ownedItemIds;
+        const nextEquip = rem.equipment ?? localStu.equipment;
+        const nextHat = rem.hat ?? localStu.hat;
+        if (
+          nextCoins !== localStu.coins ||
+          JSON.stringify(nextOwned) !== JSON.stringify(localStu.ownedItemIds) ||
+          JSON.stringify(nextEquip) !== JSON.stringify(localStu.equipment) ||
+          nextHat !== localStu.hat
+        ) {
+          changed = true;
+          return {
+            ...localStu,
+            coins: nextCoins,
+            ownedItemIds: nextOwned,
+            equipment: nextEquip,
+            hat: nextHat,
+          };
+        }
+        return localStu;
+      });
+      if (changed) {
+        studentsRef.current = merged;
+        onUpdateStudentsRef.current(merged);
+        setRoomState((prev) => ({ ...prev, students: merged }));
+      }
+    });
+  };
+
+  useEffect(() => {
+    mergeServerProgress();
+  }, []);
+
   // 전체화면 상태 감지
   useEffect(() => {
     const handleFsChange = () => {
@@ -408,6 +452,7 @@ export function HostPage({
 
       if (msg.type === 'JOIN') {
         setRoomState((prev) => connectStudent(prev, msg.studentId));
+        mergeServerProgress();
         return;
       }
 
@@ -478,7 +523,9 @@ export function HostPage({
           const nextStudents = currentStudents.map((s) =>
             s.id === res.student.id ? res.student : s,
           );
+          studentsRef.current = nextStudents;
           onUpdateStudentsRef.current(nextStudents);
+          void patchStudentProgressToServer(res.student);
           setRoomState((prev) => ({ ...prev, students: nextStudents }));
         }
         return;
@@ -493,7 +540,9 @@ export function HostPage({
           const nextStudents = currentStudents.map((s) =>
             s.id === res.student.id ? res.student : s,
           );
+          studentsRef.current = nextStudents;
           onUpdateStudentsRef.current(nextStudents);
+          void patchStudentProgressToServer(res.student);
           setRoomState((prev) => ({ ...prev, students: nextStudents }));
         }
       }

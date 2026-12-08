@@ -247,6 +247,10 @@ export function StudentPage({
     const handleHostMessage = (msg: HostMessage) => {
       if (msg.type === 'STATE_SYNC') {
         setRoomState(msg.state);
+        if (msg.state.students && msg.state.students.length > 0) {
+          setRosterStudents(msg.state.students);
+          saveStudents(msg.state.students);
+        }
       }
     };
 
