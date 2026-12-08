@@ -40,12 +40,32 @@ function parseStudentId(raw: string | null): StudentId | null {
   return null;
 }
 
+function isStandalonePwa(): boolean {
+  if (typeof window === 'undefined') return false;
+  const nav = window.navigator as Navigator & { standalone?: boolean };
+  return (
+    (typeof window.matchMedia === 'function' &&
+      window.matchMedia('(display-mode: standalone)').matches) ||
+    nav.standalone === true
+  );
+}
+
 export function App() {
   const [route, setRoute] = useState<RouteLocation>(readCurrentLocation);
+  const [standaloneLocked] = useState<boolean>(() => isStandalonePwa());
   const [students, setStudents] = useState<StudentProfile[]>(() => loadStudents());
   const [quizSets, setQuizSets] = useState<QuizSet[]>(() =>
     loadQuizSets(DEFAULT_QUIZ_SETS),
   );
+
+  // 아이들 태블릿 홈 화면에 설치한 '원촌게임방' PWA 앱에서는 항상 /play에만 머무름
+  useEffect(() => {
+    if (!standaloneLocked || typeof window === 'undefined') return;
+    if (window.location.pathname !== '/play') {
+      window.history.replaceState({}, '', '/play');
+      setRoute({ pathname: '/play', search: '' });
+    }
+  }, [standaloneLocked, route.pathname]);
 
   const navigate = useCallback((path: string) => {
     if (typeof window === 'undefined') return;
@@ -81,6 +101,21 @@ export function App() {
     setQuizSets(next);
     saveQuizSets(next);
   }, []);
+
+  if (standaloneLocked || route.pathname === '/play') {
+    const params = new URLSearchParams(route.search);
+    const initialRoomCode = params.get('room') ?? '';
+    const initialStudentId = parseStudentId(params.get('student'));
+    return (
+      <StudentPage
+        students={students}
+        initialRoomCode={initialRoomCode}
+        initialStudentId={initialStudentId}
+        onUpdateStudents={handleUpdateStudents}
+        onNavigate={navigate}
+      />
+    );
+  }
 
   if (route.pathname === '/host') {
     return (

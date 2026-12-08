@@ -111,7 +111,6 @@ export function StudentPage({
   initialRoomCode,
   initialStudentId,
   onUpdateStudents,
-  onNavigate,
 }: StudentPageProps) {
   const cleanedInitialCode = initialRoomCode.replace(/\D/g, '').slice(0, 4);
   const directSimStudentId =
@@ -538,15 +537,17 @@ export function StudentPage({
       <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[var(--surface)]">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-3">
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onNavigate('/')}
-              className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span>나가기</span>
-            </button>
-            <span className="hidden text-sm font-extrabold tracking-tight text-[var(--text)] sm:inline">
+            {activeRoomCode.length === 4 && (
+              <button
+                type="button"
+                onClick={handleResetRoomCode}
+                className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span>놀이터로</span>
+              </button>
+            )}
+            <span className="text-sm font-extrabold tracking-tight text-[var(--text)]">
               원촌게임방
             </span>
           </div>
