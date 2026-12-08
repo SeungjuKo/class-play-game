@@ -263,6 +263,10 @@ export default {
           updated.statusMessage = body.statusMessage.trim().slice(0, 28);
         }
 
+        if (typeof body.todayMood === 'string') {
+          updated.todayMood = body.todayMood.trim().slice(0, 16);
+        }
+
         return updated;
       });
 

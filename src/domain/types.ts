@@ -73,8 +73,10 @@ export interface StudentProfile {
   shirtColor: string;
   hat?: StudentHat;
   pin?: string;
-  /** 오늘의 상태 말풍선 (내 아바타 꾸미기 상점에서 편집, 로그인 화면에 표시) */
+  /** 오늘의 상태 말풍선 (로비에서 편집, 로그인/로비 화면에 표시) */
   statusMessage?: string;
+  /** 오늘의 기분 코드 (로비에서 선택, 로그인/로비 화면에 표시) */
+  todayMood?: string;
   coins?: number;
   ownedItemIds?: string[];
   equipment?: AvatarEquipment;

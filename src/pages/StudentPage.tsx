@@ -12,8 +12,10 @@ import {
   LogOut,
   Music,
   Pause,
+  Pencil,
   RefreshCw,
   ShoppingBag,
+  Sparkles,
   Star,
   Volume2,
   VolumeX,
@@ -25,7 +27,7 @@ import {
   getStudentCoins,
   purchaseShopItem,
 } from '../domain/shopCatalog';
-import { playSoundEffect, SoundManager } from '../domain/sound';
+import { playLobbyEnterSound, playSoundEffect, SoundManager } from '../domain/sound';
 import { speakKorean } from '../domain/tts';
 import {
   fetchRosterFromServer,
@@ -71,6 +73,28 @@ interface StudentPageProps {
 }
 
 const VALID_STUDENT_IDS: StudentId[] = ['s1', 's2', 's3'];
+
+const TODAY_MOOD_OPTIONS = [
+  { id: 'best', label: '최고야!', badge: '★ 최고야!', color: '#FACC15' },
+  { id: 'excited', label: '신나요!', badge: '♪ 신나요!', color: '#F472B6' },
+  { id: 'good', label: '좋아요', badge: '♥ 좋아요', color: '#4ADE80' },
+  { id: 'cool', label: '멋져요', badge: '◆ 멋져요', color: '#38BDF8' },
+  { id: 'curious', label: '궁금해요', badge: '? 궁금해요', color: '#A78BFA' },
+  { id: 'sleepy', label: '졸려요', badge: 'Z 졸려요', color: '#94A3B8' },
+] as const;
+
+const LOBBY_STATUS_PRESETS = [
+  '기분 최고!',
+  '오늘 1등 도전!',
+  '신나게 놀자!',
+  '같이 게임하자!',
+  '열심히 할게요!',
+  '화이팅!',
+] as const;
+
+function getMoodOption(moodId?: string) {
+  return TODAY_MOOD_OPTIONS.find((m) => m.id === moodId) ?? null;
+}
 
 const DEFAULT_PIN_BY_ID: Record<StudentId, string> = {
   s1: '1111',
@@ -195,6 +219,7 @@ export function StudentPage({
   ];
 
   const handleTapLobbyAvatar = () => {
+    if (lobbyTransition) return;
     playSoundEffect('pop', soloMuted);
     setAvatarJumping(true);
     const pick = AVATAR_GREETINGS[Math.floor(Math.random() * AVATAR_GREETINGS.length)];
@@ -205,6 +230,61 @@ export function StudentPage({
     avatarJumpTimerRef.current = window.setTimeout(() => {
       setAvatarJumping(false);
     }, 650);
+  };
+
+  // 메인 로비 말풍선 & 오늘의 기분 편집 모달 상태
+  const [statusModalOpen, setStatusModalOpen] = useState<boolean>(false);
+  const [statusDraft, setStatusDraft] = useState<string>('');
+  const [moodDraft, setMoodDraft] = useState<string>('best');
+
+  // 메인 로비 3개 메뉴 테마 입장 애니메이션 상태 (중복 터치 방지)
+  const [lobbyTransition, setLobbyTransition] = useState<{
+    target: 'solo' | 'shop' | 'room';
+    phase: 'react' | 'cover' | 'reveal';
+  } | null>(null);
+  const transitionTimersRef = useRef<number[]>([]);
+
+  const clearTransitionTimers = () => {
+    for (const id of transitionTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    transitionTimersRef.current = [];
+  };
+
+  useEffect(() => {
+    return () => {
+      clearTransitionTimers();
+    };
+  }, []);
+
+  const triggerLobbyTransition = (target: 'solo' | 'shop' | 'room') => {
+    if (lobbyTransition !== null) return;
+    clearTransitionTimers();
+    playLobbyEnterSound(target, soloMuted);
+    setLobbyTransition({ target, phase: 'react' });
+
+    const t1 = window.setTimeout(() => {
+      setLobbyTransition({ target, phase: 'cover' });
+    }, 240);
+
+    const t2 = window.setTimeout(() => {
+      if (target === 'solo') {
+        setLobbyView('solo');
+      } else if (target === 'shop') {
+        setSoloPlaying(false);
+        setLobbyView('shop');
+      } else {
+        setRoomDoorOpen(true);
+      }
+      setLobbyTransition({ target, phase: 'reveal' });
+    }, 560);
+
+    const t3 = window.setTimeout(() => {
+      setLobbyTransition(null);
+      transitionTimersRef.current = [];
+    }, 840);
+
+    transitionTimersRef.current = [t1, t2, t3];
   };
 
   // 원촌게임방 PWA 홈 화면 설치 상태
@@ -520,15 +600,17 @@ export function StudentPage({
     void patchStudentProgressToServer(res.student);
   };
 
-  const handleUpdateStatusMessage = (message: string) => {
+  const handleUpdateStatusAndMood = (message: string, moodId?: string) => {
     if (!loggedInProfile) return;
     const cleaned = message.trim().slice(0, 22);
     if (cleaned) {
       setAvatarBubble(cleaned);
     }
+    const nextMood = moodId !== undefined ? moodId : loggedInProfile.todayMood;
     const updatedStudent: StudentProfile = {
       ...loggedInProfile,
       statusMessage: cleaned,
+      todayMood: nextMood,
     };
     const next = rosterStudents.map((s) =>
       s.id === loggedInProfile.id ? updatedStudent : s,
@@ -536,6 +618,113 @@ export function StudentPage({
     setRosterStudents(next);
     saveStudents(next);
     void patchStudentProgressToServer(updatedStudent);
+  };
+
+  const openStatusMoodModal = () => {
+    if (!loggedInProfile || lobbyTransition) return;
+    playSoundEffect('pop', soloMuted);
+    setStatusDraft(loggedInProfile.statusMessage ?? '');
+    setMoodDraft(loggedInProfile.todayMood ?? 'best');
+    setStatusModalOpen(true);
+  };
+
+  // 3개 메뉴 테마 입장 전환 풀스크린 오버레이 (뷰 전환 순간에도 끊김 없이 유지)
+  const renderLobbyTransitionOverlay = () => {
+    if (!lobbyTransition || lobbyTransition.phase === 'react') {
+      return null;
+    }
+
+    const { target, phase } = lobbyTransition;
+    const isReveal = phase === 'reveal';
+
+    if (target === 'solo') {
+      return (
+        <div className="pointer-events-none fixed inset-0 z-[70] flex items-center justify-center overflow-hidden">
+          <div
+            className={`relative flex items-center justify-center ${
+              isReveal ? 'animate-lobby-star-out' : 'animate-lobby-star-in'
+            }`}
+            style={{ width: '165vmax', height: '165vmax' }}
+          >
+            <svg viewBox="0 0 200 200" className="h-full w-full" aria-hidden="true">
+              <polygon
+                points="100,4 126,68 196,74 142,118 158,188 100,150 42,188 58,118 4,74 74,68"
+                fill="#FACC15"
+                stroke="#1e293b"
+                strokeWidth="4"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+          {!isReveal && (
+            <div className="animate-lobby-go-pop absolute inset-0 flex flex-col items-center justify-center gap-2">
+              <span
+                className="font-jua text-white"
+                style={{
+                  fontSize: 'clamp(56px, 9vw, 96px)',
+                  paintOrder: 'stroke fill',
+                  WebkitTextStroke: '7px #1e293b',
+                  textShadow: '0 8px 0 #1e293b',
+                }}
+              >
+                출발!
+              </span>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (target === 'shop') {
+      return (
+        <div className="pointer-events-none fixed inset-0 z-[70] overflow-hidden">
+          {/* 좌/우 드레스룸 커튼 */}
+          <div
+            className={`absolute inset-y-0 left-0 w-1/2 border-r-[4px] border-[#1e293b] bg-gradient-to-b from-[#A7F3D0] to-[#34D399] ${
+              isReveal ? 'animate-lobby-curtain-left-open' : 'animate-lobby-awning-drop'
+            }`}
+          />
+          <div
+            className={`absolute inset-y-0 right-0 w-1/2 border-l-[4px] border-[#1e293b] bg-gradient-to-b from-[#A7F3D0] to-[#34D399] ${
+              isReveal ? 'animate-lobby-curtain-right-open' : 'animate-lobby-awning-drop'
+            }`}
+          />
+          {/* 상단 빨간 줄무늬 차양막 */}
+          <div
+            className={`shop-awning-stripes absolute top-0 right-0 left-0 h-20 border-b-[5px] border-[#1e293b] shadow-[0_8px_0_rgba(30,41,59,0.3)] sm:h-24 ${
+              isReveal ? 'animate-lobby-awning-up' : 'animate-lobby-awning-drop'
+            }`}
+          />
+        </div>
+      );
+    }
+
+    // target === 'room': 교실 문 줌인 + 3D 문 열림 + 따뜻한 빛 번짐
+    return (
+      <div
+        className={`pointer-events-none fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-[#7C3AED]/95 ${
+          isReveal ? 'animate-lobby-overlay-fade-out' : ''
+        }`}
+      >
+        <div
+          className="animate-lobby-door-light-flood absolute h-72 w-72 rounded-full"
+          style={{
+            background:
+              'radial-gradient(circle, #FFFBEB 0%, #FEF08A 42%, rgba(254,240,138,0) 75%)',
+          }}
+        />
+        <div className="animate-lobby-door-zoom relative flex h-64 w-52 items-end justify-center sm:h-80 sm:w-64">
+          {/* 아치형 문틀 + 안쪽 밝은 빛 */}
+          <div className="relative h-full w-full overflow-hidden rounded-t-[999px] border-[6px] border-[#1e293b] bg-[#FEF08A] shadow-[0_12px_0_#1e293b]">
+            {/* 3D 원근감으로 활짝 열리는 나무 문짝 */}
+            <div className="animate-lobby-door-leaf-open absolute inset-0 rounded-t-[999px] border-r-[5px] border-[#1e293b] bg-gradient-to-b from-[#FB923C] to-[#EA580C]">
+              <div className="mx-auto mt-10 h-20 w-20 rounded-t-[999px] border-[4px] border-[#1e293b] bg-[#BAE6FD]" />
+              <div className="absolute top-1/2 right-4 h-5 w-5 rounded-full border-[3px] border-[#1e293b] bg-[#FACC15]" />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
   };
 
   const handleRoomSubmit = (e: React.FormEvent) => {
@@ -791,9 +980,19 @@ export function StudentPage({
                           }}
                           aria-hidden="true"
                         />
-                        {student.statusMessage && (
-                          <div className="relative z-20 -mb-2 max-w-[92%] rounded-2xl border-[3px] border-[#1e293b] bg-white px-3.5 py-1 text-sm font-bold text-[#1e293b] shadow-[0_3px_0_#1e293b] sm:text-base">
-                            <span className="block truncate">{student.statusMessage}</span>
+                        {(student.statusMessage || student.todayMood) && (
+                          <div className="relative z-20 -mb-2 flex max-w-[94%] flex-wrap items-center justify-center gap-1.5 rounded-2xl border-[3px] border-[#1e293b] bg-white px-3 py-1 text-sm font-bold text-[#1e293b] shadow-[0_3px_0_#1e293b] sm:text-base">
+                            {getMoodOption(student.todayMood) && (
+                              <span
+                                className="rounded-full border-2 border-[#1e293b] px-2 py-0.5 text-xs font-extrabold text-[#1e293b]"
+                                style={{ backgroundColor: getMoodOption(student.todayMood)!.color }}
+                              >
+                                {getMoodOption(student.todayMood)!.badge}
+                              </span>
+                            )}
+                            {student.statusMessage && (
+                              <span className="truncate">{student.statusMessage}</span>
+                            )}
                             <span
                               className="absolute -bottom-2 left-1/2 h-3.5 w-3.5 -translate-x-1/2 rotate-45 border-r-[3px] border-b-[3px] border-[#1e293b] bg-white"
                               aria-hidden="true"
@@ -1033,64 +1232,98 @@ export function StudentPage({
 
             {/* 메인 콘텐츠 영역 (태블릿 100% 꽉 채움 + 폰 세로 스택) */}
             <div className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row md:gap-4">
-              {/* 좌측(태블릿 38%): 캐릭터 쇼케이스 무대 */}
-              <button
-                type="button"
-                onClick={handleTapLobbyAvatar}
-                className="toy-block relative flex min-h-[280px] w-full shrink-0 flex-col items-center justify-between overflow-hidden bg-gradient-to-b from-[#7DD3FC] via-[#E0F2FE] to-[#FEF9C3] px-4 py-4 md:h-full md:min-h-0 md:w-[38%]"
-              >
+              {/* 좌측(태블릿 38%): 초대형 캐릭터 쇼케이스 무대 + 말풍선·기분 편집 */}
+              <div className="toy-block relative flex min-h-[340px] w-full shrink-0 flex-col items-center justify-between overflow-hidden bg-gradient-to-b from-[#7DD3FC] via-[#E0F2FE] to-[#FEF9C3] px-3 py-3 sm:px-4 sm:py-4 md:h-full md:min-h-0 md:w-[38%]">
                 {/* 무대 스포트라이트 원형 광선 */}
                 <div
-                  className="pointer-events-none absolute top-1/2 left-1/2 h-72 w-72 -translate-x-1/2 -translate-y-1/2 rounded-full"
+                  className="pointer-events-none absolute top-1/2 left-1/2 h-80 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full sm:h-96 sm:w-96"
                   style={{
                     background:
-                      'radial-gradient(circle, rgba(255,255,255,0.88) 0%, rgba(255,255,255,0.28) 52%, transparent 74%)',
+                      'radial-gradient(circle, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.28) 54%, transparent 76%)',
                   }}
                   aria-hidden="true"
                 />
 
-                {/* 바닥 파스텔 잔디 언덕 */}
+                {/* 커진 캐릭터에 맞춘 넓고 두툼한 바닥 초록 잔디 언덕 발판 */}
                 <div
-                  className="pointer-events-none absolute -bottom-10 left-[-15%] h-36 w-[130%] rounded-t-[100%] border-t-[4px] border-[#1e293b] bg-gradient-to-b from-[#4ADE80] to-[#22C55E]"
+                  className="pointer-events-none absolute -bottom-10 left-[-20%] h-40 w-[140%] rounded-t-[100%] border-t-[5px] border-[#1e293b] bg-gradient-to-b from-[#4ADE80] to-[#16A34A] sm:h-48"
                   aria-hidden="true"
                 />
 
-                {/* 캐릭터 머리 바로 위 말풍선 (꼬리 화살표 포함 + 1.5배 큰 글씨) */}
-                <div className="relative z-20 flex flex-1 flex-col items-center justify-center">
-                  <div
-                    key={(loggedInProfile.statusMessage || avatarBubble) + String(avatarJumping)}
-                    className="animate-pop-in relative mb-2 rounded-2xl border-[3px] border-[#1e293b] bg-[#FEF08A] px-5 py-2 text-lg font-bold text-[#1e293b] shadow-[0_5px_0_#1e293b] sm:text-xl"
+                {/* 상점 입장 리액션 반짝이 파티클 */}
+                {lobbyTransition?.target === 'shop' && lobbyTransition.phase === 'react' && (
+                  <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
+                    <Sparkles className="animate-pop-in absolute top-[24%] left-[18%] h-9 w-9 text-[#FACC15]" />
+                    <Sparkles className="animate-pop-in absolute top-[20%] right-[18%] h-10 w-10 text-[#F472B6]" />
+                    <Star className="animate-pop-in absolute bottom-[34%] left-[16%] h-8 w-8 fill-[#38BDF8] text-[#1e293b]" />
+                    <Star className="animate-pop-in absolute bottom-[36%] right-[16%] h-8 w-8 fill-[#FACC15] text-[#1e293b]" />
+                  </div>
+                )}
+
+                {/* 캐릭터 머리 바로 위 말풍선 (클릭 시 말풍선·오늘의 기분 편집 모달 열림) */}
+                <div className="relative z-20 flex min-h-0 flex-1 flex-col items-center justify-end">
+                  <button
+                    type="button"
+                    onClick={openStatusMoodModal}
+                    className="animate-pop-in relative z-30 -mb-3 flex max-w-[94%] flex-wrap items-center justify-center gap-1.5 rounded-2xl border-[3px] border-[#1e293b] bg-[#FEF08A] px-3.5 py-1.5 text-base font-bold text-[#1e293b] shadow-[0_5px_0_#1e293b] transition-transform active:translate-y-0.5 sm:px-4 sm:py-2 sm:text-lg"
+                    aria-label="오늘의 말풍선과 기분 바꾸기"
                   >
-                    <span>
+                    {getMoodOption(loggedInProfile.todayMood) && (
+                      <span
+                        className="rounded-full border-2 border-[#1e293b] px-2 py-0.5 text-xs font-extrabold text-[#1e293b]"
+                        style={{
+                          backgroundColor: getMoodOption(loggedInProfile.todayMood)!.color,
+                        }}
+                      >
+                        {getMoodOption(loggedInProfile.todayMood)!.badge}
+                      </span>
+                    )}
+                    <span className="truncate">
                       {avatarJumping
                         ? avatarBubble
                         : loggedInProfile.statusMessage || avatarBubble}
                     </span>
+                    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-[#1e293b] bg-white text-[#1e293b]">
+                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    </span>
                     {/* 말풍선 꼬리(아래 화살표) */}
                     <span
-                      className="absolute -bottom-2.5 left-1/2 h-4 w-4 -translate-x-1/2 rotate-45 border-r-[3px] border-b-[3px] border-[#1e293b] bg-[#FEF08A]"
+                      className="pointer-events-none absolute -bottom-2.5 left-1/2 h-4 w-4 -translate-x-1/2 rotate-45 border-r-[3px] border-b-[3px] border-[#1e293b] bg-[#FEF08A]"
                       aria-hidden="true"
                     />
-                  </div>
+                  </button>
 
-                  {/* 좌측 패널 높이의 55~60%를 채우는 대형 3D 캐릭터 (밑 선반/그림자 완전 제거) */}
-                  <div className="relative flex flex-col items-center">
+                  {/* 좌측 카드 세로 높이의 65~75%를 꽉 채우는 초대형 3D 캐릭터 */}
+                  <button
+                    type="button"
+                    onClick={handleTapLobbyAvatar}
+                    className={`relative z-10 flex items-center justify-center focus:outline-none ${
+                      lobbyTransition?.phase === 'react'
+                        ? lobbyTransition.target === 'solo'
+                          ? 'animate-lobby-char-game'
+                          : lobbyTransition.target === 'shop'
+                            ? 'animate-lobby-char-shop'
+                            : 'animate-lobby-char-room'
+                        : ''
+                    }`}
+                    aria-label={`${loggedInProfile.name} 캐릭터 터치`}
+                  >
                     <StudentAvatar
                       student={loggedInProfile}
-                      size={220}
+                      size={280}
                       mood={avatarJumping ? 'jumping' : 'idle'}
                       highlighted
                       hideShadow
-                      className="[&>div]:!h-[clamp(180px,34dvh,290px)] [&>div]:!w-auto [&>div]:aspect-[108/132]"
+                      className="[&>div]:!h-[clamp(240px,54dvh,470px)] [&>div]:!w-auto [&>div]:aspect-[108/132]"
                     />
-                  </div>
+                  </button>
                 </div>
 
-                {/* 캐릭터 발밑 대형 순백색 이름 */}
+                {/* 캐릭터 발밑 대형 순백색 이름 (28px 이상) */}
                 <span
-                  className="font-jua relative z-20 shrink-0 leading-none tracking-wide text-white"
+                  className="font-jua relative z-20 -mt-2 shrink-0 leading-none tracking-wide text-white"
                   style={{
-                    fontSize: 'clamp(28px, 3.2vw, 40px)',
+                    fontSize: 'clamp(30px, 3.6vw, 44px)',
                     paintOrder: 'stroke fill',
                     WebkitTextStroke: '5px #1e293b',
                     textShadow: '0 5px 0 #1e293b',
@@ -1098,17 +1331,15 @@ export function StudentPage({
                 >
                   {loggedInProfile.name}
                 </span>
-              </button>
+              </div>
 
               {/* 우측(약 62%): 큼직한 장난감 블록 버튼 3개 비대칭 그리드 */}
               <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-[1.22fr_1fr] gap-4">
-                {/* 1. 게임 (가장 큰 메인 블록 — 은은한 햇살 배경 + 120px 대형 아이콘 + 압도적 타이틀) */}
+                {/* 1. 게임 (가장 큰 메인 블록 — 스타 버스트 & 점프 출격) */}
                 <button
                   type="button"
-                  onClick={() => {
-                    playSoundEffect('pop', soloMuted);
-                    setLobbyView('solo');
-                  }}
+                  disabled={lobbyTransition !== null}
+                  onClick={() => triggerLobbyTransition('solo')}
                   className="toy-block col-span-2 flex flex-col items-center justify-center gap-2 bg-gradient-to-b from-[#FDE047] via-[#FACC15] to-[#FB923C] p-4"
                 >
                   {/* 은은한 반투명 햇살(Sunburst) 배경 */}
@@ -1146,14 +1377,11 @@ export function StudentPage({
                   </span>
                 </button>
 
-                {/* 2. 내 아바타 꾸미기 상점 (민트·초록 블록 — 96px 대형 아이콘 + 선명한 순백 타이틀) */}
+                {/* 2. 내 아바타 꾸미기 상점 (민트·초록 블록 — 차양막·커튼 연출) */}
                 <button
                   type="button"
-                  onClick={() => {
-                    playSoundEffect('pop', soloMuted);
-                    setSoloPlaying(false);
-                    setLobbyView('shop');
-                  }}
+                  disabled={lobbyTransition !== null}
+                  onClick={() => triggerLobbyTransition('shop')}
                   className="toy-block flex flex-col items-center justify-center gap-3 bg-gradient-to-b from-[#6EE7B7] to-[#10B981] p-4"
                 >
                   <div className="relative z-10 flex items-center justify-center">
@@ -1181,13 +1409,11 @@ export function StudentPage({
                   </span>
                 </button>
 
-                {/* 3. 수업 방 입구 (보라 블록 — 블록 안에 꽉 차는 대형 아치형 교실 문 일러스트 + 선명한 순백 타이틀) */}
+                {/* 3. 수업 방 입구 (보라 블록 — 교실 문 3D 열림 줌인 연출) */}
                 <button
                   type="button"
-                  onClick={() => {
-                    playSoundEffect('pop', soloMuted);
-                    setRoomDoorOpen(true);
-                  }}
+                  disabled={lobbyTransition !== null}
+                  onClick={() => triggerLobbyTransition('room')}
                   className="toy-block flex flex-col items-center justify-center gap-2 bg-gradient-to-b from-[#C084FC] to-[#8B5CF6] p-4"
                 >
                   <svg
@@ -1286,6 +1512,118 @@ export function StudentPage({
               </div>
             </div>
 
+            {/* 말풍선 & 오늘의 기분 설정 모달 (메인 로비에서 바로 편집) */}
+            {statusModalOpen && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/55 p-4 backdrop-blur-xs">
+                <div className="toy-block animate-pop-in relative w-full max-w-lg bg-[#FFFDF9] p-5 sm:p-6">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSoundEffect('pop', soloMuted);
+                      setStatusModalOpen(false);
+                    }}
+                    aria-label="닫기"
+                    className="toy-block-hud absolute top-4 right-4 flex h-10 w-10 items-center justify-center bg-[#F1F5F9] text-[#1e293b]"
+                  >
+                    <X className="h-5 w-5" aria-hidden="true" />
+                  </button>
+
+                  <h2 className="toy-block-title text-2xl text-[#F59E0B] sm:text-3xl">
+                    오늘의 기분 &amp; 말풍선
+                  </h2>
+
+                  {/* 1) 오늘의 기분 선택 */}
+                  <div className="mt-4">
+                    <p className="mb-2 text-sm font-extrabold text-[#1e293b]">
+                      오늘의 기분을 골라 보세요!
+                    </p>
+                    <div className="grid grid-cols-3 gap-2">
+                      {TODAY_MOOD_OPTIONS.map((mood) => {
+                        const selected = moodDraft === mood.id;
+                        return (
+                          <button
+                            key={mood.id}
+                            type="button"
+                            onClick={() => {
+                              playSoundEffect('pop', soloMuted);
+                              setMoodDraft(mood.id);
+                            }}
+                            className={`rounded-2xl border-[3px] px-2.5 py-2 text-sm font-extrabold transition-transform active:translate-y-0.5 ${
+                              selected
+                                ? 'border-[#1e293b] shadow-[0_4px_0_#1e293b]'
+                                : 'border-[#1e293b]/30 bg-white text-[#475569] hover:border-[#1e293b]'
+                            }`}
+                            style={
+                              selected
+                                ? { backgroundColor: mood.color, color: '#1e293b' }
+                                : undefined
+                            }
+                          >
+                            {mood.badge}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 2) 추천 말풍선 선택 */}
+                  <div className="mt-4">
+                    <p className="mb-2 text-sm font-extrabold text-[#1e293b]">
+                      말풍선 고르기 또는 직접 쓰기
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {LOBBY_STATUS_PRESETS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            playSoundEffect('pop', soloMuted);
+                            setStatusDraft(preset);
+                          }}
+                          className={`rounded-full border-2 px-3 py-1 text-xs font-extrabold transition-colors sm:text-sm ${
+                            statusDraft === preset
+                              ? 'border-[#1e293b] bg-[#FEF08A] text-[#1e293b]'
+                              : 'border-[#1e293b]/30 bg-white text-[#334155] hover:border-[#1e293b]'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 3) 직접 입력 + 저장 */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      playSoundEffect('boost', soloMuted);
+                      handleUpdateStatusAndMood(statusDraft, moodDraft);
+                      setStatusModalOpen(false);
+                    }}
+                    className="mt-4 flex flex-col gap-3"
+                  >
+                    <input
+                      type="text"
+                      maxLength={22}
+                      value={statusDraft}
+                      onChange={(e) => setStatusDraft(e.target.value)}
+                      placeholder="하고 싶은 말을 직접 써 보세요!"
+                      className="h-12 w-full rounded-2xl border-[3px] border-[#1e293b] bg-[#FEF9C3] px-4 text-base font-bold text-[#1e293b] focus:border-[var(--accent)] focus:outline-none"
+                    />
+
+                    <button
+                      type="submit"
+                      className="toy-block h-14 w-full bg-gradient-to-b from-[#38BDF8] to-[#0284C7]"
+                    >
+                      <span className="toy-block-title text-xl text-white">
+                        저장하기!
+                      </span>
+                    </button>
+                  </form>
+                </div>
+              </div>
+            )}
+
             {/* 수업 방 입구 장난감 블록 모달 (4자리 방 번호 입력) */}
             {roomDoorOpen && (
               <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/55 p-4 backdrop-blur-xs">
@@ -1357,6 +1695,7 @@ export function StudentPage({
             )}
           </div>
         ) : null}
+        {renderLobbyTransitionOverlay()}
       </div>
     );
   }
@@ -1475,6 +1814,7 @@ export function StudentPage({
             onPlayingChange={setSoloPlaying}
           />
         </div>
+        {renderLobbyTransitionOverlay()}
       </div>
     );
   }
@@ -1627,12 +1967,14 @@ export function StudentPage({
                 onPlayingChange={setSoloPlaying}
               />
             ) : (
-              <ShopBoutiquePanel
-                student={loggedInProfile}
-                onBuy={handleHomeShopBuy}
-                onEquip={handleHomeShopEquip}
-                onChangeStatusMessage={handleUpdateStatusMessage}
-              />
+              <>
+                <ShopBoutiquePanel
+                  student={loggedInProfile}
+                  onBuy={handleHomeShopBuy}
+                  onEquip={handleHomeShopEquip}
+                />
+                {renderLobbyTransitionOverlay()}
+              </>
             )}
           </div>
         )}

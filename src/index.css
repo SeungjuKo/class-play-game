@@ -1644,6 +1644,246 @@ html[data-high-contrast="true"] {
   animation: solo-chevron-pulse 0.8s ease-in-out 0.5s infinite;
 }
 
+/* =========================================================
+   메인 로비 캐릭터 리액션 & 메뉴별 테마 입장 애니메이션 (60fps GPU 가속)
+   ========================================================= */
+/* ① 게임 클릭: 제자리 대점프 + 360도 스핀 + 스쿼시&스트레치 */
+@keyframes lobby-char-game-spin {
+  0% {
+    transform: translateY(0) scaleX(1.16) scaleY(0.82) rotate(0deg);
+  }
+  35% {
+    transform: translateY(-48px) scaleX(0.92) scaleY(1.12) rotate(190deg);
+  }
+  75% {
+    transform: translateY(-28px) scaleX(1.02) scaleY(1.02) rotate(360deg);
+  }
+  100% {
+    transform: translateY(0) scaleX(1.1) scaleY(0.9) rotate(360deg);
+  }
+}
+
+/* ② 상점 클릭: 제자리 모델 턴(3D Y축 회전) + 살짝 점프 */
+@keyframes lobby-char-shop-turn {
+  0% {
+    transform: translateY(0) scale(1) rotateY(0deg);
+  }
+  30% {
+    transform: translateY(-16px) scale(1.06) rotateY(180deg);
+  }
+  70% {
+    transform: translateY(-10px) scale(1.08) rotateY(360deg);
+  }
+  100% {
+    transform: translateY(0) scale(1.04) rotateY(360deg);
+  }
+}
+
+/* ③ 수업 방 클릭: 우측(문 방향)으로 총총 달려나가는 모션 */
+@keyframes lobby-char-room-run {
+  0% {
+    transform: translateX(0) translateY(0) rotate(0deg);
+    opacity: 1;
+  }
+  28% {
+    transform: translateX(22px) translateY(-14px) rotate(8deg);
+    opacity: 1;
+  }
+  56% {
+    transform: translateX(52px) translateY(0px) rotate(12deg);
+    opacity: 1;
+  }
+  82% {
+    transform: translateX(88px) translateY(-16px) rotate(15deg);
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateX(128px) translateY(-4px) rotate(16deg);
+    opacity: 0;
+  }
+}
+
+.animate-lobby-char-game {
+  animation: lobby-char-game-spin 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.animate-lobby-char-shop {
+  animation: lobby-char-shop-turn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.animate-lobby-char-room {
+  animation: lobby-char-room-run 0.45s ease-in forwards;
+}
+
+/* ① 게임 입장: 거대한 별 와이프 확대 + GO! 팝업 */
+@keyframes lobby-star-wipe-in {
+  0% {
+    transform: scale(0.08) rotate(-32deg);
+    opacity: 0.3;
+  }
+  65% {
+    transform: scale(1.18) rotate(12deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.45) rotate(18deg);
+    opacity: 1;
+  }
+}
+
+@keyframes lobby-star-wipe-out {
+  0% {
+    transform: scale(1.45) rotate(18deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(2.1) rotate(32deg);
+    opacity: 0;
+  }
+}
+
+@keyframes lobby-go-pop {
+  0% {
+    transform: scale(0.35) rotate(-8deg);
+    opacity: 0;
+  }
+  55% {
+    transform: scale(1.18) rotate(3deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.animate-lobby-star-in {
+  animation: lobby-star-wipe-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-lobby-star-out {
+  animation: lobby-star-wipe-out 0.28s ease-out forwards;
+}
+
+.animate-lobby-go-pop {
+  animation: lobby-go-pop 0.26s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+/* ② 상점 입장: 빨간 줄무늬 차양막 드롭 + 파스텔 커튼 좌우 오픈 */
+@keyframes lobby-awning-drop {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(0%);
+  }
+}
+
+@keyframes lobby-awning-up {
+  0% {
+    transform: translateY(0%);
+  }
+  100% {
+    transform: translateY(-110%);
+  }
+}
+
+@keyframes lobby-curtain-left-open {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-105%);
+  }
+}
+
+@keyframes lobby-curtain-right-open {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(105%);
+  }
+}
+
+.animate-lobby-awning-drop {
+  animation: lobby-awning-drop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.animate-lobby-awning-up {
+  animation: lobby-awning-up 0.28s ease-in forwards;
+}
+
+.animate-lobby-curtain-left-open {
+  animation: lobby-curtain-left-open 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-lobby-curtain-right-open {
+  animation: lobby-curtain-right-open 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* ③ 수업 방 입장: 교실 문 줌인 + 3D rotateY(-110deg) 열림 + 따뜻한 빛 번짐 */
+@keyframes lobby-door-zoom {
+  0% {
+    transform: scale(0.52);
+    opacity: 0.4;
+  }
+  100% {
+    transform: scale(1.22);
+    opacity: 1;
+  }
+}
+
+@keyframes lobby-door-leaf-open {
+  0% {
+    transform: perspective(900px) rotateY(0deg);
+  }
+  100% {
+    transform: perspective(900px) rotateY(-112deg);
+  }
+}
+
+@keyframes lobby-door-light-flood {
+  0% {
+    transform: scale(0.35);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.1);
+    opacity: 0.92;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 1;
+  }
+}
+
+@keyframes lobby-overlay-fade-out {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-lobby-door-zoom {
+  animation: lobby-door-zoom 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-lobby-door-leaf-open {
+  transform-origin: left center;
+  animation: lobby-door-leaf-open 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-lobby-door-light-flood {
+  animation: lobby-door-light-flood 0.34s ease-out forwards;
+}
+
+.animate-lobby-overlay-fade-out {
+  animation: lobby-overlay-fade-out 0.28s ease-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-idle-bob,
   .animate-celebrate-jump,

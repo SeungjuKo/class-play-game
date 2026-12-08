@@ -468,6 +468,69 @@ export function playCurtainSound(muted: boolean): void {
   }
 }
 
+/**
+ * 메인 로비 3개 메뉴 클릭 시 테마별 입장 효과음 (최대 Gain 0.25 이하 안전 제한)
+ * - solo(게임): 경쾌한 도-미-솔-도 게임 스타트 아르페지오
+ * - shop(상점): 맑은 상점 문 종소리("딸랑~" 밝은 벨 화음)
+ * - room(수업 방): 부드러운 문 열림 슝(Whoosh) + 밝은 학교 종소리 화음
+ */
+export function playLobbyEnterSound(
+  target: 'solo' | 'shop' | 'room',
+  muted: boolean,
+): void {
+  if (muted) {
+    return;
+  }
+
+  const ctx = getAudioContext();
+  if (!ctx) {
+    return;
+  }
+
+  try {
+    if (target === 'solo') {
+      // 도-미-솔-도! 상승 스타트 아르페지오
+      playSequence(ctx, [
+        { freq: 523.25, startOffset: 0.0, duration: 0.09, type: 'triangle', gain: 0.15 },
+        { freq: 659.25, startOffset: 0.08, duration: 0.09, type: 'triangle', gain: 0.16 },
+        { freq: 783.99, startOffset: 0.16, duration: 0.09, type: 'triangle', gain: 0.17 },
+        { freq: 1046.5, startOffset: 0.24, duration: 0.3, type: 'sine', gain: 0.2 },
+        { freq: 1318.5, startOffset: 0.28, duration: 0.24, type: 'sine', gain: 0.12 },
+      ]);
+      return;
+    }
+
+    if (target === 'shop') {
+      // 상점 문 종소리 "딸랑~" 맑은 벨 화음
+      playSequence(ctx, [
+        { freq: 1318.5, startOffset: 0.0, duration: 0.22, type: 'sine', gain: 0.16 },
+        { freq: 1975.5, startOffset: 0.03, duration: 0.26, type: 'sine', gain: 0.13 },
+        { freq: 1567.98, startOffset: 0.14, duration: 0.34, type: 'sine', gain: 0.17 },
+        { freq: 2093.0, startOffset: 0.17, duration: 0.36, type: 'sine', gain: 0.12 },
+      ]);
+      return;
+    }
+
+    // 수업 방 입구: 부드러운 문 열림 슝(Whoosh) + 밝은 학교 종소리 화음
+    playSequence(ctx, [
+      {
+        freq: 220,
+        slideToFreq: 560,
+        startOffset: 0.0,
+        duration: 0.2,
+        type: 'sine',
+        gain: 0.12,
+      },
+      { freq: 523.25, startOffset: 0.18, duration: 0.32, type: 'sine', gain: 0.14 },
+      { freq: 659.25, startOffset: 0.24, duration: 0.32, type: 'sine', gain: 0.14 },
+      { freq: 783.99, startOffset: 0.3, duration: 0.34, type: 'sine', gain: 0.15 },
+      { freq: 1046.5, startOffset: 0.34, duration: 0.38, type: 'triangle', gain: 0.13 },
+    ]);
+  } catch {
+    // 오디오 재생 오류는 무시
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 절차적 효과음 (Procedural SFX: 점프 · 수집 콤보 · 충돌 · 게임오버)
 // ---------------------------------------------------------------------------

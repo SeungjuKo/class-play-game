@@ -360,6 +360,10 @@ function normalizeStudentsList(raw: unknown): StudentProfile[] | null {
       typeof item.statusMessage === 'string' && item.statusMessage.trim().length > 0
         ? item.statusMessage.trim().slice(0, 24)
         : undefined;
+    const todayMood =
+      typeof item.todayMood === 'string' && item.todayMood.trim().length > 0
+        ? item.todayMood.trim().slice(0, 16)
+        : undefined;
 
     byId.set(studentId, {
       id: studentId,
@@ -373,6 +377,7 @@ function normalizeStudentsList(raw: unknown): StudentProfile[] | null {
       equipment,
       avatarTraits,
       ...(statusMessage !== undefined ? { statusMessage } : {}),
+      ...(todayMood !== undefined ? { todayMood } : {}),
     });
   }
 
@@ -1298,7 +1303,7 @@ export function saveLoggedInStudentId(id: StudentId | null): void {
 export async function patchStudentProgressToServer(
   student: Pick<
     StudentProfile,
-    'id' | 'coins' | 'ownedItemIds' | 'equipment' | 'hat' | 'statusMessage'
+    'id' | 'coins' | 'ownedItemIds' | 'equipment' | 'hat' | 'statusMessage' | 'todayMood'
   >,
 ): Promise<boolean> {
   if (typeof fetch !== 'function') {
@@ -1317,6 +1322,7 @@ export async function patchStudentProgressToServer(
         equipment: student.equipment,
         hat: student.hat,
         statusMessage: student.statusMessage,
+        todayMood: student.todayMood,
       }),
     });
 

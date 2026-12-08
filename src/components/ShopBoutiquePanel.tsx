@@ -40,16 +40,8 @@ interface ShopBoutiquePanelProps {
   student: StudentProfile;
   onBuy: (itemId: string) => void;
   onEquip: (itemId: string) => void;
-  onChangeStatusMessage?: (message: string) => void;
   compact?: boolean;
 }
-
-const STATUS_PRESETS = [
-  '기분 최고!',
-  '오늘 1등 도전!',
-  '신나게 놀자!',
-  '같이 게임하자!',
-];
 
 const SLOTS_ORDER: ShopSlot[] = ['hat', 'top', 'bottom', 'rightHand', 'leftHand'];
 
@@ -115,7 +107,6 @@ export function ShopBoutiquePanel({
   student,
   onBuy,
   onEquip,
-  onChangeStatusMessage,
   compact = false,
 }: ShopBoutiquePanelProps) {
   const [panelMode, setPanelMode] = useState<'shop' | 'wardrobe'>('shop');
@@ -123,22 +114,10 @@ export function ShopBoutiquePanel({
   const [previewItemId, setPreviewItemId] = useState<string | null>(null);
   const [jumpTrigger, setJumpTrigger] = useState<number>(0);
   const [burstKey, setBurstKey] = useState<number>(0);
-  const [statusDraft, setStatusDraft] = useState<string>(student.statusMessage ?? '');
-  const [statusSavedToast, setStatusSavedToast] = useState<boolean>(false);
 
   useEffect(() => {
     setPreviewItemId(null);
-    setStatusDraft(student.statusMessage ?? '');
-  }, [student.id, student.statusMessage]);
-
-  const handleSaveStatusMessage = (nextText?: string) => {
-    const cleaned = (nextText ?? statusDraft).trim().slice(0, 22);
-    setStatusDraft(cleaned);
-    onChangeStatusMessage?.(cleaned);
-    playSoundEffect('pop', false);
-    setStatusSavedToast(true);
-    window.setTimeout(() => setStatusSavedToast(false), 1400);
-  };
+  }, [student.id]);
 
   const coins = getStudentCoins(student);
   const ownedSet = useMemo(() => new Set(getStudentOwnedItems(student)), [student]);
@@ -376,56 +355,6 @@ export function ShopBoutiquePanel({
             <span>점프!</span>
           </button>
         </div>
-
-        {/* 오늘의 상태 말풍선 설정 (로그인 캐릭터 선택 화면에 표시!) */}
-        {onChangeStatusMessage && (
-          <div className="rounded-[20px] border-[3px] border-[#1e293b] bg-[#FEF9C3] p-3">
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-[#1e293b]">
-                오늘의 말풍선
-              </span>
-              {statusSavedToast && (
-                <span className="animate-pop-in text-[11px] font-extrabold text-[#059669]">
-                  저장 완료!
-                </span>
-              )}
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleSaveStatusMessage();
-              }}
-              className="flex gap-1.5"
-            >
-              <input
-                type="text"
-                maxLength={22}
-                value={statusDraft}
-                onChange={(e) => setStatusDraft(e.target.value)}
-                placeholder="오늘 기분을 써 봐요!"
-                className="h-10 min-w-0 flex-1 rounded-xl border-2 border-[#1e293b] bg-white px-2.5 text-sm font-bold text-[#1e293b] focus:border-[var(--accent)] focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="toy-block-hud h-10 shrink-0 bg-[#38BDF8] px-3 text-xs font-bold text-white"
-              >
-                저장
-              </button>
-            </form>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {STATUS_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => handleSaveStatusMessage(preset)}
-                  className="rounded-full border-2 border-[#1e293b]/30 bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#334155] hover:border-[#1e293b] hover:bg-[#FEF08A]"
-                >
-                  {preset}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
 
         {/* 대형 5슬롯 장비창 (터치 시 즉시 벗기기 + 파티클) */}
         <div className="rounded-[22px] border-[3px] border-[#1e293b] bg-[#F6EFE2] p-3">
