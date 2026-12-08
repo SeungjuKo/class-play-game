@@ -1,18 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { ArrowLeft, ArrowRight, Heart } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Flame, Heart } from 'lucide-react';
 import { getStudentEquipment } from '../../domain/shopCatalog';
 import {
   playCollectSfx,
   playGameOverSfx,
   playHitSfx,
   playSoundEffect,
+  setBgmTempoMultiplier,
+  startBgm,
+  stopBgm,
 } from '../../domain/sound';
 import {
   build3DAvatarRig,
   disposeObject3D,
   makeStandardMat,
 } from '../avatar3d/avatarBuilder';
+import {
+  CinemachineRig,
+  createDizzyStarsRig,
+  HitFlashManager,
+  RigidBodyWorld,
+  setupToyEnvironment,
+  SpringScalar,
+  ToyParticleSystem,
+} from '../gameEngine/toyEngine3d';
 import type { SoloGameProps } from './SoloRunner3D';
 
 type DropKind = 'star' | 'gem' | 'heart' | 'spike';
@@ -24,21 +36,33 @@ interface SkyDrop {
   collected: boolean;
 }
 
+interface CatchPopup {
+  id: number;
+  text: string;
+  xPct: number;
+  comboLevel: number;
+  isHit?: boolean;
+}
+
 const CATCH_DURATION_SEC = 50;
 const ARENA_HALF_X = 4.2;
+const BASE_SCALE = 0.82;
 
 /**
- * S3 · 3D 하늘 별 받기 (Three.js 60fps 3D 하늘 캐처)
- * - 내 3D 풀바디 캐릭터(build3DAvatarRig)가 좌우로 신나게 달리며 황금 별(+10)/다이아(+25)/하트(+1) 받기
- * - 검은 가시 공 회피 + 5연속 적중 피버 타임(별 2배!) + 50초 제한
- * - 하단 대형 터치 버튼 + 캔버스 터치 위치 직접 이동 + 키보드 ←/→
+ * S3 · 3D 하늘 별 받기 (상용 게임급 엔진 풀버전)
+ * - Stylized Toy 그라데이션 스카이박스 + FogExp2 + 3점 림 라이트
+ * - Cinemachine Look-Ahead + Dynamic FOV(50->62) + Trauma² Shake
+ * - RigidBody 넉백(가시 공 튕겨나감) + 바닥 바운스 20파티클 폭발 + 발밑 먼지
+ * - 2차 스프링 스케일 + 0.08초 Hit-Flash + 코믹 스핀아웃 별 + 콤보 5+ 무지개 피버(거대화·무적·2배·BGM 1.15x)
  */
 export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [score, setScore] = useState<number>(0);
   const [hearts, setHearts] = useState<number>(3);
+  const [combo, setCombo] = useState<number>(0);
   const [fever, setFever] = useState<boolean>(false);
   const [timeLeft, setTimeLeft] = useState<number>(CATCH_DURATION_SEC);
+  const [popups, setPopups] = useState<CatchPopup[]>([]);
 
   const moveDirRef = useRef<number>(0);
   const targetXRef = useRef<number | null>(null);
@@ -47,6 +71,25 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
   const finishedRef = useRef<boolean>(false);
+  const popupIdRef = useRef<number>(1);
+
+  const pushPopup = (text: string, worldX: number, comboLevel: number, isHit = false) => {
+    const id = popupIdRef.current++;
+    const xPct = Math.max(14, Math.min(86, ((worldX + ARENA_HALF_X) / (ARENA_HALF_X * 2)) * 100));
+    setPopups((prev) => [...prev.slice(-5), { id, text, xPct, comboLevel, isHit }]);
+    window.setTimeout(() => {
+      setPopups((prev) => prev.filter((p) => p.id !== id));
+    }, 780);
+  };
+
+  useEffect(() => {
+    startBgm('fishing', muted);
+    setBgmTempoMultiplier(1.0);
+    return () => {
+      setBgmTempoMultiplier(1.0);
+      stopBgm();
+    };
+  }, [muted]);
 
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
@@ -82,9 +125,11 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
     const container = containerRef.current;
     if (!container) return;
 
+    finishedRef.current = false;
+
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     } catch {
       return;
     }
@@ -100,51 +145,87 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(42, width / canvasHeight, 0.1, 60);
-    const baseCamPos = new THREE.Vector3(0, 3.1, 8.8);
-    camera.position.copy(baseCamPos);
-    camera.lookAt(0, 2.1, 0);
+    setupToyEnvironment(scene, {
+      topColor: '#2563EB',
+      midColor: '#7DD3FC',
+      horizonColor: '#FEF9C3',
+      fogColor: '#DBEAFE',
+      fogDensity: 0.018,
+    });
 
-    scene.add(new THREE.HemisphereLight('#FFFDF8', '#86EFAC', 1.15));
-    const sun = new THREE.DirectionalLight('#FFFFFF', 1.25);
-    sun.position.set(4, 11, 6);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
-    scene.add(sun);
+    const camera = new THREE.PerspectiveCamera(46, width / canvasHeight, 0.1, 80);
+    const cinemachine = new CinemachineRig(
+      camera,
+      new THREE.Vector3(0, 3.2, 8.9),
+      new THREE.Vector3(0, 2.0, 0),
+      46,
+    );
+
+    const physicsWorld = new RigidBodyWorld(scene);
+    const particles = new ToyParticleSystem(scene, physicsWorld);
+    const hitFlash = new HitFlashManager();
 
     // 3D 초원 무대 바닥
     const floor = new THREE.Mesh(
-      new THREE.BoxGeometry(11.5, 0.5, 3.8),
-      makeStandardMat('#BBF7D0', { roughness: 0.8 }),
+      new THREE.BoxGeometry(12.5, 0.5, 4.4),
+      makeStandardMat('#86EFAC', { roughness: 0.8 }),
     );
     floor.position.y = -0.25;
     floor.receiveShadow = true;
     scene.add(floor);
 
-    // 내 3D 풀바디 캐릭터
+    // 내 3D 풀바디 캐릭터 + 코믹 별 리그
     const rig = build3DAvatarRig({
       student,
       equipment: getStudentEquipment(student),
     });
-    rig.root.scale.setScalar(0.8);
+    rig.root.scale.setScalar(BASE_SCALE);
     rig.root.position.set(0, 0, 0);
     rig.root.traverse((c) => {
       if (c instanceof THREE.Mesh) c.castShadow = true;
     });
     scene.add(rig.root);
 
+    const dizzyStars = createDizzyStarsRig();
+    dizzyStars.position.set(0, 2.35, 0);
+    rig.root.add(dizzyStars);
+
+    const scaleSpring = new SpringScalar(BASE_SCALE, 260, 16);
+    const tiltSpring = new SpringScalar(0, 180, 15);
+
     const drops: SkyDrop[] = [];
-    let spawnCooldown = 0.55;
+    let spawnCooldown = 0.52;
+    let dustTimer = 0;
     let currentScore = 0;
     let currentHearts = 3;
     let streak = 0;
+    let isFeverActive = false;
     let caughtTotal = 0;
     let hitStopSec = 0;
-    let shake = 0;
+    let comicSpinSec = 0;
     let exprTimer = 0;
     let activeExpr: 'happy' | 'hit' = 'happy';
     let elapsedTotal = 0;
     let lastSecReported = CATCH_DURATION_SEC;
+
+    const setFeverState = (nextFever: boolean) => {
+      if (isFeverActive === nextFever) return;
+      isFeverActive = nextFever;
+      setFever(nextFever);
+      setBgmTempoMultiplier(nextFever ? 1.15 : 1.0);
+      scaleSpring.target = nextFever ? BASE_SCALE * 1.25 : BASE_SCALE;
+      if (nextFever) {
+        scaleSpring.impulse(2.4);
+        cinemachine.addTrauma(0.5);
+        particles.spawnBurst(
+          new THREE.Vector3(rig.root.position.x, 1.3, 0),
+          ['#FACC15', '#38BDF8', '#F472B6', '#4ADE80'],
+          24,
+        );
+        pushPopup('FEVER! 무적 x2!', rig.root.position.x, streak);
+        playSoundEffect('boost', mutedRef.current);
+      }
+    };
 
     const spawnDrop = () => {
       const roll = Math.random();
@@ -160,23 +241,37 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
       let mesh: THREE.Object3D;
       if (kind === 'star') {
         mesh = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.36),
-          makeStandardMat('#FACC15', { metalness: 0.45, roughness: 0.22 }),
+          new THREE.OctahedronGeometry(0.38),
+          makeStandardMat('#FACC15', {
+            metalness: 0.45,
+            roughness: 0.22,
+            emissive: '#F59E0B',
+            emissiveIntensity: 0.25,
+          }),
         );
       } else if (kind === 'gem') {
         mesh = new THREE.Mesh(
-          new THREE.IcosahedronGeometry(0.34),
-          makeStandardMat('#38BDF8', { metalness: 0.4, roughness: 0.18 }),
+          new THREE.IcosahedronGeometry(0.36),
+          makeStandardMat('#38BDF8', {
+            metalness: 0.4,
+            roughness: 0.18,
+            emissive: '#0EA5E9',
+            emissiveIntensity: 0.3,
+          }),
         );
       } else if (kind === 'heart') {
         mesh = new THREE.Mesh(
-          new THREE.SphereGeometry(0.32, 14, 14),
-          makeStandardMat('#F43F5E', { roughness: 0.25 }),
+          new THREE.SphereGeometry(0.33, 14, 14),
+          makeStandardMat('#F43F5E', {
+            roughness: 0.25,
+            emissive: '#FB7185',
+            emissiveIntensity: 0.3,
+          }),
         );
       } else {
         mesh = new THREE.Mesh(
           new THREE.DodecahedronGeometry(0.38),
-          makeStandardMat('#18181B', { roughness: 0.5 }),
+          makeStandardMat('#1E293B', { roughness: 0.45 }),
         );
       }
 
@@ -187,7 +282,7 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
       drops.push({
         kind,
         mesh,
-        speedY: 2.7 + Math.random() * 1.4 + elapsedTotal * 0.02,
+        speedY: 2.8 + Math.random() * 1.4 + elapsedTotal * 0.02,
         collected: false,
       });
     };
@@ -214,6 +309,8 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
     const finishGame = (isGameOver = false) => {
       if (finishedRef.current) return;
       finishedRef.current = true;
+      setBgmTempoMultiplier(1.0);
+      stopBgm();
       if (isGameOver) {
         playGameOverSfx(mutedRef.current);
       } else {
@@ -230,15 +327,11 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
       const rawDt = Math.min(0.05, (now - prevNow) / 1000);
       prevNow = now;
 
+      hitFlash.update(rawDt);
+
       if (hitStopSec > 0) {
         hitStopSec = Math.max(0, hitStopSec - rawDt);
-        shake *= Math.exp(-10 * rawDt);
-        camera.position.set(
-          baseCamPos.x + (Math.random() - 0.5) * shake,
-          baseCamPos.y + (Math.random() - 0.5) * shake,
-          baseCamPos.z,
-        );
-        camera.lookAt(0, 2.1, 0);
+        cinemachine.update(rawDt, { x: rig.root.position.x * 0.35, y: 0 });
         renderer.render(scene, camera);
         rafId = requestAnimationFrame(animate);
         return;
@@ -259,12 +352,13 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
 
       // 좌우 이동
       let vx = 0;
+      const moveSpeed = isFeverActive ? 8.4 : 7.0;
       if (moveDirRef.current !== 0) {
-        vx = moveDirRef.current * 6.8;
+        vx = moveDirRef.current * moveSpeed;
       } else if (targetXRef.current !== null) {
         const diff = targetXRef.current - rig.root.position.x;
         if (Math.abs(diff) > 0.12) {
-          vx = Math.sign(diff) * Math.min(7.2, Math.abs(diff) * 9);
+          vx = Math.sign(diff) * Math.min(moveSpeed + 0.6, Math.abs(diff) * 9.5);
         }
       }
 
@@ -272,22 +366,54 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
         -ARENA_HALF_X,
         Math.min(ARENA_HALF_X, rig.root.position.x + vx * dt),
       );
-      // 달리는 방향으로 몸 살짝 기울임
-      rig.root.rotation.z = -vx * 0.032;
-      const runCycle = Math.abs(vx) > 0.2 ? Math.sin(elapsedTotal * 14) : 0;
-      rig.leftLegGroup.rotation.x = runCycle * 0.55;
-      rig.rightLegGroup.rotation.x = -runCycle * 0.55;
-      rig.rightArmPivot.rotation.z = 0.65 + runCycle * 0.25;
-      rig.leftArmPivot.rotation.z = -0.65 - runCycle * 0.25;
+
+      // 절차적 애니메이션: Banking/Tilt + 달리기 바운스 + Idle 호흡 + 발밑 먼지
+      const speedRatio = Math.abs(vx) / moveSpeed;
+      tiltSpring.target = -vx * 0.04;
+      const bank = tiltSpring.step(dt);
+
+      const sVal = Math.max(0.5, scaleSpring.step(dt));
+      const idleBreath = speedRatio < 0.08 ? 1 + Math.sin(elapsedTotal * 3.8) * 0.03 : 1;
+      rig.root.scale.set(sVal * (2 - idleBreath), sVal * idleBreath, sVal);
+
+      if (speedRatio > 0.1) {
+        rig.root.position.y = Math.abs(Math.sin(elapsedTotal * 14)) * 0.16;
+        dustTimer -= dt;
+        if (dustTimer <= 0) {
+          dustTimer = 0.13;
+          particles.spawnDustPuff(rig.root.position, isFeverActive);
+        }
+      } else {
+        rig.root.position.y = 0;
+        rig.headGroup.rotation.y = Math.sin(elapsedTotal * 2.0) * 0.22;
+      }
+
+      if (comicSpinSec > 0) {
+        comicSpinSec = Math.max(0, comicSpinSec - dt);
+        rig.root.rotation.y += dt * 15;
+        rig.root.rotation.z = Math.sin(elapsedTotal * 24) * 0.22;
+        dizzyStars.visible = true;
+        dizzyStars.rotation.y = elapsedTotal * 7.5;
+      } else {
+        rig.root.rotation.y = 0;
+        rig.root.rotation.z = bank;
+        dizzyStars.visible = false;
+      }
+
+      const runCycle = speedRatio > 0.08 ? Math.sin(elapsedTotal * 14) : 0;
+      rig.leftLegGroup.rotation.x = runCycle * 0.68;
+      rig.rightLegGroup.rotation.x = -runCycle * 0.68;
+      rig.rightArmPivot.rotation.z = -0.85 + runCycle * 0.3;
+      rig.leftArmPivot.rotation.z = 0.85 - runCycle * 0.3;
 
       // 낙하물 스폰
       spawnCooldown -= dt;
       if (spawnCooldown <= 0) {
         spawnDrop();
-        spawnCooldown = Math.max(0.38, 0.72 - elapsedTotal * 0.005);
+        spawnCooldown = Math.max(0.36, 0.7 - elapsedTotal * 0.005);
       }
 
-      // 낙하 및 받기 판정
+      // 낙하 및 받기 판정 (가시 공은 15% 관대한 판정)
       for (let i = drops.length - 1; i >= 0; i -= 1) {
         const d = drops[i];
         d.mesh.position.y -= d.speedY * dt;
@@ -296,27 +422,65 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
 
         const dx = Math.abs(d.mesh.position.x - rig.root.position.x);
         const dy = Math.abs(d.mesh.position.y - 1.35);
+        const hitRadius = d.kind === 'spike' ? 0.78 : 1.02;
 
-        if (!d.collected && dx < 0.95 && dy < 0.95) {
+        if (!d.collected && dx < hitRadius && dy < hitRadius) {
           d.collected = true;
           if (d.kind === 'spike') {
+            if (isFeverActive) {
+              // 피버 무적! 가시 공을 포물선 넉백으로 날려버림!
+              currentScore += 20;
+              setScore(currentScore);
+              hitStopSec = 0.035;
+              hitFlash.trigger(d.mesh, 0.08);
+              cinemachine.addTrauma(0.42);
+              physicsWorld.launchKnockback(d.mesh, {
+                vx: (Math.random() > 0.5 ? 1 : -1) * 6,
+                vy: 10,
+                vz: -6,
+              });
+              particles.spawnBurst(d.mesh.position.clone(), ['#FACC15', '#FFFFFF'], 18);
+              pushPopup('SMASH! +20', d.mesh.position.x, streak);
+              playCollectSfx(streak + 2, mutedRef.current);
+              drops.splice(i, 1);
+              continue;
+            }
+
             currentHearts -= 1;
             streak = 0;
-            hitStopSec = 0.04;
-            shake = 0.38;
-            exprTimer = 0.65;
+            setCombo(0);
+            setFeverState(false);
+            hitStopSec = 0.045;
+            comicSpinSec = 0.8;
+            hitFlash.trigger(rig.root, 0.08);
+            cinemachine.addTrauma(0.8);
+            scaleSpring.impulse(-2.2);
+            physicsWorld.launchKnockback(d.mesh, {
+              vx: (Math.random() > 0.5 ? 1 : -1) * 5,
+              vy: 8,
+              vz: -5,
+            });
+            particles.spawnBurst(d.mesh.position.clone(), ['#F97316', '#1E293B', '#FACC15'], 18);
+            pushPopup('아야! 빙글~', d.mesh.position.x, 0, true);
+            exprTimer = 0.75;
             activeExpr = 'hit';
             setHearts(currentHearts);
-            setFever(false);
             playHitSfx(mutedRef.current);
+            drops.splice(i, 1);
+
             if (currentHearts <= 0) {
               finishGame(true);
               return;
             }
+            continue;
           } else if (d.kind === 'heart') {
             currentHearts = Math.min(3, currentHearts + 1);
-            hitStopSec = 0.04;
-            shake = 0.14;
+            hitStopSec = 0.035;
+            hitFlash.trigger(rig.root, 0.08);
+            cinemachine.addTrauma(0.32);
+            scaleSpring.impulse(2.0);
+            particles.spawnBurst(d.mesh.position.clone(), ['#F43F5E', '#FBCFE8', '#FFFFFF'], 20);
+            pushPopup('하트 +1!', d.mesh.position.x, streak + 2);
             exprTimer = 0.55;
             activeExpr = 'happy';
             setHearts(currentHearts);
@@ -324,15 +488,32 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
           } else {
             streak += 1;
             caughtTotal += 1;
-            hitStopSec = 0.04;
-            shake = d.kind === 'gem' ? 0.14 : 0.07;
+            setCombo(streak);
+            hitStopSec = 0.035;
+            hitFlash.trigger(rig.root, 0.08);
+            scaleSpring.impulse(1.8);
+            cinemachine.addTrauma(d.kind === 'gem' ? 0.4 : 0.22);
+            const colors =
+              d.kind === 'gem'
+                ? ['#38BDF8', '#BAE6FD', '#FFFFFF']
+                : ['#FACC15', '#FEF08A', '#FB923C'];
+            particles.spawnBurst(d.mesh.position.clone(), colors, d.kind === 'gem' ? 22 : 16);
+            if (streak >= 5) {
+              setFeverState(true);
+            }
+            const base = d.kind === 'gem' ? 25 : 10;
+            const gained = isFeverActive ? base * 2 : base;
+            currentScore += gained;
+            setScore(currentScore);
+            const popText =
+              streak >= 5
+                ? `COMBO x${streak}! +${gained}`
+                : streak >= 3
+                  ? `NICE! +${gained}`
+                  : `+${gained}`;
+            pushPopup(popText, d.mesh.position.x, streak);
             exprTimer = 0.5;
             activeExpr = 'happy';
-            const isFeverNow = streak >= 5;
-            setFever(isFeverNow);
-            const base = d.kind === 'gem' ? 25 : 10;
-            currentScore += isFeverNow ? base * 2 : base;
-            setScore(currentScore);
             playCollectSfx(streak, mutedRef.current);
           }
         }
@@ -344,23 +525,26 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
         }
       }
 
-      // 실시간 표정 애니메이션
+      physicsWorld.step(dt);
+      particles.update(dt);
+
+      // 실시간 표정
       if (exprTimer > 0) {
         exprTimer = Math.max(0, exprTimer - dt);
         rig.setExpression(activeExpr);
       } else if (elapsedTotal % 3.2 < 0.13) {
         rig.setExpression('blink');
       } else {
-        rig.setExpression('idle');
+        rig.setExpression(isFeverActive ? 'happy' : 'idle');
       }
 
-      shake *= Math.exp(-12 * dt);
-      camera.position.set(
-        baseCamPos.x + (Math.random() - 0.5) * shake,
-        baseCamPos.y + (Math.random() - 0.5) * shake,
-        baseCamPos.z,
+      // 시네머신 카메라: Look-Ahead + Dynamic FOV + Trauma² Shake
+      cinemachine.setTargetFov(isFeverActive ? 56 : 46 + speedRatio * 5);
+      cinemachine.update(
+        dt,
+        { x: rig.root.position.x * 0.25 + vx * 0.08, y: 0 },
+        { x: rig.root.position.x * 0.18, y: 0 },
       );
-      camera.lookAt(0, 2.1, 0);
 
       renderer.render(scene, camera);
       rafId = requestAnimationFrame(animate);
@@ -371,6 +555,7 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
     return () => {
       cancelAnimationFrame(rafId);
       rig.cancelFaceLoad();
+      particles.dispose();
       renderer.domElement.removeEventListener('pointerdown', handleCanvasPointer);
       window.removeEventListener('resize', handleResize);
       disposeObject3D(scene);
@@ -382,7 +567,11 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
   }, [student]);
 
   return (
-    <div className="toy-card flex flex-col gap-3 p-4">
+    <div
+      className={`toy-card flex flex-col gap-3 p-4 transition-all ${
+        fever ? 'fever-rainbow-frame' : ''
+      }`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--border)] pb-2.5">
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1">
@@ -399,13 +588,22 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
             ))}
           </div>
           {fever && (
-            <span className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-3 py-0.5 text-sm text-white">
-              FEVER 2배!
+            <span className="animate-pop-in font-hud game-text-3d-sm inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-3 py-0.5 text-sm text-white">
+              <Flame className="h-4 w-4 fill-[#EF4444] text-[#1e293b]" aria-hidden="true" />
+              <span>FEVER x2!</span>
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-3 tabular-nums">
+          {combo >= 2 && (
+            <span
+              key={combo}
+              className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#F472B6] px-3 py-0.5 text-sm text-white"
+            >
+              COMBO x{combo}
+            </span>
+          )}
           <span className="font-hud game-text-3d-sm text-2xl text-[#FACC15]">
             {score}
           </span>
@@ -415,8 +613,30 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[var(--bg)]">
+      <div
+        className={`relative overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#7DD3FC] ${
+          fever ? 'fever-rainbow-frame' : ''
+        }`}
+      >
         <div ref={containerRef} className="h-[360px] w-full touch-none" />
+
+        {popups.map((popup) => (
+          <div
+            key={popup.id}
+            className={`animate-pop-in font-hud game-text-3d-sm pointer-events-none absolute top-1/4 -translate-x-1/2 whitespace-nowrap ${
+              popup.isHit
+                ? 'text-xl text-[#FB7185]'
+                : popup.comboLevel >= 5
+                  ? 'text-2xl text-[#FACC15]'
+                  : popup.comboLevel >= 3
+                    ? 'text-xl text-[#38BDF8]'
+                    : 'text-lg text-white'
+            }`}
+            style={{ left: `${popup.xPct}%` }}
+          >
+            {popup.text}
+          </div>
+        ))}
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -435,7 +655,7 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
           onPointerCancel={() => {
             moveDirRef.current = 0;
           }}
-          className="toy-btn inline-flex min-h-[72px] touch-none items-center justify-center gap-2 rounded-[20px] border-[3px] border-[#1e293b] bg-[var(--surface)] text-lg font-black text-[var(--text)]"
+          className="toy-btn inline-flex min-h-[72px] touch-none items-center justify-center gap-2 bg-[var(--surface)] text-lg font-bold text-[var(--text)]"
         >
           <ArrowLeft className="h-6 w-6" aria-hidden="true" />
           <span>왼쪽 달리기</span>
@@ -456,7 +676,7 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
           onPointerCancel={() => {
             moveDirRef.current = 0;
           }}
-          className="toy-btn toy-btn-accent inline-flex min-h-[72px] touch-none items-center justify-center gap-2 rounded-[20px] border-[3px] border-[#1e293b] text-lg font-black text-white"
+          className="toy-btn toy-btn-accent inline-flex min-h-[72px] touch-none items-center justify-center gap-2 text-lg font-bold text-white"
         >
           <span>오른쪽 달리기</span>
           <ArrowRight className="h-6 w-6" aria-hidden="true" />
