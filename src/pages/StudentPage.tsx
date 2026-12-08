@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
+  Crown,
   Delete,
   Dices,
   Download,
@@ -12,8 +13,10 @@ import {
   Pause,
   RefreshCw,
   ShoppingBag,
+  Star,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { isArcadeGameType } from '../domain/arcadeEngine';
 import {
@@ -154,9 +157,34 @@ export function StudentPage({
   const [pinInput, setPinInput] = useState<string>('');
   const [pinError, setPinError] = useState<string | null>(null);
   const [pinShakeKey, setPinShakeKey] = useState<number>(0);
-  const [homeTab, setHomeTab] = useState<'solo' | 'shop'>('solo');
+  const [lobbyView, setLobbyView] = useState<'hub' | 'solo' | 'shop'>('hub');
+  const [roomDoorOpen, setRoomDoorOpen] = useState<boolean>(false);
+  const [avatarBubble, setAvatarBubble] = useState<string | null>(null);
+  const [avatarJumping, setAvatarJumping] = useState<boolean>(false);
+  const avatarJumpTimerRef = useRef<number | null>(null);
   const [soloMuted, setSoloMuted] = useState<boolean>(false);
-  const [soloPlaying, setSoloPlaying] = useState<boolean>(false);
+  const [, setSoloPlaying] = useState<boolean>(false);
+
+  const AVATAR_GREETINGS = [
+    '안녕! 오늘도 신나게 놀자!',
+    '점프! 기분 최고야!',
+    '같이 게임하러 갈까?',
+    '멋진 옷도 입어보자!',
+    '우와! 반가워!',
+  ];
+
+  const handleTapLobbyAvatar = () => {
+    playSoundEffect('pop', soloMuted);
+    setAvatarJumping(true);
+    const pick = AVATAR_GREETINGS[Math.floor(Math.random() * AVATAR_GREETINGS.length)];
+    setAvatarBubble(pick);
+    if (avatarJumpTimerRef.current !== null) {
+      window.clearTimeout(avatarJumpTimerRef.current);
+    }
+    avatarJumpTimerRef.current = window.setTimeout(() => {
+      setAvatarJumping(false);
+    }, 650);
+  };
 
   // 원촌게임방 PWA 홈 화면 설치 상태
   const [isStandalone, setIsStandalone] = useState<boolean>(() => {
@@ -408,7 +436,8 @@ export function StudentPage({
     setPendingLoginId(null);
     setPinInput('');
     setPinError(null);
-    setHomeTab('solo');
+    setLobbyView('hub');
+    setRoomDoorOpen(false);
     setSoloPlaying(false);
   };
 
@@ -555,50 +584,617 @@ export function StudentPage({
     selectedStudentId !== null &&
     roomState.gameState.cake.pendingThrowIds.includes(selectedStudentId);
 
+  // ======================== 100vw × 100dvh 장난감 블록형 풀-뷰포트 로비 & 로그인 ========================
+  if (activeRoomCode.length !== 4 && (!loggedInStudentId || lobbyView === 'hub')) {
+    return (
+      <div className="toy-sky-bg relative flex h-[100dvh] w-[100vw] flex-col overflow-hidden text-[var(--text)] select-none">
+        {/* 천천히 떠다니는 둥근 구름 배경 SVG */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+          <svg
+            viewBox="0 0 180 80"
+            className="animate-toy-cloud absolute top-4 left-[4%] w-36 opacity-85 sm:w-48"
+          >
+            <path
+              d="M36 64 H144 A22 22 0 0 0 144 22 A28 28 0 0 0 94 14 A30 30 0 0 0 42 26 A20 20 0 0 0 36 64 Z"
+              fill="#FFFFFF"
+            />
+          </svg>
+          <svg
+            viewBox="0 0 180 80"
+            className="animate-toy-cloud absolute top-10 right-[6%] w-40 opacity-80 sm:w-56"
+            style={{ animationDelay: '-5s' }}
+          >
+            <path
+              d="M36 64 H144 A22 22 0 0 0 144 22 A28 28 0 0 0 94 14 A30 30 0 0 0 42 26 A20 20 0 0 0 36 64 Z"
+              fill="#FFFFFF"
+            />
+          </svg>
+          <svg
+            viewBox="0 0 180 80"
+            className="animate-toy-cloud absolute bottom-12 left-[28%] w-32 opacity-65 sm:w-44"
+            style={{ animationDelay: '-10s' }}
+          >
+            <path
+              d="M36 64 H144 A22 22 0 0 0 144 22 A28 28 0 0 0 94 14 A30 30 0 0 0 42 26 A20 20 0 0 0 36 64 Z"
+              fill="#FFFFFF"
+            />
+          </svg>
+        </div>
+
+        {/* -------------------- 단계 0: 로그인 전 (풀-뷰포트 3명 캐릭터 장난감 블록 선택 / PIN) -------------------- */}
+        {!loggedInStudentId ? (
+          <div className="relative z-10 flex h-full w-full flex-col p-3 sm:p-5">
+            {/* 상단 컴팩트 바 */}
+            <div className="flex h-[12%] min-h-[54px] shrink-0 items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="toy-block-hud inline-flex items-center gap-1.5 bg-[#FACC15] px-4 py-1.5 text-base font-bold text-[#1e293b] sm:text-lg">
+                  원촌게임방
+                </span>
+                {cleanedInitialCode.length === 4 && (
+                  <span className="toy-block-hud bg-white px-3 py-1 text-xs font-bold tabular-nums text-[var(--accent)] sm:text-sm">
+                    방 {cleanedInitialCode} 자동 입장
+                  </span>
+                )}
+              </div>
+
+              {!isStandalone && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSoundEffect('pop', soloMuted);
+                    void handleInstallAppClick();
+                  }}
+                  className="toy-block-hud inline-flex h-11 items-center gap-1.5 bg-white px-4 text-xs font-bold text-[#1e293b] sm:text-sm"
+                >
+                  <Download className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+                  <span>앱 설치</span>
+                </button>
+              )}
+            </div>
+
+            {!rosterLoaded ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-3">
+                <RefreshCw className="h-12 w-12 animate-spin text-white" aria-hidden="true" />
+                <p className="toy-block-title text-2xl text-white sm:text-3xl">
+                  우리반 친구들을 불러오는 중...
+                </p>
+              </div>
+            ) : !pendingLoginStudent ? (
+              <div className="flex min-h-0 flex-1 flex-col justify-center gap-4 py-2">
+                <h1 className="toy-block-title text-center text-3xl text-white sm:text-5xl">
+                  원촌게임방에 오신 걸 환영해요!
+                </h1>
+
+                <div className="grid min-h-0 flex-1 max-h-[68vh] grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-5">
+                  {rosterStudents.map((student, idx) => {
+                    const cardColors = [
+                      'bg-gradient-to-b from-[#FEF08A] to-[#FACC15]',
+                      'bg-gradient-to-b from-[#A7F3D0] to-[#34D399]',
+                      'bg-gradient-to-b from-[#FBCFE8] to-[#F472B6]',
+                    ];
+                    return (
+                      <button
+                        key={student.id}
+                        type="button"
+                        onClick={() => {
+                          playSoundEffect('pop', soloMuted);
+                          setPendingLoginId(student.id);
+                          setPinInput('');
+                          setPinError(null);
+                        }}
+                        className={`toy-block flex h-full flex-row items-center justify-center gap-5 p-4 sm:flex-col sm:gap-3 sm:p-6 ${cardColors[idx % cardColors.length]}`}
+                      >
+                        <StudentAvatar student={student} size={118} />
+                        <div className="flex flex-col items-start gap-2 sm:items-center">
+                          <NeonNameTag student={student} size="lg" />
+                          <span className="font-hud inline-flex items-center gap-1.5 rounded-full border-[3px] border-[#1e293b] bg-white px-3.5 py-0.5 text-base text-[#D97706]">
+                            <CoinSvg size={16} />
+                            <span>{getStudentCoins(student)}</span>
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div
+                key={pinShakeKey > 0 ? `pin-shake-${pinShakeKey}` : 'pin-panel'}
+                className={`flex min-h-0 flex-1 items-center justify-center gap-6 ${
+                  pinShakeKey > 0 ? 'animate-screen-shake' : ''
+                }`}
+              >
+                {/* 좌측: 선택한 캐릭터 */}
+                <div className="hidden flex-col items-center gap-3 md:flex">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSoundEffect('pop', soloMuted);
+                      setPendingLoginId(null);
+                      setPinInput('');
+                      setPinError(null);
+                    }}
+                    className="toy-block-hud inline-flex h-12 items-center gap-1.5 bg-white px-4 text-sm font-bold text-[#1e293b]"
+                  >
+                    <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+                    <span>캐릭터 다시 고르기</span>
+                  </button>
+                  <div className="toy-block flex flex-col items-center gap-2 bg-[#FFFDF9] px-8 py-6">
+                    <StudentAvatar student={pendingLoginStudent} size={126} />
+                    <NeonNameTag student={pendingLoginStudent} size="lg" />
+                  </div>
+                </div>
+
+                {/* 우측: 대형 장난감 PIN 패드 */}
+                <div className="toy-block flex w-full max-w-md flex-col items-center gap-3 bg-[#FFFDF9] p-5">
+                  <div className="flex w-full items-center justify-between md:hidden">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSoundEffect('pop', soloMuted);
+                        setPendingLoginId(null);
+                        setPinInput('');
+                        setPinError(null);
+                      }}
+                      className="toy-block-hud inline-flex h-10 items-center gap-1 bg-white px-3 text-xs font-bold text-[#1e293b]"
+                    >
+                      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                      <span>다시 고르기</span>
+                    </button>
+                    <NeonNameTag student={pendingLoginStudent} size="md" />
+                  </div>
+
+                  <p className="inline-flex items-center gap-1.5 text-lg font-bold text-[#1e293b]">
+                    <KeyRound className="h-5 w-5 text-[var(--accent)]" aria-hidden="true" />
+                    <span>비밀번호 4자리</span>
+                  </p>
+
+                  {/* 4자리 PIN 점 */}
+                  <div className="flex items-center justify-center gap-3">
+                    {[0, 1, 2, 3].map((slot) => {
+                      const filled = slot < pinInput.length;
+                      return (
+                        <div
+                          key={slot}
+                          className={`flex h-14 w-14 items-center justify-center rounded-2xl border-[3px] border-[#1e293b] text-2xl font-extrabold ${
+                            filled
+                              ? 'bg-[#FACC15] text-[#1e293b]'
+                              : 'bg-[#F1F5F9] text-transparent'
+                          }`}
+                        >
+                          ●
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {pinError && (
+                    <p className="animate-pop-in rounded-xl border-2 border-[#1e293b] bg-[#FEE2E2] px-3 py-1 text-xs font-bold text-[#DC2626]">
+                      {pinError}
+                    </p>
+                  )}
+
+                  <div className="grid w-full grid-cols-3 gap-2.5">
+                    {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
+                      <button
+                        key={digit}
+                        type="button"
+                        onClick={() => handlePinDigit(digit)}
+                        className="toy-block-hud font-hud flex h-14 items-center justify-center bg-[#FFFDF9] text-3xl text-[#1e293b] hover:bg-[#FEF9C3]"
+                      >
+                        {digit}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSoundEffect('pop', soloMuted);
+                        setPinInput('');
+                        setPinError(null);
+                      }}
+                      className="toy-block-hud flex h-14 items-center justify-center bg-[#E2E8F0] text-sm font-bold text-[#475569]"
+                    >
+                      지우기
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handlePinDigit('0')}
+                      className="toy-block-hud font-hud flex h-14 items-center justify-center bg-[#FFFDF9] text-3xl text-[#1e293b] hover:bg-[#FEF9C3]"
+                    >
+                      0
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handlePinBackspace}
+                      aria-label="한 글자 지우기"
+                      className="toy-block-hud flex h-14 items-center justify-center bg-[#E2E8F0] text-[#1e293b]"
+                    >
+                      <Delete className="h-6 w-6" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : loggedInProfile ? (
+          /* -------------------- 단계 1: 로그인 후 태블릿 가로 100% 꽉 찬 장난감 블록형 메인 로비 -------------------- */
+          <div className="relative z-10 flex h-full w-full flex-col gap-3 p-3 sm:p-4">
+            {/* 상단 컴팩트 HUD 바 (높이 약 12~14%) */}
+            <header className="flex h-[13%] min-h-[62px] max-h-[82px] shrink-0 items-center justify-between gap-3 rounded-[24px] border-[4px] border-[#1e293b] bg-white/95 px-4 shadow-[0_6px_0_#1e293b]">
+              {/* 좌측: 미니 캐릭터 뱃지 + 환영 문구 */}
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-[3px] border-[#1e293b] bg-[#FEF08A]">
+                  <StudentAvatar student={loggedInProfile} size={42} />
+                </div>
+                <h1 className="toy-block-title truncate text-xl text-[#FACC15] sm:text-3xl">
+                  원촌게임방에 오신 걸 환영해요!
+                </h1>
+              </div>
+
+              {/* 우측: 코인 카운터 · 음소거 · 로그아웃 */}
+              <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+                <div className="toy-block-hud font-hud flex h-12 items-center gap-1.5 bg-[#FEF08A] px-3.5 text-lg text-[#1e293b] sm:text-xl">
+                  <CoinSvg size={20} />
+                  <span>{getStudentCoins(loggedInProfile)}</span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextMuted = !soloMuted;
+                    setSoloMuted(nextMuted);
+                    if (!nextMuted) playSoundEffect('pop', false);
+                  }}
+                  aria-label={soloMuted ? '소리 켜기' : '소리 끄기'}
+                  className={`toy-block-hud flex h-12 w-12 items-center justify-center ${
+                    soloMuted ? 'bg-[#E2E8F0] text-[#64748B]' : 'bg-[#38BDF8] text-white'
+                  }`}
+                >
+                  {soloMuted ? (
+                    <VolumeX className="h-6 w-6" aria-hidden="true" />
+                  ) : (
+                    <Volume2 className="h-6 w-6" aria-hidden="true" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSoundEffect('pop', soloMuted);
+                    handleLogoutStudent();
+                  }}
+                  className="toy-block-hud inline-flex h-12 items-center gap-1.5 bg-[#FB7185] px-4 text-sm font-bold text-white sm:text-base"
+                >
+                  <LogOut className="h-5 w-5" aria-hidden="true" />
+                  <span>로그아웃</span>
+                </button>
+              </div>
+            </header>
+
+            {/* 메인 콘텐츠 영역 (높이 86~88%, 스크롤 없이 화면 꽉 채움) */}
+            <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-row">
+              {/* 좌측(약 38%): 내 3D 아바타 무대 (터치 시 점프 + 반가운 말풍선!) */}
+              <button
+                type="button"
+                onClick={handleTapLobbyAvatar}
+                className="toy-block relative flex h-[34%] w-full shrink-0 flex-col items-center justify-center bg-gradient-to-b from-[#FFFFFF]/95 to-[#E0F2FE] p-4 md:h-full md:w-[38%]"
+              >
+                {/* 반가운 말풍선 */}
+                {avatarBubble && (
+                  <div
+                    key={avatarBubble + String(avatarJumping)}
+                    className="animate-pop-in absolute top-4 z-20 rounded-2xl border-[3px] border-[#1e293b] bg-[#FEF08A] px-4 py-1.5 text-sm font-bold text-[#1e293b] shadow-[0_4px_0_#1e293b] sm:text-base"
+                  >
+                    {avatarBubble}
+                  </div>
+                )}
+
+                <div className="relative z-10 flex flex-col items-center">
+                  <StudentAvatar
+                    student={loggedInProfile}
+                    size={148}
+                    mood={avatarJumping ? 'jumping' : 'idle'}
+                    highlighted
+                  />
+                  {/* 초록 잔디 장난감 무대 원반 */}
+                  <div className="-mt-4 h-7 w-44 rounded-full border-[3px] border-[#1e293b] bg-[#4ADE80] shadow-[0_5px_0_#16A34A]" />
+                  <div className="mt-3">
+                    <NeonNameTag student={loggedInProfile} size="lg" />
+                  </div>
+                </div>
+              </button>
+
+              {/* 우측(약 62%): 큼직한 장난감 블록 버튼 3개 비대칭 그리드 */}
+              <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-[1.2fr_1fr] gap-4">
+                {/* 1. 게임 (가장 큰 메인 블록, 노랑·주황) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSoundEffect('pop', soloMuted);
+                    setLobbyView('solo');
+                  }}
+                  className="toy-block col-span-2 flex flex-col items-center justify-center gap-3 bg-gradient-to-b from-[#FDE047] via-[#FACC15] to-[#FB923C] p-4"
+                >
+                  <div className="relative flex items-center justify-center">
+                    <Gamepad2
+                      className="h-16 w-16 text-white drop-shadow-[0_4px_0_#1e293b] sm:h-20 sm:w-20"
+                      strokeWidth={2.4}
+                      aria-hidden="true"
+                    />
+                    <Star
+                      className="absolute -top-2 -right-4 h-8 w-8 fill-[#FFFBEB] text-[#1e293b]"
+                      strokeWidth={2.4}
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <span className="toy-block-title text-4xl tracking-wide text-white sm:text-5xl">
+                    게임
+                  </span>
+                </button>
+
+                {/* 2. 내 아바타 꾸미기 상점 (민트·초록 블록) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSoundEffect('pop', soloMuted);
+                    setSoloPlaying(false);
+                    setLobbyView('shop');
+                  }}
+                  className="toy-block flex flex-col items-center justify-center gap-2.5 bg-gradient-to-b from-[#6EE7B7] to-[#10B981] p-4"
+                >
+                  <div className="relative flex items-center justify-center">
+                    <ShoppingBag
+                      className="h-14 w-14 text-white drop-shadow-[0_4px_0_#1e293b] sm:h-16 sm:w-16"
+                      strokeWidth={2.4}
+                      aria-hidden="true"
+                    />
+                    <Crown
+                      className="absolute -top-3 -right-3 h-8 w-8 fill-[#FACC15] text-[#1e293b]"
+                      strokeWidth={2.4}
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <span className="toy-block-title text-center text-xl leading-tight text-white sm:text-3xl">
+                    내 아바타 꾸미기 상점
+                  </span>
+                </button>
+
+                {/* 3. 수업 방 입구 (보라·코랄 블록 + 실제 아치형 교실 문 일러스트) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSoundEffect('pop', soloMuted);
+                    setRoomDoorOpen(true);
+                  }}
+                  className="toy-block flex flex-col items-center justify-center gap-2 bg-gradient-to-b from-[#C084FC] to-[#8B5CF6] p-4"
+                >
+                  <svg
+                    viewBox="0 0 112 112"
+                    className="h-16 w-16 drop-shadow-[0_4px_0_rgba(30,41,59,0.45)] sm:h-20 sm:w-20"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M22 102 V46 A34 34 0 0 1 90 46 V102 Z"
+                      fill="#92400E"
+                      stroke="#1e293b"
+                      strokeWidth="4"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M29 102 V47 A27 27 0 0 1 83 47 V102 Z"
+                      fill="#FEF08A"
+                    />
+                    <path
+                      d="M29 102 V47 A27 27 0 0 1 68 23 L68 95 L29 102 Z"
+                      fill="#F97316"
+                      stroke="#1e293b"
+                      strokeWidth="3.5"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M37 46 A12 12 0 0 1 60 40 V57 L37 60 Z"
+                      fill="#BAE6FD"
+                      stroke="#1e293b"
+                      strokeWidth="2.8"
+                    />
+                    <circle
+                      cx="61"
+                      cy="71"
+                      r="5"
+                      fill="#FACC15"
+                      stroke="#1e293b"
+                      strokeWidth="2.5"
+                    />
+                    <rect
+                      x="22"
+                      y="6"
+                      width="68"
+                      height="20"
+                      rx="8"
+                      fill="#FFFDF9"
+                      stroke="#1e293b"
+                      strokeWidth="3"
+                    />
+                    <text
+                      x="56"
+                      y="20"
+                      textAnchor="middle"
+                      fill="#1e293b"
+                      fontSize="12"
+                      fontWeight="900"
+                    >
+                      OPEN
+                    </text>
+                  </svg>
+                  <span className="toy-block-title text-center text-2xl leading-tight text-white sm:text-3xl">
+                    수업 방 입구
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* 수업 방 입구 장난감 블록 모달 (4자리 방 번호 입력) */}
+            {roomDoorOpen && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/55 p-4 backdrop-blur-xs">
+                <div className="toy-block animate-pop-in relative w-full max-w-md bg-[#FFFDF9] p-6 text-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSoundEffect('pop', soloMuted);
+                      setRoomDoorOpen(false);
+                    }}
+                    aria-label="닫기"
+                    className="toy-block-hud absolute top-4 right-4 flex h-11 w-11 items-center justify-center bg-[#F1F5F9] text-[#1e293b]"
+                  >
+                    <X className="h-6 w-6" aria-hidden="true" />
+                  </button>
+
+                  <h2 className="toy-block-title text-3xl text-[#A855F7]">
+                    수업 방 입구
+                  </h2>
+
+                  <form onSubmit={handleRoomSubmit} className="mt-5 flex flex-col gap-4">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={4}
+                      autoFocus
+                      value={roomInput}
+                      onChange={(e) => {
+                        const next = e.target.value.replace(/\D/g, '').slice(0, 4);
+                        setRoomInput(next);
+                        if (codeError) setCodeError(null);
+                      }}
+                      placeholder="4자리"
+                      aria-label="4자리 방 코드"
+                      className="font-hud h-16 w-full rounded-[22px] border-[4px] border-[#1e293b] bg-[#FEF9C3] px-4 text-center text-4xl tracking-[0.3em] text-[#1e293b] focus:border-[var(--accent)] focus:outline-none"
+                    />
+
+                    {codeError && (
+                      <p className="text-sm font-bold text-[#DC2626]">{codeError}</p>
+                    )}
+
+                    <button
+                      type="submit"
+                      className="toy-block h-16 w-full bg-gradient-to-b from-[#FDE047] to-[#FB923C]"
+                    >
+                      <span className="toy-block-title text-2xl text-white">
+                        들어가기!
+                      </span>
+                    </button>
+
+                    {lastSession && lastSession.studentId === loggedInProfile.id && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSoundEffect('pop', soloMuted);
+                          setRoomDoorOpen(false);
+                          setRoomInput(lastSession.roomCode);
+                          setSelectedStudentId(loggedInProfile.id);
+                          setActiveRoomCode(lastSession.roomCode);
+                        }}
+                        className="toy-block-hud h-12 w-full bg-[#E0F2FE] text-base font-bold tabular-nums text-[#0369A1]"
+                      >
+                        방 {lastSession.roomCode} 바로 재입장
+                      </button>
+                    )}
+                  </form>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       {/* 상단 콤팩트 헤더 */}
-      <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[var(--surface)]">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-3">
+      <header className="sticky top-0 z-20 border-b-[3px] border-[#1e293b] bg-[var(--surface)]">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2.5">
           <div className="flex items-center gap-2">
-            {activeRoomCode.length === 4 && (
+            {activeRoomCode.length === 4 ? (
               <button
                 type="button"
                 onClick={handleResetRoomCode}
-                className="inline-flex h-10 items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
+                className="toy-block-hud inline-flex h-10 items-center gap-1.5 bg-[var(--surface)] px-3 text-xs font-bold text-[var(--text)]"
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                <span>놀이터로</span>
+                <span>로비로</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  playSoundEffect('pop', soloMuted);
+                  setLobbyView('hub');
+                }}
+                className="toy-block-hud inline-flex h-10 items-center gap-1.5 bg-[#FEF08A] px-3.5 text-sm font-bold text-[#1e293b]"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span>로비로</span>
               </button>
             )}
-            <span className="text-sm font-extrabold tracking-tight text-[var(--text)]">
-              원촌게임방
+            <span className="text-base font-bold tracking-tight text-[var(--text)]">
+              {activeRoomCode.length === 4
+                ? '원촌게임방'
+                : lobbyView === 'solo'
+                  ? '게임'
+                  : '내 아바타 꾸미기 상점'}
             </span>
           </div>
 
           <div className="flex items-center gap-2">
-            {!isStandalone && (
-              <button
-                type="button"
-                onClick={() => void handleInstallAppClick()}
-                className="inline-flex h-10 items-center gap-1.5 rounded border border-[#18181B] bg-[var(--accent-soft)] px-2.5 text-xs font-extrabold text-[var(--accent)] transition-colors hover:bg-[var(--accent)] hover:text-white"
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>앱 설치</span>
-              </button>
+            {loggedInProfile && activeRoomCode.length !== 4 && (
+              <>
+                <span className="toy-block-hud font-hud inline-flex h-10 items-center gap-1 bg-[#FEF08A] px-3 text-sm text-[#1e293b]">
+                  <CoinSvg size={15} />
+                  <span>{getStudentCoins(loggedInProfile)}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextMuted = !soloMuted;
+                    setSoloMuted(nextMuted);
+                    if (!nextMuted) playSoundEffect('pop', false);
+                  }}
+                  aria-label={soloMuted ? '소리 켜기' : '소리 끄기'}
+                  className={`toy-block-hud flex h-10 w-10 items-center justify-center ${
+                    soloMuted ? 'bg-[#E2E8F0] text-[#64748B]' : 'bg-[#38BDF8] text-white'
+                  }`}
+                >
+                  {soloMuted ? (
+                    <VolumeX className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Volume2 className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSoundEffect('pop', soloMuted);
+                    handleLogoutStudent();
+                  }}
+                  className="toy-block-hud inline-flex h-10 items-center gap-1 bg-[#FB7185] px-3 text-xs font-bold text-white"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  <span>로그아웃</span>
+                </button>
+              </>
             )}
             {activeRoomCode && (
-              <span className="rounded border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-xs font-extrabold tabular-nums text-[var(--text)]">
+              <span className="rounded-xl border-2 border-[#1e293b] bg-[var(--bg)] px-2.5 py-1 text-xs font-extrabold tabular-nums text-[var(--text)]">
                 방 {activeRoomCode}
               </span>
             )}
-            {myProfile && (
-              <div className="flex items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-1">
+            {myProfile && activeRoomCode.length === 4 && (
+              <div className="flex items-center gap-1.5 rounded-xl border-2 border-[#1e293b] bg-[var(--surface-subtle)] px-2.5 py-1">
                 <span className="text-xs font-extrabold text-[var(--text)]">
                   {myProfile.name}
                 </span>
                 {roomState && (
-                  <span className="text-xs font-bold tabular-nums text-[var(--accent)]">
+                  <span className="font-hud text-xs text-[var(--accent)]">
                     {myScore}점
                   </span>
                 )}
@@ -627,477 +1223,23 @@ export function StudentPage({
       </header>
 
       <main
-        className={`mx-auto flex flex-col gap-4 px-4 py-5 ${
+        className={`mx-auto flex flex-col gap-4 px-4 py-4 ${
           shopCornerOpen || activeRoomCode.length !== 4
             ? 'max-w-5xl'
             : 'max-w-2xl'
         }`}
       >
-        {/* ======================== 단계 0: 학생 로그인 (태블릿 풀스크린 느낌의 대형 캐릭터 선택 + 4자리 PIN 패드) ======================== */}
-        {!loggedInStudentId && activeRoomCode.length !== 4 && (
-          <section className="toy-card flex min-h-[calc(100vh-110px)] flex-col justify-center p-6 sm:p-10">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-base font-black tracking-tight text-[var(--accent)] sm:text-lg">
-                원촌게임방
-              </p>
-              {cleanedInitialCode.length === 4 && (
-                <span className="rounded-full border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-extrabold tabular-nums text-[var(--accent)] sm:text-sm">
-                  로그인 후 방 {cleanedInitialCode} 자동 입장
-                </span>
-              )}
-            </div>
-
-            {!rosterLoaded ? (
-              <div className="mt-8 flex flex-col items-center gap-3 rounded-2xl border-2 border-[var(--border)] bg-[var(--bg)] px-5 py-14 text-center">
-                <RefreshCw
-                  className="h-9 w-9 animate-spin text-[var(--accent)]"
-                  aria-hidden="true"
-                />
-                <p className="text-xl font-extrabold text-[var(--text)]">
-                  우리반 친구들을 불러오는 중...
-                </p>
-              </div>
-            ) : !pendingLoginStudent ? (
-              <div className="flex flex-1 flex-col justify-center py-4 sm:py-6">
-                <div className="text-center">
-                  <h1 className="text-3xl font-black tracking-tight text-[var(--text)] sm:text-5xl">
-                    원촌게임방에 오신 걸 환영해요!
-                  </h1>
-                  <p className="mt-2.5 text-base font-bold text-[var(--muted)] sm:text-lg">
-                    내 캐릭터를 눌러 들어가요!
-                  </p>
-                </div>
-
-                <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-3 sm:gap-6">
-                  {rosterStudents.map((student) => (
-                    <button
-                      key={student.id}
-                      type="button"
-                      onClick={() => {
-                        setPendingLoginId(student.id);
-                        setPinInput('');
-                        setPinError(null);
-                      }}
-                      className="toy-btn flex min-h-[160px] flex-row items-center gap-5 bg-[var(--bg)] p-6 text-left hover:bg-[var(--accent-soft)] sm:min-h-[310px] sm:flex-col sm:justify-center sm:gap-3 sm:p-7 sm:text-center"
-                    >
-                      <StudentAvatar student={student} size={114} />
-                      <div className="flex flex-col items-start gap-2 sm:items-center">
-                        <NeonNameTag student={student} size="lg" />
-                        <p className="font-hud inline-flex items-center gap-1.5 rounded-full border-2 border-[#1e293b] bg-[var(--surface)] px-3 py-0.5 text-sm text-[var(--accent)]">
-                          <CoinSvg size={15} />
-                          <span>{getStudentCoins(student)} 코인</span>
-                        </p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div
-                key={pinShakeKey > 0 ? `pin-shake-${pinShakeKey}` : 'pin-panel'}
-                className={`mt-4 flex flex-1 flex-col items-center justify-center gap-5 ${
-                  pinShakeKey > 0 ? 'animate-screen-shake' : ''
-                }`}
-              >
-                <div className="flex w-full items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPendingLoginId(null);
-                      setPinInput('');
-                      setPinError(null);
-                    }}
-                    className="toy-btn inline-flex h-12 items-center gap-1.5 bg-[var(--bg)] px-4 text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
-                  >
-                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                    <span>캐릭터 다시 고르기</span>
-                  </button>
-                  <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--muted)]">
-                    <KeyRound className="h-4 w-4" aria-hidden="true" />
-                    <span>비밀번호 4자리</span>
-                  </span>
-                </div>
-
-                <div className="flex flex-col items-center gap-2">
-                  <StudentAvatar student={pendingLoginStudent} size={104} />
-                  <NeonNameTag student={pendingLoginStudent} size="lg" />
-                  <p className="text-base font-bold text-[var(--muted)]">
-                    {pendingLoginStudent.name}의 비밀번호 4자리를 눌러 주세요!
-                  </p>
-                </div>
-
-                {/* 4자리 PIN 표시 점 */}
-                <div className="flex items-center justify-center gap-4 py-1">
-                  {[0, 1, 2, 3].map((slot) => {
-                    const filled = slot < pinInput.length;
-                    return (
-                      <div
-                        key={slot}
-                        className={`flex h-16 w-16 items-center justify-center rounded-2xl border-[3px] text-2xl font-extrabold tabular-nums transition-colors ${
-                          filled
-                            ? 'border-[#1e293b] bg-[var(--accent-soft)] text-[var(--accent)]'
-                            : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)]'
-                        }`}
-                      >
-                        {filled ? '●' : ''}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {pinError && (
-                  <p className="animate-pop-in rounded-2xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-2 text-sm font-extrabold text-[var(--accent)]">
-                    {pinError}
-                  </p>
-                )}
-
-                {/* 초1~2학년용 대형 0~9 숫자 PIN 패드 */}
-                <div className="grid w-full max-w-sm grid-cols-3 gap-3">
-                  {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
-                    <button
-                      key={digit}
-                      type="button"
-                      onClick={() => handlePinDigit(digit)}
-                      className="toy-btn font-hud flex h-16 items-center justify-center bg-[var(--surface)] text-3xl text-[var(--text)] hover:bg-[var(--accent-soft)] sm:h-[72px]"
-                    >
-                      {digit}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPinInput('');
-                      setPinError(null);
-                    }}
-                    className="toy-btn flex h-16 items-center justify-center bg-[var(--surface-subtle)] text-sm font-bold text-[var(--muted)] sm:h-[72px]"
-                  >
-                    전체 지우기
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handlePinDigit('0')}
-                    className="toy-btn font-hud flex h-16 items-center justify-center bg-[var(--surface)] text-3xl text-[var(--text)] hover:bg-[var(--accent-soft)] sm:h-[72px]"
-                  >
-                    0
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handlePinBackspace}
-                    aria-label="한 글자 지우기"
-                    className="toy-btn flex h-16 items-center justify-center bg-[var(--surface-subtle)] text-[var(--text)] sm:h-[72px]"
-                  >
-                    <Delete className="h-7 w-7" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* ======================== 단계 1: 로그인 후 한 화면 통합 (수업 방 입구 + 게임 + 내 아바타 꾸미기 상점) ======================== */}
+        {/* ======================== 단계 1-B: 게임 / 내 아바타 꾸미기 상점 서브 화면 ======================== */}
         {loggedInStudentId && loggedInProfile && activeRoomCode.length !== 4 && (
           <div className="flex flex-col gap-4">
-            {/* 1) 상단 내 프로필 바 */}
-            <section className="toy-card flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-              <div className="flex items-center gap-3">
-                <StudentAvatar student={loggedInProfile} size={62} />
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <NeonNameTag student={loggedInProfile} size="md" />
-                  <span className="font-hud inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[var(--accent-soft)] px-3 py-0.5 text-sm text-[var(--accent)]">
-                    <CoinSvg size={15} />
-                    <span>{getStudentCoins(loggedInProfile)} 코인</span>
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSoloMuted((prev) => !prev)}
-                  aria-label={soloMuted ? '효과음 켜기' : '효과음 끄기'}
-                  className={`toy-btn inline-flex min-h-[42px] items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold ${
-                    soloMuted
-                      ? 'bg-[var(--bg)] text-[var(--muted)]'
-                      : 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                  }`}
-                >
-                  {soloMuted ? (
-                    <VolumeX className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <Volume2 className="h-4 w-4" aria-hidden="true" />
-                  )}
-                  <span className="hidden sm:inline">
-                    {soloMuted ? '소리 꺼짐' : '소리 켜짐'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleLogoutStudent}
-                  className="toy-btn inline-flex min-h-[42px] items-center gap-1.5 bg-[var(--surface)] px-3.5 py-1.5 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
-                >
-                  <LogOut className="h-4 w-4" aria-hidden="true" />
-                  <span>로그아웃</span>
-                </button>
-              </div>
-            </section>
-
-            {/* 2) 실제 교실 문 일러스트 — 수업 방 입구 */}
-            <section className="toy-card relative overflow-hidden bg-[#FFF8EC] p-0">
-              {soloPlaying ? (
-                <form
-                  onSubmit={handleRoomSubmit}
-                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center rounded-xl border-2 border-[#1e293b] bg-[#B45309] px-2.5 py-0.5 text-xs font-bold text-[#FEF3C7]">
-                      수업 방 입구
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={4}
-                      value={roomInput}
-                      onChange={(e) => {
-                        const next = e.target.value.replace(/\D/g, '').slice(0, 4);
-                        setRoomInput(next);
-                        if (codeError) setCodeError(null);
-                      }}
-                      placeholder="4자리"
-                      aria-label="4자리 방 코드"
-                      className="font-hud h-10 w-24 rounded-xl border-2 border-[#1e293b] bg-white px-2 text-center text-lg tracking-[0.2em] text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      className="toy-btn toy-btn-accent inline-flex h-10 items-center justify-center px-4 text-xs font-bold"
-                    >
-                      들어가기!
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <div className="relative">
-                  {/* 상단 줄무늬 입구 어닝 차양 */}
-                  <svg
-                    viewBox="0 0 800 32"
-                    preserveAspectRatio="none"
-                    className="block h-6 w-full sm:h-7"
-                    aria-hidden="true"
-                  >
-                    {Array.from({ length: 12 }).map((_, idx) => {
-                      const w = 800 / 12;
-                      const x = idx * w;
-                      return (
-                        <path
-                          key={idx}
-                          d={`M${x} 0 H${x + w} V16 A${w / 2} 14 0 0 1 ${x} 16 Z`}
-                          fill={idx % 2 === 0 ? '#E25432' : '#FFFDF9'}
-                          stroke="#1e293b"
-                          strokeWidth="2.2"
-                        />
-                      );
-                    })}
-                  </svg>
-
-                  <form
-                    onSubmit={handleRoomSubmit}
-                    className="flex flex-col items-center justify-between gap-4 px-5 py-4 sm:flex-row sm:px-6 sm:py-5"
-                  >
-                    {/* 왼쪽: 실제 교실/게임방 아치형 입구 문 일러스트 SVG */}
-                    <div className="flex items-center gap-4">
-                      <svg
-                        viewBox="0 0 112 112"
-                        className="h-24 w-24 shrink-0 sm:h-28 sm:w-28"
-                        aria-hidden="true"
-                      >
-                        {/* 바닥 환영 매트 */}
-                        <ellipse cx="56" cy="105" rx="44" ry="6" fill="#E6D5BE" />
-                        <path
-                          d="M28 102 L84 102 L90 109 L22 109 Z"
-                          fill="#F59E0B"
-                          stroke="#1e293b"
-                          strokeWidth="2.4"
-                          strokeLinejoin="round"
-                        />
-                        {/* 아치형 나무 문틀 */}
-                        <path
-                          d="M22 102 V46 A34 34 0 0 1 90 46 V102 Z"
-                          fill="#92400E"
-                          stroke="#1e293b"
-                          strokeWidth="3"
-                          strokeLinejoin="round"
-                        />
-                        {/* 안쪽 밝은 교실 불빛 */}
-                        <path
-                          d="M29 102 V47 A27 27 0 0 1 83 47 V102 Z"
-                          fill="#FEF08A"
-                        />
-                        {/* 살짝 열린 나무 문짝 (원근감) */}
-                        <path
-                          d="M29 102 V47 A27 27 0 0 1 68 23 L68 95 L29 102 Z"
-                          fill="#D97706"
-                          stroke="#1e293b"
-                          strokeWidth="2.6"
-                          strokeLinejoin="round"
-                        />
-                        {/* 문짝 창문 */}
-                        <path
-                          d="M37 46 A12 12 0 0 1 60 40 V57 L37 60 Z"
-                          fill="#BAE6FD"
-                          stroke="#1e293b"
-                          strokeWidth="2.2"
-                          strokeLinejoin="round"
-                        />
-                        {/* 창문 반짝이 선 */}
-                        <line
-                          x1="42"
-                          y1="52"
-                          x2="51"
-                          y2="43"
-                          stroke="#FFFFFF"
-                          strokeWidth="2.4"
-                          strokeLinecap="round"
-                        />
-                        {/* 황금 문손잡이 */}
-                        <circle
-                          cx="61"
-                          cy="71"
-                          r="4.2"
-                          fill="#FACC15"
-                          stroke="#1e293b"
-                          strokeWidth="2"
-                        />
-                        {/* 문 위 매달린 나무 간판 */}
-                        <rect
-                          x="20"
-                          y="4"
-                          width="72"
-                          height="20"
-                          rx="8"
-                          fill="#FFFDF9"
-                          stroke="#1e293b"
-                          strokeWidth="2.6"
-                        />
-                        <text
-                          x="56"
-                          y="17.5"
-                          textAnchor="middle"
-                          fill="#1e293b"
-                          fontSize="11"
-                          fontWeight="900"
-                        >
-                          OPEN
-                        </text>
-                        {/* 문 옆 반짝이 별 */}
-                        <polygon
-                          points="96,24 98,29 103,30 99,33 100,38 96,35 92,38 93,33 89,30 94,29"
-                          fill="#FACC15"
-                          stroke="#1e293b"
-                          strokeWidth="1.5"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-
-                      <div className="space-y-1">
-                        <h2 className="game-text-3d-sm font-jua text-2xl tracking-tight text-[#FACC15] sm:text-3xl">
-                          수업 방 입구
-                        </h2>
-                        <p className="text-sm font-bold text-[var(--muted)]">
-                          방 번호 4자리를 눌러 문을 열어요!
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* 오른쪽: 4자리 방 번호 입력 + 들어가기 버튼 */}
-                    <div className="flex w-full flex-wrap items-center justify-end gap-2.5 sm:w-auto">
-                      {lastSession && lastSession.studentId === loggedInProfile.id && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRoomInput(lastSession.roomCode);
-                            setSelectedStudentId(loggedInProfile.id);
-                            setActiveRoomCode(lastSession.roomCode);
-                          }}
-                          className="toy-btn inline-flex h-13 items-center bg-[var(--accent-soft)] px-4 text-sm font-bold tabular-nums text-[var(--accent)]"
-                        >
-                          방 {lastSession.roomCode} 재입장
-                        </button>
-                      )}
-
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={4}
-                        value={roomInput}
-                        onChange={(e) => {
-                          const next = e.target.value.replace(/\D/g, '').slice(0, 4);
-                          setRoomInput(next);
-                          if (codeError) setCodeError(null);
-                        }}
-                        placeholder="4자리"
-                        aria-label="4자리 방 코드"
-                        className="font-hud h-14 w-32 rounded-[20px] border-[3px] border-[#1e293b] bg-white px-3 text-center text-2xl tracking-[0.22em] text-[var(--text)] focus:border-[var(--accent)] focus:outline-none sm:w-36"
-                      />
-                      <button
-                        type="submit"
-                        className="toy-btn toy-btn-accent inline-flex h-14 flex-1 items-center justify-center px-6 text-lg font-bold sm:flex-none"
-                      >
-                        들어가기!
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              )}
-              {codeError && (
-                <p className="px-5 pb-3 text-xs font-bold text-[var(--accent)]">
-                  {codeError}
-                </p>
-              )}
-            </section>
-
-            {/* 3) 하단 메인 코너 탭 2개: 게임 | 내 아바타 꾸미기 상점 */}
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setHomeTab('solo')}
-                className={`toy-btn inline-flex min-h-[58px] items-center justify-center gap-2 px-3 py-2.5 text-base font-bold sm:text-lg ${
-                  homeTab === 'solo'
-                    ? 'toy-btn-cocoa'
-                    : 'bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
-                }`}
-              >
-                <Gamepad2 className="h-5 w-5" aria-hidden="true" />
-                <span>게임</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSoloPlaying(false);
-                  setHomeTab('shop');
-                }}
-                className={`toy-btn inline-flex min-h-[58px] items-center justify-center gap-2 px-3 py-2.5 text-base font-bold sm:text-lg ${
-                  homeTab === 'shop'
-                    ? 'toy-btn-accent'
-                    : 'bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-subtle)]'
-                }`}
-              >
-                <ShoppingBag className="h-5 w-5" aria-hidden="true" />
-                <span>내 아바타 꾸미기 상점</span>
-              </button>
-            </div>
-
-            {/* 탭 본문 */}
-            {homeTab === 'solo' ? (
+            {lobbyView === 'solo' ? (
               <SoloArcadePanel
                 student={loggedInProfile}
                 muted={soloMuted}
                 onEarnCoins={handleHomeEarnCoins}
                 onOpenShop={() => {
                   setSoloPlaying(false);
-                  setHomeTab('shop');
+                  setLobbyView('shop');
                 }}
                 onPlayingChange={setSoloPlaying}
               />
