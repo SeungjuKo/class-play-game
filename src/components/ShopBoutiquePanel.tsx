@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Crown,
-  Dices,
   DoorOpen,
   Eye,
   Footprints,
@@ -34,7 +33,6 @@ import type {
 import { Avatar3DViewer } from './Avatar3DViewer';
 import { ConfettiBurst } from './ConfettiBurst';
 import { CoinSvg, ShopItemPreviewSvg } from './ShopItemArt';
-import { NeonNameTag } from './StudentAvatar';
 
 interface ShopBoutiquePanelProps {
   student: StudentProfile;
@@ -189,23 +187,6 @@ export function ShopBoutiquePanel({
     playSoundEffect('pop', false);
   };
 
-  /** 내 옷장: 보유 중인 아이템을 5개 슬롯에 무작위 코디! */
-  const handleRandomCoordi = () => {
-    for (const slot of SLOTS_ORDER) {
-      const ownedInSlot = SHOP_ITEMS.filter(
-        (item) => item.slot === slot && ownedSet.has(item.id),
-      );
-      if (ownedInSlot.length > 0) {
-        const pick = ownedInSlot[Math.floor(Math.random() * ownedInSlot.length)];
-        onEquip(pick.id);
-      }
-    }
-    setPreviewItemId(null);
-    setBurstKey((k) => k + 1);
-    setJumpTrigger((n) => n + 1);
-    playSoundEffect('boost', false);
-  };
-
   const isPreviewUnowned =
     previewItem !== null && !ownedSet.has(previewItem.id);
 
@@ -348,9 +329,19 @@ export function ShopBoutiquePanel({
           </div>
         )}
 
-        {/* 이름표 + 신나게 점프 */}
-        <div className="flex items-center justify-between gap-2">
-          <NeonNameTag student={student} size="md" />
+        {/* 로그인 화면과 동일한 순백색+굵은 남색 외곽선 이름표 + 신나게 점프 */}
+        <div className="flex items-center justify-between gap-2 px-1">
+          <span
+            className="font-jua leading-none tracking-wide text-white"
+            style={{
+              fontSize: 'clamp(26px, 2.6vw, 34px)',
+              paintOrder: 'stroke fill',
+              WebkitTextStroke: '5px #1e293b',
+              textShadow: '0 4px 0 #1e293b',
+            }}
+          >
+            {student.name}
+          </span>
           <button
             type="button"
             onClick={() => {
@@ -444,15 +435,20 @@ export function ShopBoutiquePanel({
           </button>
         </div>
 
-        {/* 2) 모드별 상단 테마 헤더 (상점: 도톰한 3D 물결 차양막 / 내 옷장: 양쪽 문손잡이 드레스룸 프레임) */}
+        {/* 2) 모드별 상단 테마 헤더 (상점: '장난감 보물 상점' + 물결 차양막 / 내 옷장: 깔끔한 드레스룸 헤더) */}
         {panelMode === 'shop' ? (
           <div className="relative bg-white">
-            <div className="flex items-center justify-between border-b-[3px] border-[#1e293b] bg-gradient-to-r from-[#EF4444] via-[#F97316] to-[#EF4444] px-4 py-2.5 text-white">
-              <span className="font-jua text-lg tracking-wide drop-shadow-[0_2px_0_#1e293b] sm:text-xl">
-                장난감 보물 상점 ({SHOP_ITEMS.length}종)
-              </span>
-              <span className="rounded-full border-2 border-[#1e293b] bg-[#FEF08A] px-3 py-0.5 text-xs font-extrabold text-[#1e293b]">
-                눌러서 미리 입어보기!
+            <div className="flex items-center justify-center border-b-[3px] border-[#1e293b] bg-gradient-to-r from-[#EF4444] via-[#F97316] to-[#EF4444] px-4 py-2.5 text-white">
+              <span
+                className="font-jua tracking-wide text-white"
+                style={{
+                  fontSize: 'clamp(22px, 2.4vw, 28px)',
+                  paintOrder: 'stroke fill',
+                  WebkitTextStroke: '4px #1e293b',
+                  textShadow: '0 3px 0 #1e293b',
+                }}
+              >
+                장난감 보물 상점
               </span>
             </div>
             {/* 도톰한 입체 물결(Scalloped) 3D 천막 + 하단 그림자 */}
@@ -483,38 +479,21 @@ export function ShopBoutiquePanel({
             </svg>
           </div>
         ) : (
-          <div className="relative border-b-[4px] border-[#1e293b] bg-gradient-to-r from-[#A7F3D0] via-[#D1FAE5] to-[#A7F3D0] px-4 py-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-full border-[3px] border-[#1e293b] bg-[#FACC15] shadow-[0_3px_0_#1e293b]">
-                  <DoorOpen className="h-5 w-5 text-[#1e293b]" aria-hidden="true" />
-                </span>
-                <div>
-                  <p className="font-jua text-lg leading-tight text-[#065F46] sm:text-xl">
-                    내 드레스룸 옷장
-                  </p>
-                  <p className="text-[11px] font-extrabold text-[#047857]">
-                    옷걸이 카드를 누르면 바로 갈아입어요!
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="hidden items-center gap-1.5 rounded-full border-2 border-[#1e293b] bg-[#FEF3C7] px-2.5 py-1 sm:inline-flex" aria-hidden="true">
-                  <span className="h-3 w-3 rounded-full border-2 border-[#1e293b] bg-[#F59E0B]" />
-                  <span className="h-4 w-0.5 bg-[#1e293b]/40" />
-                  <span className="h-3 w-3 rounded-full border-2 border-[#1e293b] bg-[#F59E0B]" />
-                </span>
-                <button
-                  type="button"
-                  onClick={handleRandomCoordi}
-                  className="toy-block-hud inline-flex h-11 items-center gap-1.5 bg-gradient-to-b from-[#FDE047] to-[#F59E0B] px-4 text-sm font-bold text-[#1e293b]"
-                >
-                  <Dices className="h-5 w-5" aria-hidden="true" />
-                  <span>랜덤 코디</span>
-                </button>
-              </div>
-            </div>
+          <div className="relative flex items-center justify-center gap-2.5 border-b-[4px] border-[#1e293b] bg-gradient-to-r from-[#A7F3D0] via-[#D1FAE5] to-[#A7F3D0] px-4 py-3.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full border-[3px] border-[#1e293b] bg-[#FACC15] shadow-[0_3px_0_#1e293b]">
+              <DoorOpen className="h-5 w-5 text-[#1e293b]" aria-hidden="true" />
+            </span>
+            <p
+              className="font-jua tracking-wide text-white"
+              style={{
+                fontSize: 'clamp(22px, 2.4vw, 28px)',
+                paintOrder: 'stroke fill',
+                WebkitTextStroke: '4px #1e293b',
+                textShadow: '0 3px 0 #1e293b',
+              }}
+            >
+              내 드레스룸 옷장
+            </p>
           </div>
         )}
 

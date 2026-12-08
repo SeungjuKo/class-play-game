@@ -2007,6 +2007,37 @@ html[data-high-contrast="true"] {
   animation: bubble-gentle-float 2.8s ease-in-out infinite;
 }
 
+/* 상점 입장: 내 캐릭터가 '장난감 보물 상점' 문 안으로 통통 뛰어 들어가는 모션 */
+@keyframes run-into-shop {
+  0% {
+    transform: translate(-175px, 14px) scale(1.06) rotate(-6deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  30% {
+    transform: translate(-95px, -16px) scale(1.02) rotate(7deg);
+    opacity: 1;
+  }
+  52% {
+    transform: translate(-32px, 10px) scale(0.92) rotate(-5deg);
+    opacity: 1;
+  }
+  76% {
+    transform: translate(6px, -12px) scale(0.76) rotate(6deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(22px, 4px) scale(0.42) rotate(0deg);
+    opacity: 0;
+  }
+}
+
+.animate-run-into-shop {
+  animation: run-into-shop 0.62s cubic-bezier(0.25, 0.9, 0.35, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-idle-bob,
   .animate-celebrate-jump,

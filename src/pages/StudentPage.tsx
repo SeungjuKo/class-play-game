@@ -273,7 +273,10 @@ export function StudentPage({
 
     const t1 = window.setTimeout(() => {
       setLobbyTransition({ target, phase: 'cover' });
-    }, 240);
+    }, 220);
+
+    const coverMs = target === 'shop' ? 820 : 560;
+    const totalMs = target === 'shop' ? 1080 : 840;
 
     const t2 = window.setTimeout(() => {
       if (target === 'solo') {
@@ -285,12 +288,12 @@ export function StudentPage({
         setRoomDoorOpen(true);
       }
       setLobbyTransition({ target, phase: 'reveal' });
-    }, 560);
+    }, coverMs);
 
     const t3 = window.setTimeout(() => {
       setLobbyTransition(null);
       transitionTimersRef.current = [];
-    }, 840);
+    }, totalMs);
 
     transitionTimersRef.current = [t1, t2, t3];
   };
@@ -719,24 +722,77 @@ export function StudentPage({
 
     if (target === 'shop') {
       return (
-        <div className="pointer-events-none fixed inset-0 z-[70] overflow-hidden">
-          {/* 좌/우 드레스룸 커튼 */}
-          <div
-            className={`absolute inset-y-0 left-0 w-1/2 border-r-[4px] border-[#1e293b] bg-gradient-to-b from-[#A7F3D0] to-[#34D399] ${
-              isReveal ? 'animate-lobby-curtain-left-open' : 'animate-lobby-awning-drop'
-            }`}
-          />
-          <div
-            className={`absolute inset-y-0 right-0 w-1/2 border-l-[4px] border-[#1e293b] bg-gradient-to-b from-[#A7F3D0] to-[#34D399] ${
-              isReveal ? 'animate-lobby-curtain-right-open' : 'animate-lobby-awning-drop'
-            }`}
-          />
-          {/* 상단 빨간 줄무늬 차양막 */}
-          <div
-            className={`shop-awning-stripes absolute top-0 right-0 left-0 h-20 border-b-[5px] border-[#1e293b] shadow-[0_8px_0_rgba(30,41,59,0.3)] sm:h-24 ${
-              isReveal ? 'animate-lobby-awning-up' : 'animate-lobby-awning-drop'
-            }`}
-          />
+        <div
+          className={`toy-sky-bg pointer-events-none fixed inset-0 z-[70] flex flex-col items-center justify-center overflow-hidden px-4 ${
+            isReveal ? 'animate-lobby-overlay-fade-out' : ''
+          }`}
+        >
+          {/* 우리 앱 분위기의 장난감 보물 상점 건물 + 간판 + 뛰어 들어가는 내 캐릭터 */}
+          <div className="animate-pop-in relative flex w-full max-w-md flex-col items-center">
+            {/* 상단 장난감 간판: '장난감 보물 상점' */}
+            <div className="relative z-20 -mb-3 rounded-[22px] border-[4px] border-[#1e293b] bg-gradient-to-b from-[#FDE047] to-[#F59E0B] px-6 py-2 shadow-[0_6px_0_#1e293b]">
+              <span
+                className="font-jua tracking-wide text-white"
+                style={{
+                  fontSize: 'clamp(24px, 3.6vw, 34px)',
+                  paintOrder: 'stroke fill',
+                  WebkitTextStroke: '5px #1e293b',
+                  textShadow: '0 4px 0 #1e293b',
+                }}
+              >
+                장난감 보물 상점
+              </span>
+            </div>
+
+            {/* 빨간·흰색 줄무늬 물결 차양막 */}
+            <svg
+              viewBox="0 0 400 46"
+              className="relative z-20 block h-11 w-full drop-shadow-[0_4px_0_rgba(30,41,59,0.28)]"
+              aria-hidden="true"
+            >
+              {Array.from({ length: 8 }).map((_, idx) => {
+                const x = idx * 50;
+                return (
+                  <path
+                    key={idx}
+                    d={`M${x} 0 H${x + 50} V22 A25 20 0 0 1 ${x} 22 Z`}
+                    fill={idx % 2 === 0 ? '#EF4444' : '#FFFFFF'}
+                    stroke="#1e293b"
+                    strokeWidth="3.2"
+                  />
+                );
+              })}
+            </svg>
+
+            {/* 상점 건물 외벽 + 아치형 입구 문 + 반짝이는 실내 */}
+            <div className="relative -mt-3 flex h-56 w-[92%] items-end justify-center overflow-hidden rounded-b-[28px] border-[4px] border-t-0 border-[#1e293b] bg-gradient-to-b from-[#FFFFFF] to-[#E0F2FE] shadow-[0_10px_0_#1e293b] sm:h-64">
+              {/* 좌우 쇼윈도 창문 */}
+              <div className="absolute top-9 left-5 h-16 w-14 rounded-2xl border-[3px] border-[#1e293b] bg-[#FEF08A] sm:left-7 sm:w-16" />
+              <div className="absolute top-9 right-5 h-16 w-14 rounded-2xl border-[3px] border-[#1e293b] bg-[#A7F3D0] sm:right-7 sm:w-16" />
+
+              {/* 중앙 아치형 상점 입구 */}
+              <div className="relative flex h-44 w-36 items-end justify-center overflow-hidden rounded-t-[999px] border-[4px] border-b-0 border-[#1e293b] bg-gradient-to-b from-[#FEF08A] via-[#FFFBEB] to-[#FDE68A] sm:h-48 sm:w-40">
+                <Sparkles className="absolute top-6 left-5 h-6 w-6 text-[#F59E0B]" />
+                <Sparkles className="absolute top-10 right-5 h-5 w-5 text-[#EC4899]" />
+              </div>
+
+              {/* 내 3D 캐릭터가 왼쪽에서 상점 입구 안으로 통통 뛰어 들어가는 애니메이션! */}
+              {loggedInProfile && (
+                <div className="animate-run-into-shop absolute bottom-1 left-1/2 z-30 -translate-x-1/2">
+                  <StudentAvatar
+                    student={loggedInProfile}
+                    size={124}
+                    mood="jumping"
+                    highlighted
+                    hideShadow
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* 바닥 초록 잔디 */}
+            <div className="-mt-2 h-6 w-[108%] rounded-full border-[4px] border-[#1e293b] bg-[#4ADE80] shadow-[0_5px_0_#1e293b]" />
+          </div>
         </div>
       );
     }
@@ -1023,22 +1079,37 @@ export function StudentPage({
                           aria-hidden="true"
                         />
                         {(student.statusMessage || student.todayMood) && (
-                          <div className="relative z-20 -mb-2 flex max-w-[94%] flex-wrap items-center justify-center gap-1.5 rounded-2xl border-[3px] border-[#1e293b] bg-white px-3 py-1 text-sm font-bold text-[#1e293b] shadow-[0_3px_0_#1e293b] sm:text-base">
-                            {getMoodOption(student.todayMood) && (
-                              <span
-                                className="rounded-full border-2 border-[#1e293b] px-2 py-0.5 text-xs font-extrabold text-[#1e293b]"
-                                style={{ backgroundColor: getMoodOption(student.todayMood)!.color }}
+                          <div
+                            className="animate-bubble-gentle-float relative z-20 mb-2 max-w-[94%]"
+                            style={{ animationDelay: `${idx * 0.45}s` }}
+                          >
+                            <div className="animate-bubble-elastic-pop relative flex flex-wrap items-center justify-center gap-1.5 rounded-[22px] border-[3px] border-[#1e293b] bg-gradient-to-b from-[#FFFFFF] via-[#FFFDF2] to-[#FEF9C3] px-3.5 py-1.5 text-sm font-bold text-[#1e293b] shadow-[0_4px_0_#1e293b,inset_0_2px_0_rgba(255,255,255,0.95)] sm:text-base">
+                              {getMoodOption(student.todayMood) && (
+                                <span
+                                  className="rounded-full border-2 border-[#1e293b] px-2 py-0.5 text-xs font-extrabold text-[#1e293b]"
+                                  style={{ backgroundColor: getMoodOption(student.todayMood)!.color }}
+                                >
+                                  {getMoodOption(student.todayMood)!.badge}
+                                </span>
+                              )}
+                              {student.statusMessage && (
+                                <span className="font-jua truncate">{student.statusMessage}</span>
+                              )}
+                              <svg
+                                viewBox="0 0 28 18"
+                                className="pointer-events-none absolute -bottom-[14px] left-1/2 h-3.5 w-6 -translate-x-1/2"
+                                aria-hidden="true"
                               >
-                                {getMoodOption(student.todayMood)!.badge}
-                              </span>
-                            )}
-                            {student.statusMessage && (
-                              <span className="truncate">{student.statusMessage}</span>
-                            )}
-                            <span
-                              className="absolute -bottom-2 left-1/2 h-3.5 w-3.5 -translate-x-1/2 rotate-45 border-r-[3px] border-b-[3px] border-[#1e293b] bg-white"
-                              aria-hidden="true"
-                            />
+                                <path
+                                  d="M 4 0 Q 10 12 20 15 Q 15 8 19 0 Z"
+                                  fill="#FEF9C3"
+                                  stroke="#1e293b"
+                                  strokeWidth="3.2"
+                                  strokeLinejoin="round"
+                                />
+                                <line x1="6" y1="0" x2="18" y2="0" stroke="#FEF9C3" strokeWidth="4" />
+                              </svg>
+                            </div>
                           </div>
                         )}
                         <div className="relative z-10 flex flex-1 items-center justify-center">
