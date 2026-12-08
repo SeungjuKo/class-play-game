@@ -11,6 +11,7 @@ import {
   disposeObject3D,
   makeStandardMat,
 } from '../avatar3d/avatarBuilder';
+import { attachResponsiveResize } from '../gameEngine/toyEngine3d';
 import type { SoloGameProps } from './SoloRunner3D';
 
 type MoleKind = 'slime' | 'king' | 'bomb';
@@ -129,10 +130,10 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
       return;
     }
 
-    const canvasHeight = 380;
     const width = Math.max(300, container.clientWidth || 640);
+    const height = Math.max(320, container.clientHeight || 480);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, canvasHeight);
+    renderer.setSize(width, height, false);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -140,7 +141,7 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(42, width / canvasHeight, 0.1, 60);
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 60);
     const baseCamPos = new THREE.Vector3(0, 5.8, 6.4);
     camera.position.copy(baseCamPos);
     camera.lookAt(0, 0.3, 0);
@@ -314,14 +315,7 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
 
     renderer.domElement.addEventListener('pointerdown', handlePointerDown);
 
-    const handleResize = () => {
-      if (!container) return;
-      const nextW = Math.max(300, container.clientWidth || 640);
-      camera.aspect = nextW / canvasHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(nextW, canvasHeight);
-    };
-    window.addEventListener('resize', handleResize);
+    const detachResize = attachResponsiveResize(container, camera, renderer);
 
     let rafId = 0;
     let prevNow = performance.now();
@@ -448,7 +442,7 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
       cancelAnimationFrame(rafId);
       cheerRig.cancelFaceLoad();
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
-      window.removeEventListener('resize', handleResize);
+      detachResize();
       disposeObject3D(scene);
       renderer.dispose();
       if (renderer.domElement.parentElement === container) {
@@ -458,7 +452,7 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
   }, [student]);
 
   return (
-    <div className="toy-card flex flex-col gap-3 p-4">
+    <div className="toy-card flex min-h-0 flex-1 flex-col gap-2.5 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--border)] pb-2.5">
         <span
           key={hitNotice}
@@ -481,10 +475,10 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#ECFDF5]">
+      <div className="min-h-[320px] flex-1 overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#ECFDF5]">
         <div
           ref={containerRef}
-          className="h-[380px] w-full touch-none cursor-pointer"
+          className="h-full w-full touch-none cursor-pointer"
           aria-label="3D 메이플 슬라임 팡팡 게임 화면"
         />
       </div>

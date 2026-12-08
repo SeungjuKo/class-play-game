@@ -17,6 +17,7 @@ import {
   makeStandardMat,
 } from '../avatar3d/avatarBuilder';
 import {
+  attachResponsiveResize,
   CinemachineRig,
   createDizzyStarsRig,
   HitFlashManager,
@@ -134,10 +135,10 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
       return;
     }
 
-    const canvasHeight = 360;
     const width = Math.max(300, container.clientWidth || 640);
+    const height = Math.max(320, container.clientHeight || 480);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, canvasHeight);
+    renderer.setSize(width, height, false);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -153,7 +154,7 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
       fogDensity: 0.018,
     });
 
-    const camera = new THREE.PerspectiveCamera(46, width / canvasHeight, 0.1, 80);
+    const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 80);
     const cinemachine = new CinemachineRig(
       camera,
       new THREE.Vector3(0, 3.2, 8.9),
@@ -294,14 +295,7 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
     };
     renderer.domElement.addEventListener('pointerdown', handleCanvasPointer);
 
-    const handleResize = () => {
-      if (!container) return;
-      const nextW = Math.max(300, container.clientWidth || 640);
-      camera.aspect = nextW / canvasHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(nextW, canvasHeight);
-    };
-    window.addEventListener('resize', handleResize);
+    const detachResize = attachResponsiveResize(container, camera, renderer);
 
     let rafId = 0;
     let prevNow = performance.now();
@@ -557,7 +551,7 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
       rig.cancelFaceLoad();
       particles.dispose();
       renderer.domElement.removeEventListener('pointerdown', handleCanvasPointer);
-      window.removeEventListener('resize', handleResize);
+      detachResize();
       disposeObject3D(scene);
       renderer.dispose();
       if (renderer.domElement.parentElement === container) {
@@ -568,7 +562,7 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
 
   return (
     <div
-      className={`toy-card flex flex-col gap-3 p-4 transition-all ${
+      className={`toy-card flex min-h-0 flex-1 flex-col gap-2.5 p-3 transition-all ${
         fever ? 'fever-rainbow-frame' : ''
       }`}
     >
@@ -614,11 +608,11 @@ export function SoloCatch3D({ student, muted, onFinish }: SoloGameProps) {
       </div>
 
       <div
-        className={`relative overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#7DD3FC] ${
+        className={`relative min-h-[320px] flex-1 overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#7DD3FC] ${
           fever ? 'fever-rainbow-frame' : ''
         }`}
       >
-        <div ref={containerRef} className="h-[360px] w-full touch-none" />
+        <div ref={containerRef} className="h-full w-full touch-none" />
 
         {popups.map((popup) => (
           <div

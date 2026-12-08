@@ -17,6 +17,7 @@ import {
   makeStandardMat,
 } from '../avatar3d/avatarBuilder';
 import {
+  attachResponsiveResize,
   CinemachineRig,
   HitFlashManager,
   RigidBodyWorld,
@@ -152,10 +153,10 @@ export function SoloBumper3D({ student, muted, onFinish }: SoloGameProps) {
       return;
     }
 
-    const canvasHeight = 360;
     const width = Math.max(300, container.clientWidth || 640);
+    const height = Math.max(320, container.clientHeight || 480);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, canvasHeight);
+    renderer.setSize(width, height, false);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -171,7 +172,7 @@ export function SoloBumper3D({ student, muted, onFinish }: SoloGameProps) {
       fogDensity: 0.016,
     });
 
-    const camera = new THREE.PerspectiveCamera(48, width / canvasHeight, 0.1, 80);
+    const camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 80);
     const cinemachine = new CinemachineRig(
       camera,
       new THREE.Vector3(0, 7.6, 8.8),
@@ -590,14 +591,7 @@ export function SoloBumper3D({ student, muted, onFinish }: SoloGameProps) {
 
     rafId = window.requestAnimationFrame(animate);
 
-    const handleResize = () => {
-      if (!container) return;
-      const w = Math.max(300, container.clientWidth);
-      camera.aspect = w / canvasHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, canvasHeight);
-    };
-    window.addEventListener('resize', handleResize);
+    const detachResize = attachResponsiveResize(container, camera, renderer);
 
     return () => {
       cancelAnimationFrame(rafId);
@@ -605,7 +599,7 @@ export function SoloBumper3D({ student, muted, onFinish }: SoloGameProps) {
       particles.dispose();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('resize', handleResize);
+      detachResize();
       disposeObject3D(scene);
       renderer.dispose();
       if (renderer.domElement.parentElement === container) {
@@ -615,7 +609,7 @@ export function SoloBumper3D({ student, muted, onFinish }: SoloGameProps) {
   }, [student]);
 
   return (
-    <div className={`toy-card flex flex-col gap-3 p-4 transition-all ${fever ? 'fever-rainbow-frame' : ''}`}>
+    <div className={`toy-card flex min-h-0 flex-1 flex-col gap-2.5 p-3 transition-all ${fever ? 'fever-rainbow-frame' : ''}`}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--border)] pb-2.5">
         <div className="flex items-center gap-2">
           <span className="font-jua text-sm font-bold text-[var(--muted)]">
@@ -646,10 +640,10 @@ export function SoloBumper3D({ student, muted, onFinish }: SoloGameProps) {
         </div>
       </div>
 
-      <div className={`relative overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#A5F3FC] ${fever ? 'fever-rainbow-frame' : ''}`}>
+      <div className={`relative min-h-[320px] flex-1 overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#A5F3FC] ${fever ? 'fever-rainbow-frame' : ''}`}>
         <div
           ref={containerRef}
-          className="h-[360px] w-full cursor-pointer touch-none"
+          className="h-full w-full cursor-pointer touch-none"
           aria-label="3D 범퍼 아레나 팡팡 — 화면을 터치해 젤리 봇을 밀어내요"
         />
 

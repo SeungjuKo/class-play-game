@@ -289,7 +289,7 @@ export function SoloMemory3D({ student, muted, onFinish }: SoloGameProps) {
   const currentEstimatedScore = Math.max(80, 300 - moves * 10);
 
   return (
-    <div className="toy-card relative flex flex-col gap-3 p-4">
+    <div className="toy-card relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
       <ConfettiBurst triggerKey={confettiKey} />
 
       {/* 상단 HUD */}

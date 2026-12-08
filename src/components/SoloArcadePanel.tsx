@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Gamepad2,
+  Maximize2,
+  Minimize2,
   Play,
   RotateCcw,
   ShoppingBag,
@@ -244,6 +246,39 @@ export function SoloArcadePanel({
     loadSoloHighScores(),
   );
   const [confettiKey, setConfettiKey] = useState<number>(0);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const stageOverlayRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        const target = stageOverlayRef.current ?? document.documentElement;
+        if (target.requestFullscreen) {
+          await target.requestFullscreen();
+        }
+      }
+    } catch {
+      // 일부 모바일 브라우저는 Fullscreen API 미지원 (이미 풀-뷰포트 오버레이로 꽉 차 있음)
+    }
+  };
+
+  const exitActiveGame = () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+    setActiveGameId(null);
+    setFinishState(null);
+  };
 
   // 실제 3D 게임 플레이 중인지 여부를 상위에 알림
   const isPlayingGame = activeGameId !== null && finishState === null;
@@ -400,100 +435,121 @@ export function SoloArcadePanel({
     );
   }
 
-  // 2) 실제 3D 미니게임 플레이 화면
+  // 2) 실제 3D 미니게임 플레이 화면 (화면 100% 꽉 차는 몰입형 풀-뷰포트 오버레이 + 전체화면 토글)
   if (activeGameId) {
     return (
-      <section className="mx-auto max-w-4xl">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5">
+      <div
+        ref={stageOverlayRef}
+        className="fixed inset-0 z-50 flex flex-col gap-2 overflow-hidden bg-[var(--bg)] p-2 sm:p-3"
+      >
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#1e293b] bg-[var(--surface)] px-3.5 py-2 shadow-[0_3px_0_#1e293b]">
           <div className="flex items-center gap-2">
-            <span className="rounded border border-[#18181B] bg-[var(--accent)] px-2 py-0.5 text-xs font-extrabold text-white">
+            <span className="font-hud rounded-xl border-2 border-[#1e293b] bg-[var(--accent)] px-2.5 py-0.5 text-xs text-white">
               {activeMeta?.code}
             </span>
-            <h2 className="text-sm font-extrabold text-[var(--text)] sm:text-base">
+            <h2 className="text-base font-bold text-[var(--text)] sm:text-lg">
               {activeMeta?.title}
             </h2>
-            <span className="hidden text-xs font-semibold text-[var(--muted)] sm:inline">
+            <span className="hidden text-xs font-bold text-[var(--muted)] sm:inline">
               · {student.name}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveGameId(null);
-              setFinishState(null);
-            }}
-            className="inline-flex min-h-[36px] items-center gap-1 rounded border border-[var(--border)] bg-[var(--bg)] px-3 py-1 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>게임 목록</span>
-          </button>
+
+          <div className="flex items-center gap-2">
+            {typeof document !== 'undefined' &&
+              typeof document.documentElement.requestFullscreen === 'function' && (
+                <button
+                  type="button"
+                  onClick={() => void toggleFullscreen()}
+                  className="toy-btn inline-flex min-h-[38px] items-center gap-1.5 bg-[var(--accent-soft)] px-3 py-1 text-xs font-bold text-[var(--accent)]"
+                >
+                  {isFullscreen ? (
+                    <Minimize2 className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>{isFullscreen ? '창 크기' : '전체화면'}</span>
+                </button>
+              )}
+
+            <button
+              type="button"
+              onClick={exitActiveGame}
+              className="toy-btn inline-flex min-h-[38px] items-center gap-1 bg-[var(--bg)] px-3 py-1 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-subtle)]"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>나가기</span>
+            </button>
+          </div>
         </div>
 
-        {activeGameId === 'runner' && (
-          <SoloRunner3D
-            key={`runner-${playKey}`}
-            student={student}
-            muted={muted}
-            onFinish={handleFinishGame}
-          />
-        )}
-        {activeGameId === 'whack' && (
-          <SoloWhack3D
-            key={`whack-${playKey}`}
-            student={student}
-            muted={muted}
-            onFinish={handleFinishGame}
-          />
-        )}
-        {activeGameId === 'catch' && (
-          <SoloCatch3D
-            key={`catch-${playKey}`}
-            student={student}
-            muted={muted}
-            onFinish={handleFinishGame}
-          />
-        )}
-        {activeGameId === 'stack' && (
-          <SoloStack3D
-            key={`stack-${playKey}`}
-            student={student}
-            muted={muted}
-            onFinish={handleFinishGame}
-          />
-        )}
-        {activeGameId === 'memory' && (
-          <SoloMemory3D
-            key={`memory-${playKey}`}
-            student={student}
-            muted={muted}
-            onFinish={handleFinishGame}
-          />
-        )}
-        {activeGameId === 'meteor' && (
-          <SoloMeteor3D
-            key={`meteor-${playKey}`}
-            student={student}
-            muted={muted}
-            onFinish={handleFinishGame}
-          />
-        )}
-        {activeGameId === 'bumper' && (
-          <SoloBumper3D
-            key={`bumper-${playKey}`}
-            student={student}
-            muted={muted}
-            onFinish={handleFinishGame}
-          />
-        )}
-        {activeGameId === 'slide' && (
-          <SoloSlide3D
-            key={`slide-${playKey}`}
-            student={student}
-            muted={muted}
-            onFinish={handleFinishGame}
-          />
-        )}
-      </section>
+        <div className="flex min-h-0 flex-1 flex-col">
+          {activeGameId === 'runner' && (
+            <SoloRunner3D
+              key={`runner-${playKey}`}
+              student={student}
+              muted={muted}
+              onFinish={handleFinishGame}
+            />
+          )}
+          {activeGameId === 'whack' && (
+            <SoloWhack3D
+              key={`whack-${playKey}`}
+              student={student}
+              muted={muted}
+              onFinish={handleFinishGame}
+            />
+          )}
+          {activeGameId === 'catch' && (
+            <SoloCatch3D
+              key={`catch-${playKey}`}
+              student={student}
+              muted={muted}
+              onFinish={handleFinishGame}
+            />
+          )}
+          {activeGameId === 'stack' && (
+            <SoloStack3D
+              key={`stack-${playKey}`}
+              student={student}
+              muted={muted}
+              onFinish={handleFinishGame}
+            />
+          )}
+          {activeGameId === 'memory' && (
+            <SoloMemory3D
+              key={`memory-${playKey}`}
+              student={student}
+              muted={muted}
+              onFinish={handleFinishGame}
+            />
+          )}
+          {activeGameId === 'meteor' && (
+            <SoloMeteor3D
+              key={`meteor-${playKey}`}
+              student={student}
+              muted={muted}
+              onFinish={handleFinishGame}
+            />
+          )}
+          {activeGameId === 'bumper' && (
+            <SoloBumper3D
+              key={`bumper-${playKey}`}
+              student={student}
+              muted={muted}
+              onFinish={handleFinishGame}
+            />
+          )}
+          {activeGameId === 'slide' && (
+            <SoloSlide3D
+              key={`slide-${playKey}`}
+              student={student}
+              muted={muted}
+              onFinish={handleFinishGame}
+            />
+          )}
+        </div>
+      </div>
     );
   }
 

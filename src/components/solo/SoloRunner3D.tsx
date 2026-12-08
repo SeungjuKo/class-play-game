@@ -19,6 +19,7 @@ import {
   makeStandardMat,
 } from '../avatar3d/avatarBuilder';
 import {
+  attachResponsiveResize,
   CinemachineRig,
   createDizzyStarsRig,
   HitFlashManager,
@@ -217,10 +218,10 @@ export function SoloRunner3D({ student, muted, onFinish }: SoloGameProps) {
       return;
     }
 
-    const canvasHeight = 360;
     const width = Math.max(300, container.clientWidth || 640);
+    const height = Math.max(320, container.clientHeight || 480);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, canvasHeight);
+    renderer.setSize(width, height, false);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -236,7 +237,7 @@ export function SoloRunner3D({ student, muted, onFinish }: SoloGameProps) {
       fogDensity: 0.02,
     });
 
-    const camera = new THREE.PerspectiveCamera(50, width / canvasHeight, 0.1, 80);
+    const camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 80);
     const cinemachine = new CinemachineRig(
       camera,
       new THREE.Vector3(0, 4.1, 6.2),
@@ -821,20 +822,13 @@ export function SoloRunner3D({ student, muted, onFinish }: SoloGameProps) {
 
     rafId = window.requestAnimationFrame(animate);
 
-    const handleResize = () => {
-      if (!container) return;
-      const w = Math.max(300, container.clientWidth);
-      camera.aspect = w / canvasHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, canvasHeight);
-    };
-    window.addEventListener('resize', handleResize);
+    const detachResize = attachResponsiveResize(container, camera, renderer);
 
     return () => {
       cancelAnimationFrame(rafId);
       rig.cancelFaceLoad();
       particles.dispose();
-      window.removeEventListener('resize', handleResize);
+      detachResize();
       disposeObject3D(scene);
       renderer.dispose();
       if (renderer.domElement.parentElement === container) {
@@ -845,7 +839,7 @@ export function SoloRunner3D({ student, muted, onFinish }: SoloGameProps) {
 
   return (
     <div
-      className={`toy-card flex flex-col gap-3 p-4 transition-all ${
+      className={`toy-card flex min-h-0 flex-1 flex-col gap-2.5 p-3 transition-all ${
         fever ? 'fever-rainbow-frame' : ''
       }`}
     >
@@ -893,14 +887,14 @@ export function SoloRunner3D({ student, muted, onFinish }: SoloGameProps) {
 
       {/* 3D 러너 캔버스 */}
       <div
-        className={`relative overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#BAE6FD] ${
+        className={`relative min-h-[320px] flex-1 overflow-hidden rounded-[20px] border-[3px] border-[#1e293b] bg-[#BAE6FD] ${
           fever ? 'fever-rainbow-frame' : ''
         }`}
       >
         <div
           ref={containerRef}
           onPointerDown={triggerJump}
-          className="h-[360px] w-full cursor-pointer touch-none"
+          className="h-full w-full cursor-pointer touch-none"
           aria-label="3D 황금 달리기 화면 — 터치하면 점프합니다"
         />
 

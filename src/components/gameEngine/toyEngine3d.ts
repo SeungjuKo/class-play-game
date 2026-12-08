@@ -524,3 +524,37 @@ export function createDizzyStarsRig(): THREE.Group {
   group.visible = false;
   return group;
 }
+
+// =============================================================================
+// 8. 반응형 풀스크린 3D 캔버스 리사이즈 옵저버 (ResizeObserver + window resize)
+// =============================================================================
+export function attachResponsiveResize(
+  container: HTMLElement,
+  camera: THREE.PerspectiveCamera,
+  renderer: THREE.WebGLRenderer,
+): () => void {
+  const syncSize = () => {
+    const w = Math.max(300, container.clientWidth);
+    const h = Math.max(300, container.clientHeight);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+  };
+
+  syncSize();
+  window.addEventListener('resize', syncSize);
+
+  let ro: ResizeObserver | null = null;
+  if (typeof ResizeObserver !== 'undefined') {
+    ro = new ResizeObserver(syncSize);
+    ro.observe(container);
+  }
+
+  return () => {
+    window.removeEventListener('resize', syncSize);
+    ro?.disconnect();
+  };
+}
+
