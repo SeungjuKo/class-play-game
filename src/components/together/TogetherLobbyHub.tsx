@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   Bot,
   Delete,
+  Maximize2,
+  Minimize2,
   Monitor,
   Play,
   Smartphone,
@@ -18,6 +20,7 @@ import {
   createTogetherStudentChannel,
   profileToTogetherPlayer,
   TOGETHER_GAMES,
+  type LobbyEmoteKind,
   type PartyActionPayload,
   type TogetherGameId,
   type TogetherLiveMeta,
@@ -78,6 +81,42 @@ export function TogetherLobbyHub({
   const hostStateRef = useRef<TogetherRoomState>(hostState);
   hostStateRef.current = hostState;
   const hostActionQueueRef = useRef<QueuedPartyAction[]>([]);
+  const hostStageRef = useRef<HTMLDivElement | null>(null);
+  const [isHostFullscreen, setIsHostFullscreen] = useState(false);
+
+  // 학생 대기실 가상 조이스틱 & 감정표현 상태
+  const [joyKnob, setJoyKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [lastEmoteLabel, setLastEmoteLabel] = useState<string>('조이스틱으로 뛰어다니고 버튼을 눌러봐요!');
+  const [avatarEmoteAnim, setAvatarEmoteAnim] = useState<LobbyEmoteKind | null>(null);
+  const joyDragRef = useRef<{ active: boolean; cx: number; cy: number; lastSentAt: number }>({
+    active: false,
+    cx: 0,
+    cy: 0,
+    lastSentAt: 0,
+  });
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsHostFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const toggleHostFullscreen = async () => {
+    playSoundEffect('pop', muted);
+    const el = hostStageRef.current;
+    if (!el) return;
+    try {
+      if (!document.fullscreenElement) {
+        await el.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // 일부 모바일 Safari 미지원 시 무시
+    }
+  };
 
   // 학생 채널 연결 (입구 A 입장 시)
   useEffect(() => {
@@ -309,6 +348,39 @@ export function TogetherLobbyHub({
       playerId: student.id,
       action,
     });
+  };
+
+  const triggerStudentLobbyEmote = (emote: LobbyEmoteKind, label: string) => {
+    playSoundEffect(emote === 'backflip' || emote === 'jump' ? 'boost' : 'pop', muted);
+    setLastEmoteLabel(label);
+    setAvatarEmoteAnim(emote);
+    handleStudentSendAction({ kind: 'LOBBY_EMOTE', emote });
+    window.setTimeout(() => {
+      setAvatarEmoteAnim((prev) => (prev === emote ? null : prev));
+    }, 900);
+  };
+
+  const updateJoystickFromPointer = (clientX: number, clientY: number, forceSend = false) => {
+    const st = joyDragRef.current;
+    const maxR = 46;
+    const rawDx = clientX - st.cx;
+    const rawDy = clientY - st.cy;
+    const dist = Math.hypot(rawDx, rawDy);
+    const clamped = Math.min(maxR, dist);
+    const ang = Math.atan2(rawDy, rawDx);
+    const kx = dist > 1 ? Math.cos(ang) * clamped : 0;
+    const ky = dist > 1 ? Math.sin(ang) * clamped : 0;
+    setJoyKnob({ x: kx, y: ky });
+
+    const now = performance.now();
+    if (forceSend || now - st.lastSentAt >= 120) {
+      st.lastSentAt = now;
+      handleStudentSendAction({
+        kind: 'LOBBY_MOVE',
+        dx: Number((kx / maxR).toFixed(2)),
+        dz: Number((ky / maxR).toFixed(2)),
+      });
+    }
   };
 
   // ======================== 1) 듀얼 입구 선택 화면 ========================
@@ -585,32 +657,159 @@ export function TogetherLobbyHub({
           <div />
         </header>
 
-        <div className="toy-block mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col items-center justify-center gap-4 bg-gradient-to-b from-[#E0F2FE] via-[#FFFFFF] to-[#FEF9C3] p-6 text-center">
-          <div className="animate-bubble-gentle-float rounded-[24px] border-[3.5px] border-[#1e293b] bg-[#FEF08A] px-6 py-2.5 shadow-[0_5px_0_#1e293b]">
-            <p className="font-jua text-xl text-[#1e293b] sm:text-2xl">
-              선생님이 게임을 고르고 있어요!
+        <div className="toy-block mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col justify-between gap-4 bg-gradient-to-b from-[#E0F2FE] via-[#FFFFFF] to-[#FEF9C3] p-4 sm:p-6">
+          {/* 상단 안내 말풍선 + 내 캐릭터 미니 상태 */}
+          <div className="flex flex-col items-center gap-2 text-center">
+            <div className="animate-bubble-gentle-float rounded-[22px] border-[3.5px] border-[#1e293b] bg-[#FEF08A] px-5 py-2 shadow-[0_4px_0_#1e293b]">
+              <p className="font-jua text-lg text-[#1e293b] sm:text-2xl">
+                {lastEmoteLabel}
+              </p>
+            </div>
+            <p className="text-xs font-extrabold text-[#475569]">
+              전자칠판 화면을 보며 내 캐릭터를 움직이고 놀아 보세요!
             </p>
           </div>
 
-          <StudentAvatar student={student} size={210} mood="excited" highlighted hideShadow />
+          {/* 3단 실시간 조종 컨트롤러: 좌측 360° 조이스틱 | 중앙 내 캐릭터 | 우측 5종 액션 버튼 */}
+          <div className="grid min-h-0 flex-1 grid-cols-1 items-center gap-4 md:grid-cols-[1fr_auto_1.2fr]">
+            {/* 좌측: 360도 가상 조이스틱 (앞·뒤·좌·우 자유 이동) */}
+            <div className="flex flex-col items-center justify-center gap-2">
+              <div
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  joyDragRef.current = {
+                    active: true,
+                    cx: rect.left + rect.width / 2,
+                    cy: rect.top + rect.height / 2,
+                    lastSentAt: 0,
+                  };
+                  updateJoystickFromPointer(e.clientX, e.clientY, true);
+                }}
+                onPointerMove={(e) => {
+                  if (!joyDragRef.current.active) return;
+                  e.preventDefault();
+                  updateJoystickFromPointer(e.clientX, e.clientY, false);
+                }}
+                onPointerUp={() => {
+                  if (!joyDragRef.current.active) return;
+                  joyDragRef.current.active = false;
+                  setJoyKnob({ x: 0, y: 0 });
+                  handleStudentSendAction({ kind: 'LOBBY_MOVE', dx: 0, dz: 0 });
+                }}
+                onPointerCancel={() => {
+                  joyDragRef.current.active = false;
+                  setJoyKnob({ x: 0, y: 0 });
+                  handleStudentSendAction({ kind: 'LOBBY_MOVE', dx: 0, dz: 0 });
+                }}
+                style={{ touchAction: 'none', userSelect: 'none' }}
+                className="relative flex h-40 w-40 cursor-grab items-center justify-center rounded-full border-[5px] border-[#1e293b] bg-gradient-to-b from-[#BAE6FD] to-[#7DD3FC] shadow-[0_7px_0_#1e293b,inset_0_4px_0_rgba(255,255,255,0.65)] active:cursor-grabbing sm:h-44 sm:w-44"
+                aria-label="캐릭터 이동 조이스틱"
+              >
+                <span className="pointer-events-none absolute top-2 text-xs font-black text-[#0369A1]">▲</span>
+                <span className="pointer-events-none absolute bottom-2 text-xs font-black text-[#0369A1]">▼</span>
+                <span className="pointer-events-none absolute left-2.5 text-xs font-black text-[#0369A1]">◀</span>
+                <span className="pointer-events-none absolute right-2.5 text-xs font-black text-[#0369A1]">▶</span>
+                <div
+                  className="pointer-events-none flex h-16 w-16 items-center justify-center rounded-full border-[4px] border-[#1e293b] bg-gradient-to-b from-[#FEF08A] to-[#F59E0B] shadow-[0_5px_0_#1e293b]"
+                  style={{
+                    transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)`,
+                  }}
+                >
+                  <span className="font-jua text-sm text-[#1e293b]">이동</span>
+                </div>
+              </div>
+              <span className="rounded-full border-2 border-[#1e293b] bg-white px-3 py-0.5 text-xs font-extrabold text-[#1e293b]">
+                앞 · 뒤 · 좌 · 우 이동
+              </span>
+            </div>
 
-          <span
-            className="font-jua text-3xl text-white sm:text-4xl"
-            style={{
-              paintOrder: 'stroke fill',
-              WebkitTextStroke: '5px #1e293b',
-              textShadow: '0 4px 0 #1e293b',
-            }}
-          >
-            {student.name}
-          </span>
+            {/* 중앙: 내 3D 아바타 리액션 */}
+            <div className="hidden flex-col items-center justify-center gap-1 md:flex">
+              <div
+                className={`transition-transform duration-300 ${
+                  avatarEmoteAnim === 'backflip'
+                    ? '-rotate-180 scale-110'
+                    : avatarEmoteAnim === 'jump'
+                      ? '-translate-y-6 scale-105'
+                      : avatarEmoteAnim === 'laugh' || avatarEmoteAnim === 'cheer'
+                        ? 'scale-110'
+                        : ''
+                }`}
+              >
+                <StudentAvatar
+                  student={student}
+                  size={156}
+                  mood={
+                    avatarEmoteAnim === 'cry'
+                      ? 'oops'
+                      : avatarEmoteAnim
+                        ? 'excited'
+                        : 'idle'
+                  }
+                  highlighted
+                  hideShadow
+                />
+              </div>
+              <span
+                className="font-jua text-2xl text-white"
+                style={{
+                  paintOrder: 'stroke fill',
+                  WebkitTextStroke: '4px #1e293b',
+                  textShadow: '0 3px 0 #1e293b',
+                }}
+              >
+                {student.name}
+              </span>
+            </div>
+
+            {/* 우측: 5종 대형 액션·감정표현 장난감 버튼 */}
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => triggerStudentLobbyEmote('jump', '점프! 팡! ✨')}
+                className="toy-block-hud flex h-16 items-center justify-center gap-1.5 bg-gradient-to-b from-[#86EFAC] to-[#22C55E] text-xl font-black text-white shadow-[0_5px_0_#1e293b] sm:h-18 sm:text-2xl"
+              >
+                <span>점프!</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerStudentLobbyEmote('backflip', '백덤블링! 🤸')}
+                className="toy-block-hud flex h-16 items-center justify-center gap-1.5 bg-gradient-to-b from-[#C4B5FD] to-[#7C3AED] text-xl font-black text-white shadow-[0_5px_0_#1e293b] sm:h-18 sm:text-2xl"
+              >
+                <span>백덤블링!</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerStudentLobbyEmote('laugh', '하하하! 신난다! 😄')}
+                className="toy-block-hud flex h-16 items-center justify-center gap-1.5 bg-gradient-to-b from-[#FDE047] to-[#F59E0B] text-xl font-black text-[#1e293b] shadow-[0_5px_0_#1e293b] sm:h-18 sm:text-2xl"
+              >
+                <span>웃음 😄</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerStudentLobbyEmote('cry', '으앙! 눈물 뚝뚝 😢')}
+                className="toy-block-hud flex h-16 items-center justify-center gap-1.5 bg-gradient-to-b from-[#7DD3FC] to-[#0284C7] text-xl font-black text-white shadow-[0_5px_0_#1e293b] sm:h-18 sm:text-2xl"
+              >
+                <span>눈물 😢</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerStudentLobbyEmote('cheer', '만세! 화이팅! 🙌')}
+                className="toy-block-hud col-span-2 flex h-14 items-center justify-center gap-1.5 bg-gradient-to-b from-[#FDA4AF] to-[#EC4899] text-xl font-black text-white shadow-[0_5px_0_#1e293b]"
+              >
+                <span>만세 흔들기! 🙌</span>
+              </button>
+            </div>
+          </div>
 
           {studentRoomState && studentRoomState.players.length > 0 && (
-            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
               {studentRoomState.players.map((p) => (
                 <span
                   key={p.id}
-                  className="rounded-full border-2 border-[#1e293b] bg-white px-3 py-1 text-xs font-extrabold text-[#1e293b] shadow-[0_2px_0_#1e293b]"
+                  className="rounded-full border-2 border-[#1e293b] bg-white px-3 py-0.5 text-xs font-extrabold text-[#1e293b] shadow-[0_2px_0_#1e293b]"
                 >
                   {p.name}
                 </span>
@@ -622,9 +821,14 @@ export function TogetherLobbyHub({
     );
   }
 
-  // ======================== 4) 입구 B: 선생님 전자칠판 방 ========================
+  // ======================== 4) 입구 B: 선생님 전자칠판 방 (전체화면 지원) ========================
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div
+      ref={hostStageRef}
+      className={`flex min-h-0 flex-1 flex-col gap-3 ${
+        isHostFullscreen ? 'toy-sky-bg h-screen w-screen p-3 sm:p-4' : ''
+      }`}
+    >
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-[24px] border-[4px] border-[#1e293b] bg-white/95 px-3 py-2 shadow-[0_6px_0_#1e293b] sm:px-4">
         <div className="flex items-center gap-2">
           {role === 'teacher' ? (
@@ -687,6 +891,25 @@ export function TogetherLobbyHub({
               경기 중단
             </button>
           )}
+
+          {typeof document !== 'undefined' &&
+            typeof document.documentElement.requestFullscreen === 'function' && (
+              <button
+                type="button"
+                onClick={() => void toggleHostFullscreen()}
+                aria-label={isHostFullscreen ? '전체화면 나가기' : '전자칠판 전체화면'}
+                className="toy-block-hud inline-flex h-11 items-center gap-1.5 bg-[#E0F2FE] px-3.5 text-sm font-bold text-[#0369A1] hover:bg-[#BAE6FD]"
+              >
+                {isHostFullscreen ? (
+                  <Minimize2 className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span className="hidden sm:inline">
+                  {isHostFullscreen ? '창 크기' : '전체화면'}
+                </span>
+              </button>
+            )}
         </div>
       </header>
 
@@ -710,7 +933,10 @@ export function TogetherLobbyHub({
       ) : (
         <>
           <div className="min-h-[210px] flex-1">
-            <TogetherPlayground3D players={hostState.players} />
+            <TogetherPlayground3D
+              players={hostState.players}
+              actionQueueRef={hostActionQueueRef}
+            />
           </div>
 
           <div className="toy-block flex shrink-0 flex-col gap-2.5 bg-white p-3">

@@ -588,8 +588,275 @@ function buildHatMesh(hatId: string): THREE.Group {
       fin.rotation.x = -i * 0.35;
       g.add(fin);
     }
+  } else if (hatId === 'hat-flower-crown') {
+    const vine = new THREE.Mesh(
+      new THREE.TorusGeometry(0.56, 0.045, 8, 24),
+      makeStandardMat('#4ADE80'),
+    );
+    vine.rotation.x = Math.PI / 2;
+    vine.position.y = 0.42;
+    g.add(vine);
+    const colors = ['#F472B6', '#FEF08A', '#FBCFE8', '#38BDF8', '#FB7185', '#FFFFFF'];
+    for (let i = 0; i < 8; i += 1) {
+      const ang = (i / 8) * Math.PI * 2;
+      const flower = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 10, 8),
+        makeStandardMat(colors[i % colors.length], { roughness: 0.35 }),
+      );
+      flower.position.set(Math.cos(ang) * 0.56, 0.46, Math.sin(ang) * 0.56);
+      g.add(flower);
+    }
+  } else if (hatId === 'hat-tiara') {
+    const band = new THREE.Mesh(
+      new THREE.TorusGeometry(0.46, 0.035, 8, 22, Math.PI),
+      makeStandardMat('#FACC15', { metalness: 0.6, roughness: 0.2 }),
+    );
+    band.position.set(0, 0.44, 0.28);
+    g.add(band);
+    for (const [x, h] of [[-0.22, 0.18], [0, 0.3], [0.22, 0.18]] as const) {
+      const spike = new THREE.Mesh(
+        new THREE.ConeGeometry(0.06, h, 5),
+        makeStandardMat('#FACC15', { metalness: 0.6, roughness: 0.2 }),
+      );
+      spike.position.set(x, 0.52 + h * 0.45, 0.36);
+      g.add(spike);
+    }
+    const gem = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.095),
+      makeStandardMat('#EC4899', { emissive: '#F472B6', emissiveIntensity: 0.55 }),
+    );
+    gem.position.set(0, 0.64, 0.42);
+    g.add(gem);
+  } else if (hatId === 'hat-strawberry-beret') {
+    const beret = new THREE.Mesh(
+      new THREE.SphereGeometry(0.62, 18, 14),
+      makeStandardMat('#FB7185', { roughness: 0.55 }),
+    );
+    beret.scale.set(1.12, 0.44, 1.08);
+    beret.position.set(0.08, 0.58, -0.02);
+    beret.rotation.z = -0.18;
+    g.add(beret);
+    const stem = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.18, 6), makeStandardMat('#4ADE80'));
+    stem.position.set(0.14, 0.85, -0.02);
+    g.add(stem);
+  } else if (hatId === 'hat-angel-halo') {
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.42, 0.055, 10, 26),
+      makeStandardMat('#FEF08A', { emissive: '#FACC15', emissiveIntensity: 0.85, roughness: 0.18 }),
+    );
+    halo.rotation.x = Math.PI / 2;
+    halo.position.y = 0.88;
+    g.add(halo);
+  } else if (hatId === 'hat-butterfly-clip') {
+    const clip = new THREE.Group();
+    clip.position.set(0.38, 0.54, 0.28);
+    clip.rotation.set(0.2, 0.3, -0.35);
+    for (const s of [-1, 1]) {
+      const wing = new THREE.Mesh(
+        new THREE.SphereGeometry(0.16, 10, 8),
+        makeStandardMat('#C084FC', { emissive: '#E9D5FF', emissiveIntensity: 0.3 }),
+      );
+      wing.scale.set(1.2, 0.8, 0.3);
+      wing.position.set(s * 0.14, 0.04, 0);
+      clip.add(wing);
+    }
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.16, 4, 8), makeStandardMat('#FACC15'));
+    clip.add(body);
+    g.add(clip);
   }
 
+  return g;
+}
+
+/**
+ * 20종 얼굴 꾸미기 악세사리 3D 메쉬 빌더 (headGroup에 부착)
+ */
+function buildFaceAccessoryMesh(faceId: string | undefined, fz: number): THREE.Group {
+  const g = new THREE.Group();
+  if (!faceId || faceId === 'face-none') return g;
+
+  const frontZ = 0.58 * fz;
+
+  if (
+    faceId === 'face-heart-glasses' ||
+    faceId === 'face-star-glasses' ||
+    faceId === 'face-round-glasses' ||
+    faceId === 'face-cat-glasses' ||
+    faceId === 'face-sun-glasses'
+  ) {
+    const frameColor =
+      faceId === 'face-heart-glasses'
+        ? '#EC4899'
+        : faceId === 'face-star-glasses'
+          ? '#FACC15'
+          : faceId === 'face-cat-glasses'
+            ? '#A855F7'
+            : faceId === 'face-sun-glasses'
+              ? '#0EA5E9'
+              : '#D97706';
+    const frameMat = makeStandardMat(frameColor, { metalness: 0.35, roughness: 0.25 });
+    const lensMat = makeStandardMat(
+      faceId === 'face-sun-glasses' ? '#1E293B' : '#FFFFFF',
+      {
+        transparent: true,
+        opacity: faceId === 'face-sun-glasses' ? 0.72 : 0.28,
+        roughness: 0.15,
+      },
+    );
+    for (const s of [-1, 1]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.025, 8, 20), frameMat);
+      ring.position.set(s * 0.22, 0.06, frontZ + 0.04);
+      g.add(ring);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.13, 18), lensMat);
+      lens.position.set(s * 0.22, 0.06, frontZ + 0.035);
+      g.add(lens);
+      if (faceId === 'face-cat-glasses') {
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.1, 4), frameMat);
+        ear.position.set(s * 0.32, 0.2, frontZ + 0.04);
+        ear.rotation.z = -s * 0.35;
+        g.add(ear);
+      }
+    }
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.03), frameMat);
+    bridge.position.set(0, 0.08, frontZ + 0.04);
+    g.add(bridge);
+    return g;
+  }
+
+  if (faceId === 'face-monocle') {
+    const goldMat = makeStandardMat('#F59E0B', { metalness: 0.65, roughness: 0.2 });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.024, 8, 20), goldMat);
+    ring.position.set(0.22, 0.06, frontZ + 0.05);
+    g.add(ring);
+    const lens = new THREE.Mesh(
+      new THREE.CircleGeometry(0.135, 18),
+      makeStandardMat('#BAE6FD', { transparent: true, opacity: 0.35 }),
+    );
+    lens.position.set(0.22, 0.06, frontZ + 0.045);
+    g.add(lens);
+    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.32, 6), goldMat);
+    chain.position.set(0.36, -0.1, frontZ + 0.02);
+    g.add(chain);
+    return g;
+  }
+
+  if (faceId === 'face-butterfly-mask') {
+    const maskMat = makeStandardMat('#A855F7', { emissive: '#F472B6', emissiveIntensity: 0.28 });
+    for (const s of [-1, 1]) {
+      const wing = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), maskMat);
+      wing.scale.set(1.3, 0.72, 0.22);
+      wing.position.set(s * 0.24, 0.09, frontZ + 0.02);
+      wing.rotation.z = s * 0.22;
+      g.add(wing);
+    }
+    return g;
+  }
+
+  if (faceId === 'face-bandaid') {
+    const pad = new THREE.Mesh(
+      new THREE.BoxGeometry(0.26, 0.085, 0.03),
+      makeStandardMat('#FB7185', { roughness: 0.5 }),
+    );
+    pad.position.set(0, -0.02, frontZ + 0.035);
+    pad.rotation.z = 0.08;
+    const center = new THREE.Mesh(
+      new THREE.BoxGeometry(0.09, 0.075, 0.035),
+      makeStandardMat('#FFFFFF'),
+    );
+    center.position.set(0, -0.02, frontZ + 0.038);
+    center.rotation.z = 0.08;
+    g.add(pad, center);
+    return g;
+  }
+
+  if (faceId === 'face-cat-whiskers' || faceId === 'face-bunny-nose') {
+    const noseColor = faceId === 'face-bunny-nose' ? '#F472B6' : '#1E293B';
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), makeStandardMat(noseColor));
+    nose.position.set(0, -0.04, frontZ + 0.04);
+    g.add(nose);
+    const whiskerMat = makeStandardMat(faceId === 'face-bunny-nose' ? '#FFFFFF' : '#1E293B');
+    for (const s of [-1, 1]) {
+      for (const dy of [-0.04, 0.04]) {
+        const w = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.022, 0.02), whiskerMat);
+        w.position.set(s * 0.34, -0.08 + dy, frontZ - 0.02);
+        w.rotation.z = s * dy * 2.2;
+        g.add(w);
+      }
+    }
+    return g;
+  }
+
+  if (faceId === 'face-crystal-bindi') {
+    const gem = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.075),
+      makeStandardMat('#EC4899', { emissive: '#FEF08A', emissiveIntensity: 0.55 }),
+    );
+    gem.position.set(0, 0.28, frontZ + 0.01);
+    g.add(gem);
+    return g;
+  }
+
+  // 볼 스티커 / 볼터치 / 주근깨 / 진주 / 벚꽃 / 무지개 / 음표 / 천사날개
+  const stickerColor =
+    faceId === 'face-blush-peach'
+      ? '#FDA4AF'
+      : faceId === 'face-blush-heart'
+        ? '#EC4899'
+        : faceId === 'face-blush-star'
+          ? '#FACC15'
+          : faceId === 'face-freckles'
+            ? '#D97706'
+            : faceId === 'face-flower-cheek'
+              ? '#F9A8D4'
+              : faceId === 'face-rainbow-cheek'
+                ? '#38BDF8'
+                : faceId === 'face-pearl-drop'
+                  ? '#FFFFFF'
+                  : faceId === 'face-music-cheek'
+                    ? '#8B5CF6'
+                    : '#FFFFFF';
+
+  const stickerMat = makeStandardMat(stickerColor, {
+    emissive: faceId === 'face-blush-star' || faceId === 'face-pearl-drop' ? stickerColor : '#000000',
+    emissiveIntensity: faceId === 'face-blush-star' || faceId === 'face-pearl-drop' ? 0.35 : 0,
+    roughness: 0.3,
+  });
+
+  for (const s of [-1, 1]) {
+    if (faceId === 'face-freckles') {
+      for (const [dx, dy] of [[-0.05, 0], [0, -0.03], [0.05, 0.01]] as const) {
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), stickerMat);
+        dot.position.set(s * 0.3 + dx, -0.09 + dy, frontZ - 0.03);
+        g.add(dot);
+      }
+    } else if (faceId === 'face-rainbow-cheek') {
+      for (const [i, col] of ['#FB7185', '#FACC15', '#38BDF8'].entries()) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.028, 0.02), makeStandardMat(col));
+        bar.position.set(s * 0.32, -0.06 - i * 0.032, frontZ - 0.02);
+        g.add(bar);
+      }
+    } else if (faceId === 'face-angel-blush') {
+      const wing = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), stickerMat);
+      wing.scale.set(1.4, 0.7, 0.3);
+      wing.position.set(s * 0.34, -0.08, frontZ - 0.02);
+      wing.rotation.z = s * 0.3;
+      g.add(wing);
+    } else {
+      const badge = new THREE.Mesh(
+        faceId === 'face-blush-star'
+          ? new THREE.OctahedronGeometry(0.07)
+          : new THREE.SphereGeometry(faceId === 'face-pearl-drop' ? 0.045 : 0.085, 10, 8),
+        stickerMat,
+      );
+      badge.scale.set(1.1, 0.9, 0.35);
+      badge.position.set(
+        s * 0.32,
+        faceId === 'face-pearl-drop' ? -0.03 : -0.1,
+        frontZ - 0.02,
+      );
+      g.add(badge);
+    }
+  }
   return g;
 }
 
@@ -685,7 +952,7 @@ function buildRightHandProp3D(itemId: string): THREE.Group {
     );
     star.position.y = 0.58;
     g.add(star);
-  } else if (itemId === 'rh-icecream') {
+  } else if (itemId === 'rh-strawberry-icecream') {
     const cone = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.34, 12), makeStandardMat('#F59E0B'));
     cone.rotation.x = Math.PI;
     cone.position.y = 0.14;
@@ -726,6 +993,52 @@ function buildRightHandProp3D(itemId: string): THREE.Group {
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.22), makeStandardMat('#18181B'));
     base.position.y = 0.1;
     g.add(base);
+  } else if (itemId === 'rh-heart-wand') {
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.56, 8), makeStandardMat('#FBCFE8'));
+    stick.position.y = 0.24;
+    const heart = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.16),
+      makeStandardMat('#EC4899', { emissive: '#F472B6', emissiveIntensity: 0.5 }),
+    );
+    heart.position.y = 0.58;
+    g.add(stick, heart);
+  } else if (itemId === 'rh-flower-bouquet') {
+    const wrap = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 10), makeStandardMat('#FEF08A'));
+    wrap.rotation.x = Math.PI;
+    wrap.position.y = 0.22;
+    g.add(wrap);
+    for (const [x, z, col] of [[-0.08, 0, '#FB7185'], [0.08, 0, '#F472B6'], [0, 0.07, '#FACC15']] as const) {
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), makeStandardMat(col));
+      f.position.set(x, 0.42, z);
+      g.add(f);
+    }
+  } else if (itemId === 'rh-strawberry-icecream') {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.3, 10), makeStandardMat('#F59E0B'));
+    cone.rotation.x = Math.PI;
+    cone.position.y = 0.2;
+    const scoop1 = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), makeStandardMat('#F472B6'));
+    scoop1.position.y = 0.38;
+    const scoop2 = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), makeStandardMat('#FFFBEB'));
+    scoop2.position.y = 0.52;
+    g.add(cone, scoop1, scoop2);
+  } else if (itemId === 'rh-ribbon-mic') {
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.32, 10), makeStandardMat('#A855F7'));
+    grip.position.y = 0.18;
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.12, 12, 10),
+      makeStandardMat('#F472B6', { metalness: 0.45, roughness: 0.25 }),
+    );
+    head.position.y = 0.4;
+    g.add(grip, head);
+  } else if (itemId === 'rh-rainbow-ribbon') {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.52, 8), makeStandardMat('#FFFFFF'));
+    pole.position.y = 0.24;
+    const ribbon = new THREE.Mesh(
+      new THREE.TorusGeometry(0.22, 0.04, 8, 20, Math.PI * 1.4),
+      makeStandardMat('#38BDF8', { emissive: '#F472B6', emissiveIntensity: 0.45 }),
+    );
+    ribbon.position.set(0.12, 0.62, 0);
+    g.add(pole, ribbon);
   }
 
   return g;
@@ -835,6 +1148,43 @@ function buildLeftHandProp3D(itemId: string): THREE.Group {
     tie.rotation.x = Math.PI / 2;
     tie.position.set(0.04, 0.15, 0.05);
     g.add(tie);
+  } else if (itemId === 'lh-bunny-plush' || itemId === 'lh-bear-plush') {
+    const c = itemId === 'lh-bunny-plush' ? '#FBCFE8' : '#FDE68A';
+    const mat = makeStandardMat(c, { roughness: 0.6 });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), mat);
+    body.position.set(0.04, 0.04, 0.06);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), mat);
+    head.position.set(0.04, 0.22, 0.06);
+    g.add(body, head);
+    for (const s of [-1, 1]) {
+      const ear = new THREE.Mesh(
+        itemId === 'lh-bunny-plush'
+          ? new THREE.CapsuleGeometry(0.035, 0.14, 4, 8)
+          : new THREE.SphereGeometry(0.05, 8, 8),
+        mat,
+      );
+      ear.position.set(0.04 + s * 0.07, itemId === 'lh-bunny-plush' ? 0.38 : 0.32, 0.06);
+      g.add(ear);
+    }
+  } else if (itemId === 'lh-ribbon-bag' || itemId === 'lh-flower-basket') {
+    const col = itemId === 'lh-ribbon-bag' ? '#EC4899' : '#F59E0B';
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.2, 0.14), makeStandardMat(col));
+    box.position.set(0.04, -0.02, 0.06);
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.022, 8, 16, Math.PI), makeStandardMat('#FEF08A'));
+    handle.position.set(0.04, 0.08, 0.06);
+    g.add(box, handle);
+  } else if (itemId === 'lh-magic-mirror') {
+    const frame = new THREE.Mesh(
+      new THREE.TorusGeometry(0.16, 0.03, 8, 20),
+      makeStandardMat('#FACC15', { metalness: 0.55, roughness: 0.2 }),
+    );
+    frame.position.set(0.04, 0.24, 0.06);
+    const glass = new THREE.Mesh(
+      new THREE.CircleGeometry(0.14, 18),
+      makeStandardMat('#BAE6FD', { emissive: '#38BDF8', emissiveIntensity: 0.35 }),
+    );
+    glass.position.set(0.04, 0.24, 0.065);
+    g.add(frame, glass);
   }
 
   return g;
@@ -913,10 +1263,29 @@ export function build3DAvatarRig({
   }
   root.add(leftLegGroup, rightLegGroup);
 
-  if (equipment.bottom === 'bottom-skirt') {
+  if (
+    equipment.bottom === 'bottom-skirt' ||
+    equipment.bottom === 'bottom-pink-tutu' ||
+    equipment.bottom === 'bottom-lace-skirt' ||
+    equipment.bottom === 'bottom-star-pleats' ||
+    equipment.bottom === 'bottom-heart-overall' ||
+    equipment.bottom === 'bottom-rainbow-skirt'
+  ) {
+    const skirtColor =
+      equipment.bottom === 'bottom-pink-tutu'
+        ? '#F472B6'
+        : equipment.bottom === 'bottom-lace-skirt'
+          ? '#FFFFFF'
+          : equipment.bottom === 'bottom-star-pleats'
+            ? '#A78BFA'
+            : equipment.bottom === 'bottom-heart-overall'
+              ? '#FB7185'
+              : equipment.bottom === 'bottom-rainbow-skirt'
+                ? '#38BDF8'
+                : '#EC4899';
     const skirt = new THREE.Mesh(
-      new THREE.ConeGeometry(0.54, 0.42, 22),
-      makeStandardMat('#EC4899'),
+      new THREE.ConeGeometry(equipment.bottom === 'bottom-pink-tutu' ? 0.62 : 0.54, 0.44, 22),
+      makeStandardMat(skirtColor, { roughness: 0.45 }),
     );
     skirt.position.y = 0.56;
     root.add(skirt);
@@ -930,35 +1299,47 @@ export function build3DAvatarRig({
         ? '#FDE68A'
         : equipment.top === 'top-chef'
           ? '#FFFFFF'
-          : equipment.top === 'top-princess'
+          : equipment.top === 'top-princess' || equipment.top === 'top-pink-dress'
             ? '#F472B6'
-            : equipment.top === 'top-space'
-              ? '#F1F5F9'
-              : equipment.top === 'top-wizard'
-                ? '#5B21B6'
-                : equipment.top === 'top-knight'
-                  ? '#64748B'
-                  : equipment.top === 'top-ninja'
-                    ? '#1E293B'
-                    : equipment.top === 'top-angel'
-                      ? '#FFFFFF'
-                      : equipment.top === 'top-dragon'
-                        ? '#B91C1C'
-                        : equipment.top === 'top-galaxy'
-                          ? '#312E81'
-                          : equipment.top === 'top-rainbow-hero'
-                            ? '#F43F5E'
-                            : student.shirtColor || '#3B82F6';
+            : equipment.top === 'top-fairy-dress'
+              ? '#C084FC'
+              : equipment.top === 'top-strawberry-cardigan'
+                ? '#FB7185'
+                : equipment.top === 'top-sailor-ribbon'
+                  ? '#38BDF8'
+                  : equipment.top === 'top-pastel-knit'
+                    ? '#34D399'
+                    : equipment.top === 'top-space'
+                      ? '#F1F5F9'
+                      : equipment.top === 'top-wizard'
+                        ? '#5B21B6'
+                        : equipment.top === 'top-knight'
+                          ? '#64748B'
+                          : equipment.top === 'top-ninja'
+                            ? '#1E293B'
+                            : equipment.top === 'top-angel'
+                              ? '#FFFFFF'
+                              : equipment.top === 'top-dragon'
+                                ? '#B91C1C'
+                                : equipment.top === 'top-galaxy'
+                                  ? '#312E81'
+                                  : equipment.top === 'top-rainbow-hero'
+                                    ? '#F43F5E'
+                                    : student.shirtColor || '#3B82F6';
 
   const isLuxuryTop =
     equipment.top === 'top-angel' ||
     equipment.top === 'top-dragon' ||
     equipment.top === 'top-galaxy' ||
-    equipment.top === 'top-rainbow-hero';
+    equipment.top === 'top-rainbow-hero' ||
+    equipment.top === 'top-fairy-dress';
 
   const torsoGeo =
-    equipment.top === 'top-princess' || equipment.top === 'top-wizard'
-      ? new THREE.CylinderGeometry(0.32, 0.52, 0.74, 22)
+    equipment.top === 'top-princess' ||
+    equipment.top === 'top-wizard' ||
+    equipment.top === 'top-pink-dress' ||
+    equipment.top === 'top-fairy-dress'
+      ? new THREE.CylinderGeometry(0.32, 0.54, 0.76, 22)
       : new THREE.CapsuleGeometry(0.36, 0.34, 12, 20);
   const torso = new THREE.Mesh(
     torsoGeo,
@@ -1167,6 +1548,10 @@ export function build3DAvatarRig({
     const glassesGroup = build3DGlasses(traits.glassesColor || '#1E293B');
     headGroup.add(glassesGroup);
   }
+
+  // 상점 얼굴 꾸미기 악세사리 20종
+  const faceAccGroup = buildFaceAccessoryMesh(equipment.face, fz);
+  headGroup.add(faceAccGroup);
 
   // 상점 모자
   const hatGroup = buildHatMesh(equipment.hat);

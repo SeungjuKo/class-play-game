@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import {
   build3DAvatarRig,
@@ -13,10 +13,15 @@ import {
   SpringScalar,
   ToyParticleSystem,
 } from '../gameEngine/toyEngine3d';
-import type { TogetherPlayer } from '../../transport/togetherRoom';
+import type {
+  LobbyEmoteKind,
+  TogetherPlayer,
+} from '../../transport/togetherRoom';
+import type { QueuedPartyAction } from './PartyHostStage3D';
 
 interface TogetherPlayground3DProps {
   players: TogetherPlayer[];
+  actionQueueRef?: MutableRefObject<QueuedPartyAction[]>;
 }
 
 interface ProjectedTag {
@@ -25,6 +30,7 @@ interface ProjectedTag {
   isAi: boolean;
   xPct: number;
   yPct: number;
+  emoteLabel?: string;
 }
 
 interface PlaygroundActor {
@@ -32,19 +38,40 @@ interface PlaygroundActor {
   rig: Avatar3DRig;
   homeX: number;
   homeZ: number;
+  posX: number;
+  posZ: number;
+  velX: number;
+  velZ: number;
+  moveHoldSec: number;
+  facingY: number;
   posY: number;
   velY: number;
   landed: boolean;
   scaleSpring: SpringScalar;
   phaseOffset: number;
+  activeEmote: LobbyEmoteKind | null;
+  emoteTimer: number;
+  backflipProgress: number;
+  tearParticleTimer: number;
 }
+
+const EMOTE_BUBBLE_TEXT: Record<LobbyEmoteKind, string> = {
+  jump: '점프! ✨',
+  laugh: '하하하! 😄',
+  cry: '으앙! 😢',
+  backflip: '백덤블링! 🤸',
+  cheer: '만세! 🙌',
+};
 
 /**
  * 전자칠판(선생님) 3D 운동장 대기실 무대
- * - 입장한 학생·AI 친구의 실제 꾸민 3D 아바타(모자·상의·무기)가 하늘에서 퐁퐁 떨어져 착지!
- * - 착지 시 스쿼시&스트레치 + 반짝이 파티클 + 머리 위 실시간 이름표 표시
+ * - 입장한 학생·AI 친구의 3D 아바타가 하늘에서 퐁퐁 떨어져 착지!
+ * - 학생들이 자기 태블릿에서 보낸 이동(앞뒤좌우)·점프·웃음·눈물·백덤블링·만세를 실시간 3D로 재생!
  */
-export function TogetherPlayground3D({ players }: TogetherPlayground3DProps) {
+export function TogetherPlayground3D({
+  players,
+  actionQueueRef,
+}: TogetherPlayground3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const playersRef = useRef<TogetherPlayer[]>(players);
   playersRef.current = players;
@@ -80,8 +107,8 @@ export function TogetherPlayground3D({ players }: TogetherPlayground3DProps) {
     });
 
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 80);
-    camera.position.set(0, 4.6, 10.2);
-    camera.lookAt(0, 1.1, 0);
+    camera.position.set(0, 4.9, 10.6);
+    camera.lookAt(0, 1.05, 0);
 
     // 3D 원형 초록 운동장 바닥 + 무지개 울타리
     const ground = new THREE.Mesh(
@@ -145,7 +172,6 @@ export function TogetherPlayground3D({ players }: TogetherPlayground3DProps) {
       const list = playersRef.current;
       const activeIds = new Set(list.map((p) => p.id));
 
-      // 퇴장한 플레이어 정리
       for (const [id, actor] of actors.entries()) {
         if (!activeIds.has(id)) {
           actor.rig.cancelFaceLoad();
@@ -155,7 +181,6 @@ export function TogetherPlayground3D({ players }: TogetherPlayground3DProps) {
         }
       }
 
-      // 신규 입장 플레이어 하늘에서 퐁! 드롭 생성
       list.forEach((player, idx) => {
         const home = computeHomePosition(idx, list.length);
         const existing = actors.get(player.id);
@@ -175,6 +200,8 @@ export function TogetherPlayground3D({ players }: TogetherPlayground3DProps) {
             photoDataUrl: player.photoDataUrl,
             shirtColor: player.shirtColor,
             avatarTraits: player.avatarTraits,
+            avatarMode: player.avatarMode,
+            glbUrl: player.glbUrl,
           },
           equipment: player.equipment,
         });
@@ -187,13 +214,90 @@ export function TogetherPlayground3D({ players }: TogetherPlayground3DProps) {
           rig,
           homeX: home.x,
           homeZ: home.z,
+          posX: home.x,
+          posZ: home.z,
+          velX: 0,
+          velZ: 0,
+          moveHoldSec: 0,
+          facingY: 0,
           posY: 6.2 + (idx % 3) * 0.8,
           velY: 0,
           landed: false,
           scaleSpring: new SpringScalar(0.76, 300, 14),
           phaseOffset: idx * 0.85,
+          activeEmote: null,
+          emoteTimer: 0,
+          backflipProgress: 0,
+          tearParticleTimer: 0,
         });
       });
+    };
+
+    const drainLobbyActions = () => {
+      if (!actionQueueRef || actionQueueRef.current.length === 0) return;
+      const batch = actionQueueRef.current.splice(0, actionQueueRef.current.length);
+      for (const item of batch) {
+        const actor = actors.get(item.playerId);
+        if (!actor || !actor.landed) continue;
+
+        if (item.action.kind === 'LOBBY_MOVE') {
+          const { dx, dz } = item.action;
+          const mag = Math.hypot(dx, dz);
+          if (mag > 0.08) {
+            actor.velX = Math.max(-1, Math.min(1, dx)) * 4.2;
+            actor.velZ = Math.max(-1, Math.min(1, dz)) * 4.2;
+            actor.moveHoldSec = 0.65;
+            actor.facingY = Math.atan2(actor.velX, actor.velZ);
+          } else {
+            actor.velX = 0;
+            actor.velZ = 0;
+            actor.moveHoldSec = 0;
+          }
+        } else if (item.action.kind === 'LOBBY_EMOTE') {
+          const emote = item.action.emote;
+          actor.activeEmote = emote;
+          actor.emoteTimer = emote === 'backflip' ? 0.95 : 1.75;
+          actor.scaleSpring.impulse(2.2);
+
+          if (emote === 'jump') {
+            actor.velY = 9.2;
+            particles.spawnBurst(
+              new THREE.Vector3(actor.posX, 0.2, actor.posZ),
+              ['#FFFFFF', '#BAE6FD', '#FEF08A'],
+              10,
+            );
+          } else if (emote === 'backflip') {
+            actor.velY = 11.4;
+            actor.backflipProgress = 0.001;
+            particles.spawnBurst(
+              new THREE.Vector3(actor.posX, 0.8, actor.posZ),
+              ['#FACC15', '#F472B6', '#38BDF8', '#4ADE80'],
+              20,
+            );
+          } else if (emote === 'laugh') {
+            actor.velY = 5.4;
+            particles.spawnBurst(
+              new THREE.Vector3(actor.posX, 1.5, actor.posZ),
+              ['#FACC15', '#FEF08A', '#FB7185'],
+              14,
+            );
+          } else if (emote === 'cry') {
+            actor.tearParticleTimer = 0;
+            particles.spawnBurst(
+              new THREE.Vector3(actor.posX, 1.45, actor.posZ),
+              ['#38BDF8', '#7DD3FC', '#E0F2FE'],
+              14,
+            );
+          } else if (emote === 'cheer') {
+            actor.velY = 6.8;
+            particles.spawnBurst(
+              new THREE.Vector3(actor.posX, 1.5, actor.posZ),
+              ['#4ADE80', '#FACC15', '#A78BFA', '#FB7185'],
+              16,
+            );
+          }
+        }
+      }
     };
 
     const detachResize = attachResponsiveResize(container, camera, renderer);
@@ -209,14 +313,11 @@ export function TogetherPlayground3D({ players }: TogetherPlayground3DProps) {
       const t = now / 1000;
 
       syncActors();
+      drainLobbyActions();
 
       const nextTags: ProjectedTag[] = [];
 
       for (const actor of actors.values()) {
-        // 부드럽게 자기 자리로 정렬
-        actor.rig.root.position.x += (actor.homeX - actor.rig.root.position.x) * Math.min(1, dt * 6);
-        actor.rig.root.position.z += (actor.homeZ - actor.rig.root.position.z) * Math.min(1, dt * 6);
-
         if (!actor.landed) {
           actor.velY -= 26 * dt;
           actor.posY += actor.velY * dt;
@@ -226,29 +327,129 @@ export function TogetherPlayground3D({ players }: TogetherPlayground3DProps) {
             actor.landed = true;
             actor.scaleSpring.impulse(-2.8);
             particles.spawnBurst(
-              new THREE.Vector3(actor.homeX, 0.3, actor.homeZ),
+              new THREE.Vector3(actor.posX, 0.3, actor.posZ),
               ['#FACC15', '#38BDF8', '#F472B6', '#FFFFFF'],
               14,
             );
           }
-          actor.rig.root.position.y = actor.posY;
+          actor.rig.root.position.set(actor.posX, actor.posY, actor.posZ);
         } else {
-          // 착지 후 신나게 통통 뛰며 손 흔들기
-          const hop = Math.abs(Math.sin(t * 4.2 + actor.phaseOffset)) * 0.24;
-          actor.rig.root.position.y = hop;
-          actor.rig.rightArmPivot.rotation.z = -2.2 + Math.sin(t * 9 + actor.phaseOffset) * 0.45;
-          actor.rig.leftArmPivot.rotation.z = 0.5 + Math.cos(t * 5 + actor.phaseOffset) * 0.2;
-          actor.rig.root.rotation.y = Math.sin(t * 1.6 + actor.phaseOffset) * 0.35;
+          // 1) 태블릿 조이스틱 이동 처리 (원형 운동장 반경 4.5 이내 자유 이동)
+          const isMoving = actor.moveHoldSec > 0 && Math.hypot(actor.velX, actor.velZ) > 0.1;
+          if (actor.moveHoldSec > 0) {
+            actor.moveHoldSec = Math.max(0, actor.moveHoldSec - dt);
+            actor.posX += actor.velX * dt;
+            actor.posZ += actor.velZ * dt;
+            const distFromCenter = Math.hypot(actor.posX, actor.posZ);
+            if (distFromCenter > 4.5) {
+              actor.posX = (actor.posX / distFromCenter) * 4.5;
+              actor.posZ = (actor.posZ / distFromCenter) * 4.5;
+            }
+          }
+
+          // 2) 수직 점프/백덤블링 물리
+          if (actor.posY > 0 || actor.velY > 0) {
+            actor.velY -= 28 * dt;
+            actor.posY = Math.max(0, actor.posY + actor.velY * dt);
+            if (actor.posY === 0) actor.velY = 0;
+          }
+
+          // 3) 백덤블링 360도 공중제비 회전
+          if (actor.backflipProgress > 0) {
+            actor.backflipProgress = Math.min(1, actor.backflipProgress + dt * 1.65);
+            actor.rig.root.rotation.x = -actor.backflipProgress * Math.PI * 2;
+            if (actor.backflipProgress >= 1) {
+              actor.backflipProgress = 0;
+              actor.rig.root.rotation.x = 0;
+              actor.scaleSpring.impulse(-2.0);
+            }
+          } else {
+            actor.rig.root.rotation.x = 0;
+          }
+
+          // 4) 감정표현 타이머 및 파티클
+          if (actor.emoteTimer > 0) {
+            actor.emoteTimer = Math.max(0, actor.emoteTimer - dt);
+            if (actor.activeEmote === 'cry') {
+              actor.tearParticleTimer -= dt;
+              if (actor.tearParticleTimer <= 0) {
+                actor.tearParticleTimer = 0.24;
+                particles.spawnBurst(
+                  new THREE.Vector3(actor.posX, 1.35, actor.posZ + 0.25),
+                  ['#38BDF8', '#BAE6FD'],
+                  4,
+                );
+              }
+            }
+            if (actor.emoteTimer === 0) {
+              actor.activeEmote = null;
+            }
+          }
+
+          // 5) 포즈 & 팔다리 애니메이션
+          const idleHop = isMoving
+            ? Math.abs(Math.sin(t * 11)) * 0.16
+            : actor.activeEmote === 'laugh'
+              ? Math.abs(Math.sin(t * 10)) * 0.22
+              : Math.abs(Math.sin(t * 4.0 + actor.phaseOffset)) * 0.14;
+
+          actor.rig.root.position.set(actor.posX, actor.posY + idleHop, actor.posZ);
+
+          if (isMoving) {
+            actor.rig.root.rotation.y +=
+              (actor.facingY - actor.rig.root.rotation.y) * Math.min(1, dt * 12);
+            const swing = Math.sin(t * 12);
+            actor.rig.leftLegGroup.rotation.x = swing * 0.7;
+            actor.rig.rightLegGroup.rotation.x = -swing * 0.7;
+            actor.rig.leftArmPivot.rotation.set(-swing * 0.6, 0, -0.15);
+            actor.rig.rightArmPivot.rotation.set(swing * 0.6, 0, 0.15);
+          } else {
+            actor.rig.leftLegGroup.rotation.x = 0;
+            actor.rig.rightLegGroup.rotation.x = 0;
+            actor.rig.root.rotation.y =
+              actor.facingY + Math.sin(t * 1.5 + actor.phaseOffset) * 0.22;
+
+            if (actor.activeEmote === 'cheer' || actor.activeEmote === 'laugh') {
+              actor.rig.rightArmPivot.rotation.set(0, 0, 2.45 + Math.sin(t * 12) * 0.35);
+              actor.rig.leftArmPivot.rotation.set(0, 0, -2.45 - Math.sin(t * 12) * 0.35);
+            } else if (actor.activeEmote === 'cry') {
+              actor.rig.rightArmPivot.rotation.set(-0.9, 0, 0.35);
+              actor.rig.leftArmPivot.rotation.set(-0.9, 0, -0.35);
+            } else {
+              actor.rig.rightArmPivot.rotation.set(0, 0, -2.2 + Math.sin(t * 9 + actor.phaseOffset) * 0.4);
+              actor.rig.leftArmPivot.rotation.set(0, 0, 0.45 + Math.cos(t * 5 + actor.phaseOffset) * 0.2);
+            }
+          }
+
+          if (actor.rig.isGlb) {
+            actor.rig.updateGlbMotion(
+              dt,
+              actor.backflipProgress > 0 || actor.posY > 0.2
+                ? 'jump'
+                : isMoving
+                  ? 'walk'
+                  : actor.activeEmote === 'cheer' || actor.activeEmote === 'laugh'
+                    ? 'happy'
+                    : 'idle',
+            );
+          }
         }
 
         const sc = Math.max(0.45, actor.scaleSpring.step(dt));
         actor.rig.root.scale.setScalar(sc);
-        actor.rig.setExpression(t % 3.4 < 0.14 ? 'blink' : 'happy');
+        actor.rig.setExpression(
+          actor.activeEmote === 'cry'
+            ? 'hit'
+            : actor.posY > 0.25 || actor.activeEmote === 'backflip'
+              ? 'jump'
+              : t % 3.4 < 0.14
+                ? 'blink'
+                : 'happy',
+        );
 
-        // 3D 머리 위 좌표 → 화면 비율 투영
         projVec.set(
           actor.rig.root.position.x,
-          actor.rig.root.position.y + 2.35,
+          actor.rig.root.position.y + 2.38,
           actor.rig.root.position.z,
         );
         projVec.project(camera);
@@ -258,67 +459,74 @@ export function TogetherPlayground3D({ players }: TogetherPlayground3DProps) {
           isAi: actor.player.isAi,
           xPct: Math.max(8, Math.min(92, (projVec.x * 0.5 + 0.5) * 100)),
           yPct: Math.max(10, Math.min(86, (-projVec.y * 0.5 + 0.5) * 100)),
+          emoteLabel:
+            actor.activeEmote && actor.emoteTimer > 0
+              ? EMOTE_BUBBLE_TEXT[actor.activeEmote]
+              : undefined,
         });
-      }
-
-      if (now - lastTagSync > 55) {
-        lastTagSync = now;
-        setNameTags(nextTags);
       }
 
       physicsWorld.step(dt);
       particles.update(dt);
       renderer.render(scene, camera);
+
+      if (now - lastTagSync > 55) {
+        lastTagSync = now;
+        setNameTags(nextTags);
+      }
     };
 
     rafId = window.requestAnimationFrame(animate);
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      detachResize();
       for (const actor of actors.values()) {
         actor.rig.cancelFaceLoad();
+        disposeObject3D(actor.rig.root);
       }
-      particles.dispose();
-      detachResize();
+      actors.clear();
       disposeObject3D(scene);
       renderer.dispose();
-      if (renderer.domElement.parentElement === container) {
-        container.removeChild(renderer.domElement);
-      }
     };
-  }, []);
+  }, [actionQueueRef]);
 
   return (
-    <div className="relative h-full min-h-[240px] w-full overflow-hidden rounded-[22px] border-[4px] border-[#1e293b] bg-gradient-to-b from-[#38BDF8] via-[#BAE6FD] to-[#FEF9C3] shadow-[0_6px_0_#1e293b]">
+    <div className="relative h-full min-h-[260px] w-full overflow-hidden rounded-[24px] border-[4px] border-[#1e293b] bg-gradient-to-b from-[#7DD3FC] via-[#E0F2FE] to-[#DCFCE7] shadow-[0_8px_0_#1e293b]">
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* 3D 아바타 머리 위 실시간 이름표 */}
+      {/* 3D 아바타 머리 위 실시간 이름표 + 감정 말풍선 */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         {nameTags.map((tag) => (
           <div
             key={tag.id}
-            className="absolute -translate-x-1/2 -translate-y-1/2"
+            className="absolute -translate-x-1/2 -translate-y-full flex flex-col items-center gap-1"
             style={{ left: `${tag.xPct}%`, top: `${tag.yPct}%` }}
           >
+            {tag.emoteLabel && (
+              <span className="animate-pop-in rounded-full border-[2.5px] border-[#1e293b] bg-white px-3 py-0.5 font-jua text-sm text-[#1e293b] whitespace-nowrap shadow-[0_3px_0_#1e293b]">
+                {tag.emoteLabel}
+              </span>
+            )}
             <span
-              className={`inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] px-2.5 py-0.5 text-xs font-extrabold whitespace-nowrap shadow-[0_2px_0_#1e293b] sm:text-sm ${
-                tag.isAi ? 'bg-[#FEF08A] text-[#1e293b]' : 'bg-white text-[#1e293b]'
+              className={`rounded-full border-[2.5px] border-[#1e293b] px-2.5 py-0.5 font-jua text-sm whitespace-nowrap shadow-[0_3px_0_#1e293b] ${
+                tag.isAi
+                  ? 'bg-[#FEF08A] text-[#1e293b]'
+                  : 'bg-white text-[#1e293b]'
               }`}
             >
-              {tag.isAi && (
-                <span className="rounded bg-[#7C3AED] px-1 text-[10px] text-white">AI</span>
-              )}
-              <span>{tag.name}</span>
+              {tag.name}
             </span>
           </div>
         ))}
       </div>
 
+      {/* 입장 대기 안내 (학생 0명일 때) */}
       {players.length === 0 && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="rounded-2xl border-[3px] border-[#1e293b] bg-white/92 px-5 py-2.5 text-center shadow-[0_5px_0_#1e293b]">
-            <p className="font-jua text-lg text-[#1e293b] sm:text-xl">
-              학생들이 방 번호로 입장하면 여기 퐁퐁 떨어져요!
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+          <div className="animate-bubble-gentle-float rounded-[24px] border-[4px] border-[#1e293b] bg-white/95 px-6 py-3.5 text-center shadow-[0_6px_0_#1e293b]">
+            <p className="font-jua text-xl text-[#1e293b] sm:text-2xl">
+              학생들이 방 번호로 들어오면 하늘에서 퐁퐁 떨어져요!
             </p>
           </div>
         </div>

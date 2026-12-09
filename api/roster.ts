@@ -23,6 +23,7 @@ const VALID_STUDENT_HATS = [
 ] as const;
 const EQUIPMENT_KEYS = [
   'hat',
+  'face',
   'top',
   'bottom',
   'rightHand',

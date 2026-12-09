@@ -208,11 +208,12 @@ function normalizeEquipment(
     const val = raw[key];
     return typeof val === 'string' && val.trim().length > 0
       ? val.trim()
-      : fallback[key];
+      : fallback[key] ?? 'face-none';
   };
 
   return {
     hat: pick('hat'),
+    face: pick('face'),
     top: pick('top'),
     bottom: pick('bottom'),
     rightHand: pick('rightHand'),

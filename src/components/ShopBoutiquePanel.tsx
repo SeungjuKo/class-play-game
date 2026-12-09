@@ -9,6 +9,7 @@ import {
   Shield,
   Shirt,
   ShoppingBag,
+  Smile,
   Sparkles,
   Star,
   Sword,
@@ -41,12 +42,14 @@ interface ShopBoutiquePanelProps {
   compact?: boolean;
 }
 
-const SLOTS_ORDER: ShopSlot[] = ['hat', 'top', 'bottom', 'rightHand', 'leftHand'];
+const SLOTS_ORDER: ShopSlot[] = ['hat', 'face', 'top', 'bottom', 'rightHand', 'leftHand'];
 
 function SlotCategoryIcon({ slot, className = 'h-5 w-5' }: { slot: ShopSlot; className?: string }) {
   switch (slot) {
     case 'hat':
       return <Crown className={className} aria-hidden="true" />;
+    case 'face':
+      return <Smile className={className} aria-hidden="true" />;
     case 'top':
       return <Shirt className={className} aria-hidden="true" />;
     case 'bottom':
@@ -178,8 +181,8 @@ export function ShopBoutiquePanel({
   };
 
   const handleUnequipSlot = (slot: ShopSlot) => {
-    const defaultId = DEFAULT_EQUIPMENT[slot];
-    if (equipped[slot] === defaultId) return;
+    const defaultId = DEFAULT_EQUIPMENT[slot] ?? '';
+    if (!defaultId || (equipped[slot] ?? defaultId) === defaultId) return;
     onEquip(defaultId);
     setPreviewItemId(null);
     setBurstKey((k) => k + 1);
@@ -190,10 +193,10 @@ export function ShopBoutiquePanel({
   const isPreviewUnowned =
     previewItem !== null && !ownedSet.has(previewItem.id);
 
-  /** 대형 5슬롯 입체 장난감 착장 소켓 (착용 중이면 노랑/하늘 빛나는 테두리 + 원터치 해제) */
+  /** 대형 6슬롯 입체 장난감 착장 소켓 (착용 중이면 노랑/하늘 빛나는 테두리 + 원터치 해제) */
   const renderPaperDollSlot = (slot: ShopSlot) => {
-    const equippedId = equipped[slot];
-    const defaultId = DEFAULT_EQUIPMENT[slot];
+    const defaultId = DEFAULT_EQUIPMENT[slot] ?? '';
+    const equippedId = equipped[slot] ?? defaultId;
     const item = getShopItemById(equippedId);
     const isDefault = equippedId === defaultId;
     const isActiveTab = activeSlot === slot;
@@ -381,9 +384,9 @@ export function ShopBoutiquePanel({
             </svg>
 
             <div className="relative z-10 grid grid-cols-3 items-center gap-2.5">
-              <div />
               {renderPaperDollSlot('hat')}
               <div />
+              {renderPaperDollSlot('face')}
 
               {renderPaperDollSlot('leftHand')}
               {renderPaperDollSlot('top')}

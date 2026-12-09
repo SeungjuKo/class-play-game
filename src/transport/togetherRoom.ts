@@ -1,6 +1,7 @@
 import { getStudentEquipment } from '../domain/shopCatalog';
 import type {
   AvatarEquipment,
+  AvatarMode,
   ParametricAvatarTraits,
   StudentProfile,
 } from '../domain/types';
@@ -98,6 +99,8 @@ export interface TogetherPlayer {
   shirtColor: string;
   equipment: AvatarEquipment;
   avatarTraits?: ParametricAvatarTraits;
+  avatarMode?: AvatarMode;
+  glbUrl?: string;
   photoDataUrl: string | null;
   score: number;
   team?: 'blue' | 'white';
@@ -138,7 +141,11 @@ export interface TogetherRoomState {
   liveMeta?: TogetherLiveMeta;
 }
 
+export type LobbyEmoteKind = 'jump' | 'laugh' | 'cry' | 'backflip' | 'cheer';
+
 export type PartyActionPayload =
+  | { kind: 'LOBBY_MOVE'; dx: number; dz: number }
+  | { kind: 'LOBBY_EMOTE'; emote: LobbyEmoteKind }
   | { kind: 'SNOWBALL_THROW'; power: number }
   | { kind: 'TUG_PULL'; power: number }
   | { kind: 'REDLIGHT_MOVE'; moving: boolean }
@@ -170,6 +177,8 @@ export function profileToTogetherPlayer(profile: StudentProfile): TogetherPlayer
     shirtColor: profile.shirtColor,
     equipment: getStudentEquipment(profile),
     avatarTraits: profile.avatarTraits,
+    avatarMode: profile.avatarMode,
+    glbUrl: profile.glbUrl,
     // 실시간 네트워크 페이로드 경량화를 위해 사진 데이터는 전송하지 않음 (3D 아바타 렌더링에 불필요)
     photoDataUrl: null,
     score: 0,

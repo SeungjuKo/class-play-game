@@ -24,10 +24,11 @@ export type StudentHat =
   | 'astronaut-helmet'
   | 'dino';
 
-export type ShopSlot = 'hat' | 'top' | 'bottom' | 'rightHand' | 'leftHand';
+export type ShopSlot = 'hat' | 'face' | 'top' | 'bottom' | 'rightHand' | 'leftHand';
 
 export interface AvatarEquipment {
   hat: string;
+  face?: string;
   top: string;
   bottom: string;
   rightHand: string;

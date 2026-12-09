@@ -894,6 +894,100 @@ export function ShopItemPreviewSvg({
     );
   }
 
+  // 얼굴 꾸미기 악세사리(face-*) 20종 미리보기
+  if (itemId.startsWith('face-')) {
+    const faceColorMap: Record<string, { main: string; sub: string; kind: string }> = {
+      'face-none': { main: '#CBD5E1', sub: '#F8FAFC', kind: 'none' },
+      'face-heart-glasses': { main: '#EC4899', sub: '#FBCFE8', kind: 'glasses' },
+      'face-star-glasses': { main: '#FACC15', sub: '#FEF08A', kind: 'glasses' },
+      'face-round-glasses': { main: '#D97706', sub: '#BAE6FD', kind: 'glasses' },
+      'face-cat-glasses': { main: '#A855F7', sub: '#E9D5FF', kind: 'glasses' },
+      'face-sun-glasses': { main: '#0EA5E9', sub: '#1E293B', kind: 'glasses' },
+      'face-monocle': { main: '#F59E0B', sub: '#BAE6FD', kind: 'monocle' },
+      'face-butterfly-mask': { main: '#A855F7', sub: '#F472B6', kind: 'mask' },
+      'face-bandaid': { main: '#FB7185', sub: '#FFFFFF', kind: 'bandaid' },
+      'face-cat-whiskers': { main: '#1E293B', sub: '#FB7185', kind: 'whiskers' },
+      'face-bunny-nose': { main: '#F472B6', sub: '#FFFFFF', kind: 'whiskers' },
+      'face-blush-peach': { main: '#FDA4AF', sub: '#FFE4E6', kind: 'cheek' },
+      'face-blush-heart': { main: '#EC4899', sub: '#FBCFE8', kind: 'cheek' },
+      'face-blush-star': { main: '#FACC15', sub: '#FEF08A', kind: 'star' },
+      'face-freckles': { main: '#D97706', sub: '#FDE68A', kind: 'freckles' },
+      'face-flower-cheek': { main: '#F9A8D4', sub: '#FACC15', kind: 'cheek' },
+      'face-rainbow-cheek': { main: '#38BDF8', sub: '#FACC15', kind: 'rainbow' },
+      'face-pearl-drop': { main: '#FFFFFF', sub: '#38BDF8', kind: 'pearl' },
+      'face-crystal-bindi': { main: '#EC4899', sub: '#FEF08A', kind: 'bindi' },
+      'face-music-cheek': { main: '#8B5CF6', sub: '#F472B6', kind: 'star' },
+      'face-angel-blush': { main: '#FFFFFF', sub: '#7DD3FC', kind: 'cheek' },
+    };
+    const info = faceColorMap[itemId] ?? { main: '#F472B6', sub: '#FEF08A', kind: 'cheek' };
+    return (
+      <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="34" r="20" fill="#FFF6EC" stroke="#1E293B" strokeWidth="2.8" />
+        <circle cx="24" cy="32" r="2.3" fill="#1E293B" />
+        <circle cx="40" cy="32" r="2.3" fill="#1E293B" />
+        <path d="M27 42 Q32 46 37 42" fill="none" stroke="#1E293B" strokeWidth="2.4" strokeLinecap="round" />
+        {info.kind === 'glasses' && (
+          <>
+            <circle cx="23" cy="32" r="7" fill={info.sub} fillOpacity="0.65" stroke={info.main} strokeWidth="3" />
+            <circle cx="41" cy="32" r="7" fill={info.sub} fillOpacity="0.65" stroke={info.main} strokeWidth="3" />
+            <line x1="30" y1="32" x2="34" y2="32" stroke={info.main} strokeWidth="3" />
+          </>
+        )}
+        {info.kind === 'monocle' && (
+          <>
+            <circle cx="41" cy="32" r="7.5" fill={info.sub} fillOpacity="0.6" stroke={info.main} strokeWidth="3" />
+            <line x1="48" y1="36" x2="48" y2="52" stroke={info.main} strokeWidth="2.4" />
+          </>
+        )}
+        {info.kind === 'mask' && (
+          <path d="M13 30 Q22 20 32 29 Q42 20 51 30 Q43 40 32 34 Q21 40 13 30 Z" fill={info.main} stroke="#1E293B" strokeWidth="2" />
+        )}
+        {info.kind === 'bandaid' && (
+          <g transform="translate(32 36) rotate(8)">
+            <rect x="-10" y="-3.5" width="20" height="7" rx="3" fill={info.main} stroke="#1E293B" strokeWidth="1.6" />
+            <rect x="-3.5" y="-3" width="7" height="6" rx="1" fill={info.sub} />
+          </g>
+        )}
+        {info.kind === 'whiskers' && (
+          <>
+            <circle cx="32" cy="36" r="3" fill={info.main} />
+            <line x1="12" y1="35" x2="22" y2="37" stroke={info.main} strokeWidth="2.2" strokeLinecap="round" />
+            <line x1="12" y1="40" x2="22" y2="39" stroke={info.main} strokeWidth="2.2" strokeLinecap="round" />
+            <line x1="52" y1="35" x2="42" y2="37" stroke={info.main} strokeWidth="2.2" strokeLinecap="round" />
+            <line x1="52" y1="40" x2="42" y2="39" stroke={info.main} strokeWidth="2.2" strokeLinecap="round" />
+          </>
+        )}
+        {info.kind === 'freckles' && (
+          <>
+            <circle cx="19" cy="38" r="1.4" fill={info.main} />
+            <circle cx="22" cy="40" r="1.4" fill={info.main} />
+            <circle cx="42" cy="40" r="1.4" fill={info.main} />
+            <circle cx="45" cy="38" r="1.4" fill={info.main} />
+          </>
+        )}
+        {info.kind === 'rainbow' && (
+          <>
+            <rect x="15" y="36" width="8" height="2" fill="#FB7185" />
+            <rect x="15" y="38" width="8" height="2" fill="#FACC15" />
+            <rect x="15" y="40" width="8" height="2" fill="#38BDF8" />
+            <rect x="41" y="36" width="8" height="2" fill="#FB7185" />
+            <rect x="41" y="38" width="8" height="2" fill="#FACC15" />
+            <rect x="41" y="40" width="8" height="2" fill="#38BDF8" />
+          </>
+        )}
+        {info.kind === 'bindi' && (
+          <polygon points="32,18 36,23 32,28 28,23" fill={info.main} stroke="#1E293B" strokeWidth="1.6" />
+        )}
+        {(info.kind === 'cheek' || info.kind === 'star' || info.kind === 'pearl') && (
+          <>
+            <circle cx="19" cy="38" r={info.kind === 'pearl' ? 2.8 : 4.2} fill={info.main} stroke="#1E293B" strokeWidth="1.3" />
+            <circle cx="45" cy="38" r={info.kind === 'pearl' ? 2.8 : 4.2} fill={info.main} stroke="#1E293B" strokeWidth="1.3" />
+          </>
+        )}
+      </svg>
+    );
+  }
+
   // 상의 슬롯 미리보기
   if (itemId.startsWith('top-')) {
     return (
