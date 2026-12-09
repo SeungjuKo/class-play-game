@@ -138,14 +138,32 @@ export interface TogetherRoomState {
   players: TogetherPlayer[];
   startedAt: number | null;
   updatedAt: number;
+  /** 선생님 원클릭 '집중! 얼음!' 활성화 시 모든 학생 태블릿 일시 잠금 */
+  attentionFrozen?: boolean;
+  /** 학급 누적 칭찬 별 수 (3D 운동장 '우리반 꿈나무' 성장 단계 동기화) */
+  praiseStarsCount?: number;
   liveMeta?: TogetherLiveMeta;
 }
 
 export type LobbyEmoteKind = 'jump' | 'laugh' | 'cry' | 'backflip' | 'cheer';
 
+export type LobbyQuickChatKind = 'hello' | 'play' | 'best' | 'ready';
+
+export const LOBBY_QUICK_CHATS: ReadonlyArray<{
+  id: LobbyQuickChatKind;
+  text: string;
+  color: string;
+}> = [
+  { id: 'hello', text: '안녕! 반가워!', color: '#FEF08A' },
+  { id: 'play', text: '같이 신나게 놀자!', color: '#BAE6FD' },
+  { id: 'best', text: '우리 반 최고야!', color: '#FBCFE8' },
+  { id: 'ready', text: '준비 완료!', color: '#BBF7D0' },
+];
+
 export type PartyActionPayload =
-  | { kind: 'LOBBY_MOVE'; dx: number; dz: number }
+  | { kind: 'LOBBY_MOVE'; dx: number; dz: number; x?: number; z?: number }
   | { kind: 'LOBBY_EMOTE'; emote: LobbyEmoteKind }
+  | { kind: 'LOBBY_CHAT'; chat: LobbyQuickChatKind }
   | { kind: 'SNOWBALL_THROW'; power: number }
   | { kind: 'TUG_PULL'; power: number }
   | { kind: 'REDLIGHT_MOVE'; moving: boolean }
@@ -372,6 +390,7 @@ export function createTogetherHostChannel(
   let pendingUploadState: TogetherRoomState | null = null;
   let lastHttpUploadMs = 0;
   let lastUploadedPhase: TogetherRoomPhase | null = null;
+  let lastUploadedFrozen: boolean | undefined = undefined;
   let delayedUploadTimer: number | null = null;
 
   const flushHttpUpload = () => {
@@ -379,9 +398,11 @@ export function createTogetherHostChannel(
       return;
     }
     const stateToSend = pendingUploadState;
-    const phaseChanged = stateToSend.phase !== lastUploadedPhase;
+    const urgentChange =
+      stateToSend.phase !== lastUploadedPhase ||
+      Boolean(stateToSend.attentionFrozen) !== Boolean(lastUploadedFrozen);
     const elapsed = performance.now() - lastHttpUploadMs;
-    if (!phaseChanged && elapsed < 320) {
+    if (!urgentChange && elapsed < 320) {
       if (delayedUploadTimer === null && typeof window !== 'undefined') {
         delayedUploadTimer = window.setTimeout(() => {
           delayedUploadTimer = null;
@@ -395,6 +416,7 @@ export function createTogetherHostChannel(
     isUploading = true;
     lastHttpUploadMs = performance.now();
     lastUploadedPhase = stateToSend.phase;
+    lastUploadedFrozen = stateToSend.attentionFrozen;
 
     void fetch(`/api/room?code=${encodeURIComponent(roomCode)}&role=host`, {
       method: 'POST',

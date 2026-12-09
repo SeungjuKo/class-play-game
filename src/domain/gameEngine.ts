@@ -167,6 +167,7 @@ export function createInitialRoomState(params: {
     gameType: params.gameType,
     phase: 'lobby',
     paused: false,
+    attentionFrozen: false,
     options,
     students: params.students,
     connectedStudentIds: [],
@@ -214,6 +215,7 @@ export function startGame(state: RoomState, options?: Partial<RoomOptions>): Roo
       ...state,
       phase: 'finished',
       paused: false,
+      attentionFrozen: false,
       options: mergedOptions,
       currentQuestionIndex: 0,
       answers: {},
@@ -232,6 +234,7 @@ export function startGame(state: RoomState, options?: Partial<RoomOptions>): Roo
     ...state,
     phase: 'question',
     paused: false,
+    attentionFrozen: false,
     options: mergedOptions,
     questions: nextQuestions,
     currentQuestionIndex: 0,
@@ -265,7 +268,7 @@ export function submitStudentAnswer(
   studentId: StudentId,
   value: string,
 ): RoomState {
-  if (state.phase !== 'question' || state.paused) {
+  if (state.phase !== 'question' || state.paused || state.attentionFrozen) {
     return state;
   }
 

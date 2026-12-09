@@ -16,6 +16,7 @@ import {
   RotateCcw,
   ShoppingBag,
   SlidersHorizontal,
+  Snowflake,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -111,6 +112,7 @@ interface HostPageProps {
   onUpdateStudents: (next: StudentProfile[]) => void;
   onNavigate: (path: string) => void;
   embedded?: boolean;
+  initialQuizSetId?: string | null;
 }
 
 const ARCADE_GAME_OPTIONS: {
@@ -279,6 +281,7 @@ export function HostPage({
   onUpdateStudents,
   onNavigate,
   embedded = false,
+  initialQuizSetId = null,
 }: HostPageProps) {
   const [fixedCode, setFixedCode] = useState<string | null>(() => loadFixedRoomCode());
   const [roomCode, setRoomCode] = useState<string>(
@@ -289,9 +292,12 @@ export function HostPage({
     () => loadFixedRoomCode() ?? '',
   );
   const [selectedGame, setSelectedGame] = useState<GameType>('gold-quest');
-  const [selectedQuizId, setSelectedQuizId] = useState<string>(
-    () => quizSets[0]?.id ?? '',
-  );
+  const [selectedQuizId, setSelectedQuizId] = useState<string>(() => {
+    if (initialQuizSetId && quizSets.some((s) => s.id === initialQuizSetId)) {
+      return initialQuizSetId;
+    }
+    return quizSets[0]?.id ?? '';
+  });
   const [roomOptions, setRoomOptions] = useState<RoomOptions>(DEFAULT_HOST_OPTIONS);
   const [transportStatus, setTransportStatus] = useState<TransportStatus>('idle');
   const [muted, setMuted] = useState<boolean>(false);
@@ -327,14 +333,33 @@ export function HostPage({
     );
   }, [quizSets, selectedQuizId]);
 
-  const [roomState, setRoomState] = useState<RoomState>(() =>
-    createInitialRoomState({
+  const [roomState, setRoomState] = useState<RoomState>(() => ({
+    ...createInitialRoomState({
       roomCode,
       gameType: 'gold-quest',
       students,
       quizSet: activeQuizSet,
     }),
-  );
+    attentionFrozen: false,
+  }));
+
+  const lastAppliedInitialQuizRef = useRef<string>('');
+
+  // 외부에서 전달된 initialQuizSetId(예: 오답 모음 복습 세트)가 존재하면 자동 선택
+  useEffect(() => {
+    if (!initialQuizSetId) return;
+    const matched = quizSets.find((s) => s.id === initialQuizSetId);
+    if (!matched) return;
+    const token = `${matched.id}:${matched.updatedAt}`;
+    if (lastAppliedInitialQuizRef.current === token) return;
+    lastAppliedInitialQuizRef.current = token;
+    setSelectedQuizId(matched.id);
+    setRoomState((prev) =>
+      prev.phase === 'lobby'
+        ? { ...resetGame(prev, prev.gameType, matched), attentionFrozen: false }
+        : prev,
+    );
+  }, [initialQuizSetId, quizSets]);
 
   const stateRef = useRef<RoomState>(roomState);
   stateRef.current = roomState;
@@ -557,6 +582,22 @@ export function HostPage({
     transportRef.current = transport;
 
     return () => {
+      // 호스트 방 코드 변경·탭 전환·언마운트 시 기존 방 학생 태블릿의 '집중! 얼음!' 고착을 즉시 해제
+      if (stateRef.current.attentionFrozen && stateRef.current.roomCode === roomCode) {
+        const unfrozen = buildLightweightSyncState({
+          ...stateRef.current,
+          attentionFrozen: false,
+        });
+        transport.broadcast({ type: 'STATE_SYNC', state: unfrozen });
+        if (typeof fetch === 'function') {
+          void fetch(`/api/room?code=${encodeURIComponent(roomCode)}&role=host`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ state: unfrozen }),
+            keepalive: true,
+          }).catch(() => {});
+        }
+      }
       transport.destroy();
       transportRef.current = null;
     };
@@ -635,6 +676,11 @@ export function HostPage({
       if (roomState.phase === 'reveal') {
         setRevealBurstKey((k) => k + 1);
       } else if (roomState.phase === 'finished') {
+        if (roomState.attentionFrozen) {
+          setRoomState((prev) =>
+            prev.attentionFrozen ? { ...prev, attentionFrozen: false } : prev,
+          );
+        }
         setFinishBurstKey((k) => k + 1);
         setBgmTempoMultiplier(1.0);
         stopSpeaking();
@@ -736,14 +782,20 @@ export function HostPage({
 
   const handleSelectGame = (gameType: GameType) => {
     setSelectedGame(gameType);
-    setRoomState((prev) => resetGame(prev, gameType, activeQuizSet));
+    setRoomState((prev) => ({
+      ...resetGame(prev, gameType, activeQuizSet),
+      attentionFrozen: false,
+    }));
   };
 
   const handleSelectQuiz = (quizId: string) => {
     setSelectedQuizId(quizId);
     const nextQuiz = quizSets.find((s) => s.id === quizId);
     if (nextQuiz) {
-      setRoomState((prev) => resetGame(prev, selectedGame, nextQuiz));
+      setRoomState((prev) => ({
+        ...resetGame(prev, selectedGame, nextQuiz),
+        attentionFrozen: false,
+      }));
     }
   };
 
@@ -764,6 +816,14 @@ export function HostPage({
     setRoomState((prev) => togglePause(prev));
   };
 
+  const handleToggleAttentionFreeze = () => {
+    playSoundEffect('pop', muted);
+    setRoomState((prev) => ({
+      ...prev,
+      attentionFrozen: !prev.attentionFrozen,
+    }));
+  };
+
   const handleToggleFullscreen = async () => {
     try {
       if (!document.fullscreenElement) {
@@ -779,6 +839,7 @@ export function HostPage({
   const handleSaveFixedCode = () => {
     const cleaned = fixedCodeInput.replace(/\D/g, '').slice(0, 4);
     if (cleaned.length !== 4) return;
+    setRoomState((prev) => ({ ...prev, attentionFrozen: false }));
     saveFixedRoomCode(cleaned);
     setFixedCode(cleaned);
     setRoomCode(cleaned);
@@ -786,6 +847,7 @@ export function HostPage({
   };
 
   const handleClearFixedCode = () => {
+    setRoomState((prev) => ({ ...prev, attentionFrozen: false }));
     saveFixedRoomCode(null);
     setFixedCode(null);
     setFixedCodeInput('');
@@ -805,6 +867,7 @@ export function HostPage({
     setRoomState((prev) => ({
       ...prev,
       phase: 'finished',
+      attentionFrozen: false,
       soundEvent: { type: 'finish', seq: (prev.soundEvent?.seq ?? 0) + 1 },
     }));
   };
@@ -815,15 +878,19 @@ export function HostPage({
 
   const handleReturnLobby = () => {
     startBgm('lobby', bgmMuted);
-    setRoomState((prev) => resetGame(prev, selectedGame, activeQuizSet));
+    setRoomState((prev) => ({
+      ...resetGame(prev, selectedGame, activeQuizSet),
+      attentionFrozen: false,
+    }));
   };
 
   const handleQuickSwitchGame = (gameType: GameType) => {
     setSelectedGame(gameType);
     triggerCurtainAndBgm(gameType);
-    setRoomState((prev) =>
-      startGame(resetGame(prev, gameType, activeQuizSet), roomOptions),
-    );
+    setRoomState((prev) => ({
+      ...startGame(resetGame(prev, gameType, activeQuizSet), roomOptions),
+      attentionFrozen: false,
+    }));
   };
 
   const openSimulatorTab = (studentId: StudentProfile['id']) => {
@@ -920,6 +987,25 @@ export function HostPage({
                   <span>대기실로</span>
                 </button>
               </>
+            )}
+
+            {/* 선생님 원클릭 집중! 얼음! 토글 (대기실/수업 진행 중 언제든 조작 가능) */}
+            {roomState.phase !== 'finished' && (
+              <button
+                type="button"
+                aria-pressed={Boolean(roomState.attentionFrozen)}
+                onClick={handleToggleAttentionFreeze}
+                className={`toy-block-hud inline-flex h-10 items-center gap-1.5 px-3.5 text-xs font-extrabold transition-all ${
+                  roomState.attentionFrozen
+                    ? 'bg-gradient-to-b from-[#38BDF8] to-[#0284C7] text-white ring-2 ring-[#7DD3FC]'
+                    : 'bg-[#E0F2FE] text-[#0369A1] hover:bg-[#BAE6FD]'
+                }`}
+              >
+                <Snowflake className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {roomState.attentionFrozen ? '얼음 해제!' : '집중! 얼음!'}
+                </span>
+              </button>
             )}
 
             {/* 볼륨 조절 팝오버 */}
@@ -1024,6 +1110,26 @@ export function HostPage({
       </div>
 
       <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-6">
+        {/* 집중! 얼음! 발동 중 상태 알림 배너 */}
+        {roomState.attentionFrozen && roomState.phase !== 'finished' && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[22px] border-[3.5px] border-[#1e293b] bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#0284C7] px-5 py-3.5 text-white shadow-[0_5px_0_#1e293b]">
+            <div className="flex items-center gap-2.5">
+              <Snowflake className="h-5 w-5 shrink-0 text-[#E0F2FE]" aria-hidden="true" />
+              <span className="text-sm font-extrabold sm:text-base">
+                집중! 얼음! 작동 중 — 학생 태블릿 화면이 선생님 보기 모드로 잠겼습니다
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleToggleAttentionFreeze}
+              className="toy-block-hud inline-flex h-9 items-center gap-1.5 bg-[#FEF08A] px-3.5 text-xs font-extrabold text-[#1e293b] hover:bg-[#FDE047]"
+            >
+              <Snowflake className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>얼음 해제!</span>
+            </button>
+          </div>
+        )}
+
         {/* ======================== 1. 로비 화면 ======================== */}
         {roomState.phase === 'lobby' && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[0.95fr_1.35fr]">

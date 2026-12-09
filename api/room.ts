@@ -8,10 +8,12 @@ import { getCache } from '@vercel/functions';
 
 const ROOM_TTL_SECONDS = 3600;
 const MAX_QUEUE_ITEMS = 15;
+const MAX_ROOM_PLAYERS = 40;
 const ROOM_CODE_REGEX = /^\d{4}$/;
-const STUDENT_IDS = ['s1', 's2', 's3'] as const;
+const DEFAULT_STUDENT_IDS = ['s1', 's2', 's3'] as const;
+const SAFE_STUDENT_ID_REGEX = /^[a-zA-Z0-9_-]{2,32}$/;
 
-type StudentId = (typeof STUDENT_IDS)[number];
+type StudentId = string;
 
 interface StoredStateRecord {
   state: unknown;
@@ -103,10 +105,13 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+const FORBIDDEN_STUDENT_IDS = new Set(['__proto__', 'constructor', 'prototype']);
+
 function isStudentId(value: unknown): value is StudentId {
   return (
     typeof value === 'string' &&
-    (STUDENT_IDS as readonly string[]).includes(value)
+    SAFE_STUDENT_ID_REGEX.test(value) &&
+    !FORBIDDEN_STUDENT_IDS.has(value)
   );
 }
 
@@ -114,24 +119,58 @@ function stateKey(code: string): string {
   return `room:${code}:state`;
 }
 
+function playersIndexKey(code: string): string {
+  return `room:${code}:players`;
+}
+
 function studentMsgKey(code: string, studentId: StudentId): string {
   return `room:${code}:msg:${studentId}`;
 }
 
+async function loadRoomPlayerIds(code: string): Promise<string[]> {
+  const stored = await cacheGet<string[]>(playersIndexKey(code));
+  const merged = new Set<string>(DEFAULT_STUDENT_IDS);
+  if (Array.isArray(stored)) {
+    for (const id of stored) {
+      if (isStudentId(id) && merged.size < MAX_ROOM_PLAYERS) {
+        merged.add(id);
+      }
+    }
+  }
+  return Array.from(merged);
+}
+
+async function registerRoomPlayerId(code: string, studentId: string): Promise<void> {
+  if ((DEFAULT_STUDENT_IDS as readonly string[]).includes(studentId)) {
+    return;
+  }
+  const current = await loadRoomPlayerIds(code);
+  if (current.includes(studentId) || current.length >= MAX_ROOM_PLAYERS) {
+    return;
+  }
+  const next = [...current, studentId];
+  await cacheSet(playersIndexKey(code), next, ROOM_TTL_SECONDS);
+}
+
 async function readAllStudentQueues(
   code: string,
-): Promise<Record<StudentId, StudentQueueRecord>> {
-  const [q1, q2, q3] = await Promise.all(
-    STUDENT_IDS.map((studentId) =>
+): Promise<Record<string, StudentQueueRecord>> {
+  const playerIds = await loadRoomPlayerIds(code);
+  const records = await Promise.all(
+    playerIds.map((studentId) =>
       cacheGet<StudentQueueRecord>(studentMsgKey(code, studentId)),
     ),
   );
 
-  return {
-    s1: q1 && Array.isArray(q1.items) ? q1 : { items: [] },
-    s2: q2 && Array.isArray(q2.items) ? q2 : { items: [] },
-    s3: q3 && Array.isArray(q3.items) ? q3 : { items: [] },
-  };
+  const result: Record<string, StudentQueueRecord> = Object.create(null) as Record<
+    string,
+    StudentQueueRecord
+  >;
+  playerIds.forEach((id, idx) => {
+    const rec = records[idx];
+    result[id] = rec && Array.isArray(rec.items) ? rec : { items: [] };
+  });
+  return result;
 }
 
 export default {
@@ -259,12 +298,13 @@ export default {
         return jsonResponse(
           {
             ok: false,
-            error: 'studentId(s1~s3), seq, message 형식이 올바르지 않습니다.',
+            error: 'studentId, seq, message 형식이 올바르지 않습니다.',
           },
           400,
         );
       }
 
+      await registerRoomPlayerId(code, body.studentId);
       const key = studentMsgKey(code, body.studentId);
       const existing = await cacheGet<StudentQueueRecord>(key);
       const items: QueueItem[] =

@@ -34,8 +34,12 @@ export function TeacherHubPage({
   onNavigate,
 }: TeacherHubPageProps) {
   const [activeTab, setActiveTab] = useState<TeacherHubTab>(initialTab);
+  const [reviewQuizSetId, setReviewQuizSetId] = useState<string | null>(null);
 
-  const handleSwitchTab = (next: TeacherHubTab) => {
+  const handleSwitchTab = (next: TeacherHubTab, preserveReviewId = false) => {
+    if (!preserveReviewId && next !== 'host') {
+      setReviewQuizSetId(null);
+    }
     if (next === activeTab) return;
     playSoundEffect('pop', false);
     setActiveTab(next);
@@ -149,6 +153,7 @@ export function TeacherHubPage({
           quizSets={quizSets}
           onUpdateStudents={onUpdateStudents}
           onNavigate={onNavigate}
+          initialQuizSetId={reviewQuizSetId}
         />
       ) : (
         <TeacherPage
@@ -159,6 +164,10 @@ export function TeacherHubPage({
           onUpdateQuizSets={onUpdateQuizSets}
           onNavigate={onNavigate}
           onOpenHost={() => handleSwitchTab('party')}
+          onStartReviewQuizSet={(quizId) => {
+            setReviewQuizSetId(quizId);
+            handleSwitchTab('host', true);
+          }}
         />
       )}
     </div>

@@ -62,6 +62,7 @@ import {
   type ClientTransport,
 } from '../transport/roomTransport';
 import { ArcadeTabletController } from '../components/ArcadeTabletController';
+import { AttentionFreezeOverlay } from '../components/AttentionFreezeOverlay';
 import { ConfettiBurst } from '../components/ConfettiBurst';
 import { ShapeMarker } from '../components/ShapeMarker';
 import { ShopBoutiquePanel } from '../components/ShopBoutiquePanel';
@@ -3101,6 +3102,15 @@ export function StudentPage({
           </>
         )}
       </main>
+
+      {/* 선생님 원클릭 '집중! 얼음!' 일시 잠금 오버레이 */}
+      {activeRoomCode.length === 4 && Boolean(roomState?.attentionFrozen) && (
+        <AttentionFreezeOverlay
+          active={true}
+          muted={soloMuted}
+          onEmergencyExit={handleResetRoomCode}
+        />
+      )}
 
       {/* 일시정지 집중 잠금 오버레이 */}
       {roomState?.paused && (

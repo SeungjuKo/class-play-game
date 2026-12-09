@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bookmark,
   Check,
   Crown,
   DoorOpen,
   Eye,
   Footprints,
+  Plus,
+  RefreshCw,
   RotateCcw,
   Shield,
   Shirt,
@@ -15,6 +18,14 @@ import {
   Sword,
   X,
 } from 'lucide-react';
+import {
+  clearOutfitPreset,
+  loadOutfitPresets,
+  resolveOwnedPresetEquipment,
+  saveOutfitPreset,
+  type OutfitPresetIndex,
+  type OutfitPresetTuple,
+} from '../data/outfitPresets';
 import {
   DEFAULT_EQUIPMENT,
   getShopItemById,
@@ -115,14 +126,77 @@ export function ShopBoutiquePanel({
   const [previewItemId, setPreviewItemId] = useState<string | null>(null);
   const [jumpTrigger, setJumpTrigger] = useState<number>(0);
   const [burstKey, setBurstKey] = useState<number>(0);
+  const [outfitPresets, setOutfitPresets] = useState<OutfitPresetTuple>(() =>
+    loadOutfitPresets(student.id),
+  );
+  const [pendingEquip, setPendingEquip] = useState<{
+    studentId: string;
+    items: string[];
+  }>({ studentId: student.id, items: [] });
+  const inFlightEquipIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     setPreviewItemId(null);
+    setOutfitPresets(loadOutfitPresets(student.id));
+    inFlightEquipIdRef.current = null;
+    setPendingEquip({ studentId: student.id, items: [] });
   }, [student.id]);
 
   const coins = getStudentCoins(student);
   const ownedSet = useMemo(() => new Set(getStudentOwnedItems(student)), [student]);
   const equipped = useMemo(() => getStudentEquipment(student), [student]);
+
+  // 부모 onEquip 클로저 덮어쓰기 & 학생 전환 레이스 방지: studentId 일치 검증 + 1.5초 타임아웃 폴백
+  useEffect(() => {
+    if (pendingEquip.studentId !== student.id || pendingEquip.items.length === 0) {
+      inFlightEquipIdRef.current = null;
+      return;
+    }
+
+    const nextItemId = pendingEquip.items[0];
+    const itemMeta = getShopItemById(nextItemId);
+    if (!itemMeta) {
+      inFlightEquipIdRef.current = null;
+      setPendingEquip((prev) =>
+        prev.studentId === student.id ? { ...prev, items: prev.items.slice(1) } : prev,
+      );
+      return;
+    }
+
+    const defaultForSlot = DEFAULT_EQUIPMENT[itemMeta.slot] ?? '';
+    const isOwnedOrDefault =
+      nextItemId === defaultForSlot || ownedSet.has(nextItemId);
+    const currentForSlot = equipped[itemMeta.slot] ?? defaultForSlot;
+
+    if (!isOwnedOrDefault || currentForSlot === nextItemId) {
+      inFlightEquipIdRef.current = null;
+      setPendingEquip((prev) =>
+        prev.studentId === student.id ? { ...prev, items: prev.items.slice(1) } : prev,
+      );
+      return;
+    }
+
+    if (inFlightEquipIdRef.current !== nextItemId) {
+      inFlightEquipIdRef.current = nextItemId;
+      onEquip(nextItemId);
+    }
+
+    // 원격 방 상점 패킷 유실 시 영구 정체 방지용 1.5초 폴백 스킵
+    const stallTimer = window.setTimeout(() => {
+      if (inFlightEquipIdRef.current === nextItemId) {
+        inFlightEquipIdRef.current = null;
+        setPendingEquip((prev) =>
+          prev.studentId === student.id && prev.items[0] === nextItemId
+            ? { ...prev, items: prev.items.slice(1) }
+            : prev,
+        );
+      }
+    }, 1500);
+
+    return () => {
+      window.clearTimeout(stallTimer);
+    };
+  }, [pendingEquip, student.id, equipped, ownedSet, onEquip]);
 
   const previewItem = useMemo(
     () => (previewItemId ? getShopItemById(previewItemId) ?? null : null),
@@ -165,6 +239,8 @@ export function ShopBoutiquePanel({
 
   const handleBuyItem = (item: ShopItem) => {
     if (coins < item.price) return;
+    inFlightEquipIdRef.current = null;
+    setPendingEquip({ studentId: student.id, items: [] });
     onBuy(item.id);
     setPreviewItemId(null);
     setBurstKey((k) => k + 1);
@@ -173,6 +249,8 @@ export function ShopBoutiquePanel({
   };
 
   const handleEquipItem = (item: ShopItem) => {
+    inFlightEquipIdRef.current = null;
+    setPendingEquip({ studentId: student.id, items: [] });
     onEquip(item.id);
     setPreviewItemId(null);
     setBurstKey((k) => k + 1);
@@ -183,11 +261,56 @@ export function ShopBoutiquePanel({
   const handleUnequipSlot = (slot: ShopSlot) => {
     const defaultId = DEFAULT_EQUIPMENT[slot] ?? '';
     if (!defaultId || (equipped[slot] ?? defaultId) === defaultId) return;
+    inFlightEquipIdRef.current = null;
+    setPendingEquip({ studentId: student.id, items: [] });
     onEquip(defaultId);
     setPreviewItemId(null);
     setBurstKey((k) => k + 1);
     setJumpTrigger((n) => n + 1);
     playSoundEffect('pop', false);
+  };
+
+  const handleSavePresetSlot = (index: OutfitPresetIndex) => {
+    inFlightEquipIdRef.current = null;
+    setPendingEquip({ studentId: student.id, items: [] });
+    const next = saveOutfitPreset(student.id, index, equipped, `코디 ${index + 1}`);
+    setOutfitPresets(next);
+    setPreviewItemId(null);
+    setBurstKey((k) => k + 1);
+    setJumpTrigger((n) => n + 1);
+    playSoundEffect('boost', false);
+  };
+
+  const handleClearPresetSlot = (index: OutfitPresetIndex) => {
+    const next = clearOutfitPreset(student.id, index);
+    setOutfitPresets(next);
+    playSoundEffect('pop', false);
+  };
+
+  const handleApplyPresetSlot = (index: OutfitPresetIndex) => {
+    const preset = outfitPresets[index];
+    if (!preset) return;
+    const { equipment: targetEquipment } = resolveOwnedPresetEquipment(
+      student,
+      preset.equipment,
+    );
+    const diffItemIds: string[] = [];
+    for (const slot of SLOTS_ORDER) {
+      const defaultId = DEFAULT_EQUIPMENT[slot] ?? '';
+      const desiredId = targetEquipment[slot] ?? defaultId;
+      const currentId = equipped[slot] ?? defaultId;
+      if (desiredId && currentId !== desiredId) {
+        diffItemIds.push(desiredId);
+      }
+    }
+
+    setPreviewItemId(null);
+    setBurstKey((k) => k + 1);
+    setJumpTrigger((n) => n + 1);
+    playSoundEffect('boost', false);
+
+    inFlightEquipIdRef.current = null;
+    setPendingEquip({ studentId: student.id, items: diffItemIds });
   };
 
   const isPreviewUnowned =
@@ -397,6 +520,140 @@ export function ShopBoutiquePanel({
               <div />
             </div>
           </div>
+
+          {/* 나만의 코디 1 · 2 · 3 저장 & 원터치 변신 슬롯 */}
+          <div className="mt-3 border-t-[2.5px] border-dashed border-[#7DD3FC] pt-3">
+            <div className="mb-2 flex items-center justify-between gap-1 px-0.5">
+              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#1e293b]">
+                <Bookmark className="h-3.5 w-3.5 fill-[#FACC15] text-[#1e293b]" aria-hidden="true" />
+                <span>나만의 코디 1 · 2 · 3</span>
+              </span>
+              <span className="text-[11px] font-bold text-[#0369A1]">
+                한 번에 갈아입기
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              {([0, 1, 2] as const).map((presetIdx) => {
+                const slotNum = presetIdx + 1;
+                const preset = outfitPresets[presetIdx];
+
+                if (!preset) {
+                  return (
+                    <div
+                      key={presetIdx}
+                      className="flex items-center justify-between gap-2 rounded-2xl border-[2.5px] border-dashed border-[#38BDF8] bg-white/90 px-2.5 py-1.5"
+                    >
+                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold tabular-nums text-[#475569]">
+                        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#1e293b] bg-[#E0F2FE] text-[11px] font-black text-[#1e293b]">
+                          {slotNum}
+                        </span>
+                        <span>코디 {slotNum}</span>
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSavePresetSlot(presetIdx)}
+                        className="toy-block-hud inline-flex min-h-[36px] items-center justify-center gap-1 bg-gradient-to-b from-[#FEF08A] to-[#FACC15] px-3 text-xs font-extrabold text-[#1e293b] hover:brightness-105"
+                      >
+                        <Plus className="h-3.5 w-3.5 stroke-[3]" aria-hidden="true" />
+                        <span>저장</span>
+                      </button>
+                    </div>
+                  );
+                }
+
+                const { equipment: resolvedEq } = resolveOwnedPresetEquipment(
+                  student,
+                  preset.equipment,
+                );
+                const isWearingPreset =
+                  (pendingEquip.studentId !== student.id ||
+                    pendingEquip.items.length === 0) &&
+                  SLOTS_ORDER.every(
+                    (s) =>
+                      (equipped[s] ?? DEFAULT_EQUIPMENT[s]) ===
+                      (resolvedEq[s] ?? DEFAULT_EQUIPMENT[s]),
+                  );
+
+                const previewColors = SLOTS_ORDER.reduce<string[]>((acc, s) => {
+                  const id = resolvedEq[s] ?? DEFAULT_EQUIPMENT[s];
+                  if (id !== DEFAULT_EQUIPMENT[s]) {
+                    const meta = getShopItemById(id);
+                    if (meta?.primaryColor && acc.length < 4) {
+                      acc.push(meta.primaryColor);
+                    }
+                  }
+                  return acc;
+                }, []);
+                const dotColors =
+                  previewColors.length > 0 ? previewColors : [student.shirtColor];
+
+                return (
+                  <div
+                    key={presetIdx}
+                    className={`flex items-center gap-1.5 rounded-2xl border-[2.5px] border-[#1e293b] p-1.5 shadow-[0_3px_0_#1e293b] transition-colors ${
+                      isWearingPreset ? 'bg-[#FEF9C3]' : 'bg-white'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleApplyPresetSlot(presetIdx)}
+                      className={`toy-block-hud flex min-h-[38px] min-w-0 flex-1 items-center justify-between gap-1.5 px-2.5 text-xs font-extrabold ${
+                        isWearingPreset
+                          ? 'bg-gradient-to-b from-[#34D399] to-[#059669] text-white'
+                          : 'bg-gradient-to-b from-[#38BDF8] to-[#0284C7] text-white'
+                      }`}
+                    >
+                      <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+                        {isWearingPreset ? (
+                          <Check className="h-3.5 w-3.5 shrink-0 stroke-[3]" aria-hidden="true" />
+                        ) : (
+                          <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        )}
+                        <span className="truncate tabular-nums">
+                          {isWearingPreset
+                            ? `코디 ${slotNum} 착용 중`
+                            : `코디 ${slotNum} 입기`}
+                        </span>
+                      </span>
+
+                      <span className="inline-flex shrink-0 items-center -space-x-1" aria-hidden="true">
+                        {dotColors.map((hex, cIdx) => (
+                          <span
+                            key={cIdx}
+                            className="h-3.5 w-3.5 rounded-full border-[1.5px] border-[#1e293b]"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSavePresetSlot(presetIdx)}
+                      title={`현재 착장으로 코디 ${slotNum} 덮어쓰기`}
+                      aria-label={`현재 착장으로 코디 ${slotNum} 덮어쓰기`}
+                      className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1 rounded-xl border-2 border-[#1e293b] bg-[#FEF08A] px-2 text-[11px] font-extrabold text-[#1e293b] shadow-[0_2px_0_#1e293b] transition-transform active:translate-y-0.5 hover:bg-[#FDE047]"
+                    >
+                      <RefreshCw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>덮어쓰기</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleClearPresetSlot(presetIdx)}
+                      title={`코디 ${slotNum} 비우기`}
+                      aria-label={`코디 ${slotNum} 비우기`}
+                      className="inline-flex h-[38px] w-8 shrink-0 items-center justify-center rounded-xl border-2 border-[#1e293b] bg-[#FEE2E2] text-[#DC2626] shadow-[0_2px_0_#1e293b] transition-transform active:translate-y-0.5 hover:bg-[#FECACA]"
+                    >
+                      <X className="h-3.5 w-3.5 stroke-[3]" aria-hidden="true" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </aside>
 
@@ -500,16 +757,17 @@ export function ShopBoutiquePanel({
           </div>
         )}
 
-        {/* 3) 선명한 원색 장난감 블록 5개 카테고리 탭 */}
+        {/* 3) 선명한 원색 장난감 블록 6개 카테고리 탭 (모바일 3x2 대칭 · 태블릿/PC 6x1 한 줄) */}
         <div className="border-b-[3px] border-[#1e293b] bg-[#F8FAFC] px-3 py-3">
-          <div className="grid grid-cols-5 gap-2">
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
             {SLOTS_ORDER.map((slot, idx) => {
               const active = activeSlot === slot;
               const activeColors = [
                 'from-[#FDE047] to-[#F59E0B] text-[#1e293b]',
+                'from-[#F472B6] to-[#DB2777] text-white',
                 'from-[#38BDF8] to-[#0284C7] text-white',
                 'from-[#4ADE80] to-[#16A34A] text-white',
-                'from-[#FB7185] to-[#E11D48] text-white',
+                'from-[#FB923C] to-[#EA580C] text-white',
                 'from-[#C084FC] to-[#7C3AED] text-white',
               ];
               return (
@@ -648,7 +906,7 @@ export function ShopBoutiquePanel({
                             }}
                             className="flex flex-col items-center gap-1.5 text-center"
                           >
-                            {/* 등급 별(⭐) 아이콘 + 보유 중 뱃지 */}
+                            {/* 등급 별 아이콘 + 보유 중 뱃지 */}
                             <div className="flex w-full items-center justify-between gap-1">
                               <span
                                 className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 ${rv.badgeBg}`}

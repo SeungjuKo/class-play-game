@@ -343,6 +343,8 @@ export interface RoomState {
   gameType: GameType;
   phase: RoomPhase;
   paused?: boolean;
+  /** 선생님 원클릭 '집중! 얼음!' 학생 태블릿 잠금 여부 */
+  attentionFrozen?: boolean;
   options?: RoomOptions;
   students: StudentProfile[];
   connectedStudentIds: StudentId[];

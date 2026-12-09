@@ -41,6 +41,7 @@ interface PartyHostStage3DProps {
   players: TogetherPlayer[];
   actionQueueRef: React.MutableRefObject<QueuedPartyAction[]>;
   muted: boolean;
+  frozen?: boolean;
   onSyncState: (liveMeta: TogetherLiveMeta, updatedPlayers: TogetherPlayer[]) => void;
   onFinishMatch: (liveMeta: TogetherLiveMeta, finalPlayers: TogetherPlayer[]) => void;
 }
@@ -61,6 +62,7 @@ export function PartyHostStage3D({
   players,
   actionQueueRef,
   muted,
+  frozen = false,
   onSyncState,
   onFinishMatch,
 }: PartyHostStage3DProps) {
@@ -82,6 +84,8 @@ export function PartyHostStage3D({
 
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
+  const frozenRef = useRef(frozen);
+  frozenRef.current = frozen;
   const onSyncRef = useRef(onSyncState);
   onSyncRef.current = onSyncState;
   const onFinishRef = useRef(onFinishMatch);
@@ -594,6 +598,13 @@ export function PartyHostStage3D({
       if (finished) return;
       const dt = Math.min(0.05, (now - prevNow) / 1000);
       prevNow = now;
+      if (frozenRef.current) {
+        // 선생님이 '집중! 얼음!'을 켠 동안은 타이머·폭탄·AI 시뮬레이션을 멈추고 현재 장면만 유지
+        actionQueueRef.current.length = 0;
+        cinemachine.update(dt, { x: 0, y: 0 });
+        renderer.render(scene, camera);
+        return;
+      }
       const t = now / 1000;
       elapsed += dt;
 

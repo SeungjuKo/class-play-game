@@ -351,7 +351,7 @@ export function handleArcadeAnswer(
   studentId: StudentId,
   value: string,
 ): RoomState {
-  if (state.phase !== 'question' || state.paused || state.questions.length === 0) {
+  if (state.phase !== 'question' || state.paused || state.attentionFrozen || state.questions.length === 0) {
     return state;
   }
 
@@ -1027,7 +1027,7 @@ const CAFE_FOOD_LABELS: Record<CafeFoodKind, string> = {
  * 동물 카페 서빙 아케이드: 재료 1개 소모하여 손님에게 간식 서빙
  */
 export function handleCafeServe(state: RoomState, studentId: StudentId): RoomState {
-  if (state.phase !== 'question' || state.paused || state.gameType !== 'cafe') {
+  if (state.phase !== 'question' || state.paused || state.attentionFrozen || state.gameType !== 'cafe') {
     return state;
   }
 
@@ -1089,7 +1089,7 @@ export function handleTowerAction(
   studentId: StudentId,
   action: 'build' | 'beam',
 ): RoomState {
-  if (state.phase !== 'question' || state.paused || state.gameType !== 'tower-defense') {
+  if (state.phase !== 'question' || state.paused || state.attentionFrozen || state.gameType !== 'tower-defense') {
     return state;
   }
 
@@ -1210,7 +1210,7 @@ export function handleTowerAction(
  * 무궁화 꽃이 피었습니다 아케이드: 초록불에 한 걸음 전진, 빨간불에 움직이면 얼음!
  */
 export function handleRedLightStep(state: RoomState, studentId: StudentId): RoomState {
-  if (state.phase !== 'question' || state.paused || state.gameType !== 'red-light') {
+  if (state.phase !== 'question' || state.paused || state.attentionFrozen || state.gameType !== 'red-light') {
     return state;
   }
 
@@ -1300,7 +1300,7 @@ export function handleRedLightStep(state: RoomState, studentId: StudentId): Room
  * 일시정지 상태이거나 무제한 시간(untimedMode) 옵션이면 시간을 감소시키지 않는다.
  */
 export function tickArcadeTimer(state: RoomState): RoomState {
-  if (state.phase !== 'question' || state.paused || state.options?.untimedMode) {
+  if (state.phase !== 'question' || state.paused || state.attentionFrozen || state.options?.untimedMode) {
     return state;
   }
 

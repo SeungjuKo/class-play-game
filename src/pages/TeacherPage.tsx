@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { PRESET_QUIZ_BANK } from '../domain/presetBank';
+import { DEFAULT_QUIZ_SETS } from '../domain/sampleQuizzes';
 import { getStudentCoins } from '../domain/shopCatalog';
 import type {
   GameType,
@@ -54,6 +55,7 @@ interface TeacherPageProps {
   onNavigate: (path: string) => void;
   embedded?: boolean;
   onOpenHost?: () => void;
+  onStartReviewQuizSet?: (quizSetId: string) => void;
 }
 
 type ActiveTab = 'students' | 'quizzes' | 'history';
@@ -121,6 +123,7 @@ export function TeacherPage({
   onNavigate,
   embedded = false,
   onOpenHost,
+  onStartReviewQuizSet,
 }: TeacherPageProps) {
   const [activeTab, setActiveTab] = useState<ActiveTab>('students');
   const [selectedSetId, setSelectedSetId] = useState<string>(
@@ -187,6 +190,98 @@ export function TeacherPage({
   };
 
   const bulkPreview = useMemo(() => parseBulkQuestionsText(bulkText), [bulkText]);
+
+  // 전체 수업 기록의 오답을 문항 prompt 기준으로 합산·정렬하고 복습 가능한 실제 문항 추출
+  const mistakeReport = useMemo(() => {
+    const countByPrompt = new Map<string, { prompt: string; wrongCount: number }>();
+
+    for (const entry of playHistory) {
+      for (const m of entry.mistakes) {
+        const key = m.prompt.trim();
+        if (!key || m.wrongCount <= 0) continue;
+        const prev = countByPrompt.get(key);
+        if (prev) {
+          prev.wrongCount += m.wrongCount;
+        } else {
+          countByPrompt.set(key, { prompt: m.prompt, wrongCount: m.wrongCount });
+        }
+      }
+    }
+
+    const sortedAll = Array.from(countByPrompt.values()).sort(
+      (a, b) => b.wrongCount - a.wrongCount,
+    );
+    const topFive = sortedAll.slice(0, 5);
+
+    // 현재 보유 세트 -> 기본 샘플 세트 -> 프리셋 문제 은행 순서로 문항 원본 매칭
+    const questionByPrompt = new Map<string, QuestionItem>();
+    const allSources: readonly QuizSet[] = [
+      ...quizSets.filter((s) => s.id !== 'quiz-mistake-review'),
+      ...DEFAULT_QUIZ_SETS,
+      ...PRESET_QUIZ_BANK,
+    ];
+    for (const set of allSources) {
+      for (const q of set.questions) {
+        const key = q.prompt.trim();
+        if (key && !questionByPrompt.has(key)) {
+          questionByPrompt.set(key, q);
+        }
+      }
+    }
+
+    const reviewQuestions: QuestionItem[] = [];
+    const seenPrompts = new Set<string>();
+    for (const item of sortedAll) {
+      if (reviewQuestions.length >= 10) break;
+      const key = item.prompt.trim();
+      if (seenPrompts.has(key)) continue;
+      const matched = questionByPrompt.get(key);
+      if (matched) {
+        seenPrompts.add(key);
+        reviewQuestions.push({
+          ...matched,
+          id: `review-q-${reviewQuestions.length + 1}`,
+          options: [...matched.options],
+        });
+      }
+    }
+
+    return {
+      topFive,
+      totalUniqueMistakes: sortedAll.length,
+      reviewQuestions,
+    };
+  }, [playHistory, quizSets]);
+
+  const handleOpenMistakeReviewGame = () => {
+    if (mistakeReport.reviewQuestions.length === 0) return;
+    const REVIEW_SET_ID = 'quiz-mistake-review';
+    const reviewQuizSet: QuizSet = {
+      id: REVIEW_SET_ID,
+      title: '우리반 오답 쏙쏙 복습',
+      subject: '오답 복습',
+      questions: mistakeReport.reviewQuestions,
+      updatedAt: Date.now(),
+    };
+
+    const exists = quizSets.some((s) => s.id === REVIEW_SET_ID);
+    const nextQuizSets = exists
+      ? quizSets.map((s) => (s.id === REVIEW_SET_ID ? reviewQuizSet : s))
+      : [reviewQuizSet, ...quizSets];
+
+    onUpdateQuizSets(nextQuizSets);
+    setSelectedSetId(REVIEW_SET_ID);
+    setSelectedQuestionId(reviewQuizSet.questions[0]?.id ?? '');
+    markSaved(`오답 복습 세트(${reviewQuizSet.questions.length}문항)를 준비했습니다.`);
+
+    if (onStartReviewQuizSet) {
+      onStartReviewQuizSet(REVIEW_SET_ID);
+    } else if (onOpenHost) {
+      onOpenHost();
+    } else {
+      onNavigate('/host');
+    }
+  };
 
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -1349,6 +1444,75 @@ export function TeacherPage({
         {/* ======================== 탭 3: 수업 기록 ======================== */}
         {activeTab === 'history' && (
           <section className="space-y-4">
+            {/* 자주 틀린 문제 Top 5 리포트 & 1클릭 오답 복습 게임 열기 */}
+            {mistakeReport.topFive.length > 0 && (
+              <div className="toy-card space-y-4 border-[3.5px] border-[#1e293b] bg-white p-4 shadow-[0_6px_0_#1e293b] sm:p-5">
+                <div className="flex flex-col gap-3 border-b-[2.5px] border-dashed border-[#CBD5E1] pb-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-2.5">
+                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border-[2.5px] border-[#1e293b] bg-[#FEF08A] text-[#1e293b] shadow-[0_3px_0_#1e293b]">
+                      <Sparkles className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="text-base font-black tracking-tight text-[#1e293b] sm:text-lg">
+                        자주 틀린 문제 Top 5 리포트
+                      </h2>
+                      <p className="mt-0.5 text-xs font-bold tabular-nums text-[#475569]">
+                        누적 오답 문항 총 {mistakeReport.totalUniqueMistakes}개 중 가장 많이 헷갈린 문제예요
+                      </p>
+                    </div>
+                  </div>
+
+                  {mistakeReport.reviewQuestions.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleOpenMistakeReviewGame}
+                      className="toy-block-hud inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 bg-gradient-to-b from-[#FDE047] to-[#F59E0B] px-4 py-2 text-xs font-extrabold text-[#1e293b] hover:brightness-105 sm:text-sm"
+                    >
+                      <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className="tabular-nums">
+                        오답 모음 복습 게임 바로 열기 ({mistakeReport.reviewQuestions.length}문항)
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                <ol className="space-y-2">
+                  {mistakeReport.topFive.map((item, idx) => {
+                    const rank = idx + 1;
+                    const rankBadgeClass =
+                      rank === 1
+                        ? 'bg-[#FB7185] text-white'
+                        : rank === 2
+                          ? 'bg-[#FACC15] text-[#1e293b]'
+                          : rank === 3
+                            ? 'bg-[#38BDF8] text-white'
+                            : 'bg-[#E2E8F0] text-[#1e293b]';
+                    return (
+                      <li
+                        key={item.prompt}
+                        className="flex items-center justify-between gap-2.5 rounded-2xl border-[2.5px] border-[#1e293b] bg-[#F8FAFC] px-3 py-2.5 shadow-[0_3px_0_rgba(30,41,59,0.18)]"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border-2 border-[#1e293b] text-xs font-black tabular-nums shadow-[0_2px_0_#1e293b] ${rankBadgeClass}`}
+                          >
+                            {rank}
+                          </span>
+                          <p className="min-w-0 break-keep text-xs font-extrabold text-[#1e293b] sm:text-sm">
+                            {item.prompt}
+                          </p>
+                        </div>
+
+                        <span className="shrink-0 rounded-xl border-2 border-[#1e293b] bg-[#FFE4E6] px-2.5 py-1 text-xs font-black tabular-nums text-[#E11D48] shadow-[0_2px_0_#1e293b]">
+                          {item.wrongCount}회 오답
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3 text-xs font-semibold text-[var(--text)] sm:text-sm">
               <span>최근 진행한 수업 기록이 최신순(최대 30건)으로 자동 저장됩니다.</span>
               <span className="tabular-nums font-extrabold text-[var(--accent)]">
