@@ -118,13 +118,19 @@ export function TogetherLobbyHub({
     }
   };
 
-  // 학생 채널 연결 (입구 A 입장 시)
+  const studentRef = useRef(student);
+  studentRef.current = student;
+  const onEarnCoinsRef = useRef(onEarnCoins);
+  onEarnCoinsRef.current = onEarnCoins;
+
+  // 학생 채널 연결 (입구 A 입장 시 — mode/joinedCode가 바뀔 때만 재연결해 의도치 않은 PLAYER_LEAVE 방지)
   useEffect(() => {
-    if (mode !== 'student-room' || joinedCode.length !== 4 || !student) {
+    const activeStudent = studentRef.current;
+    if (mode !== 'student-room' || joinedCode.length !== 4 || !activeStudent) {
       return;
     }
 
-    const myPlayer = profileToTogetherPlayer(student);
+    const myPlayer = profileToTogetherPlayer(activeStudent);
     const channel = createTogetherStudentChannel(joinedCode, (nextState) => {
       setStudentRoomState(nextState);
       // 경기 종료 시 참여 학생 코인 보상 1회 자동 지급
@@ -134,7 +140,7 @@ export function TogetherLobbyHub({
         rewardedMatchRef.current !== nextState.startedAt
       ) {
         rewardedMatchRef.current = nextState.startedAt;
-        onEarnCoins?.(nextState.liveMeta?.rewardCoins ?? 35);
+        onEarnCoinsRef.current?.(nextState.liveMeta?.rewardCoins ?? 35);
       }
     });
     studentChannelRef.current = channel;
@@ -146,10 +152,12 @@ export function TogetherLobbyHub({
     });
 
     const retryTimer = window.setInterval(() => {
+      const latest = studentRef.current;
+      if (!latest) return;
       channel.sendEvent({
         type: 'PLAYER_JOIN',
         roomCode: joinedCode,
-        player: myPlayer,
+        player: profileToTogetherPlayer(latest),
       });
     }, 2200);
 
@@ -158,12 +166,12 @@ export function TogetherLobbyHub({
       channel.sendEvent({
         type: 'PLAYER_LEAVE',
         roomCode: joinedCode,
-        playerId: student.id,
+        playerId: activeStudent.id,
       });
       channel.destroy();
       studentChannelRef.current = null;
     };
-  }, [mode, joinedCode, student, onEarnCoins]);
+  }, [mode, joinedCode]);
 
   // 호스트 채널 연결 (입구 B 진입 시)
   useEffect(() => {

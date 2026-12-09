@@ -106,9 +106,9 @@ export function TogetherPlayground3D({
       fogDensity: 0.014,
     });
 
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 80);
-    camera.position.set(0, 4.9, 10.6);
-    camera.lookAt(0, 1.05, 0);
+    const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 80);
+    camera.position.set(0, 6.2, 12.6);
+    camera.lookAt(0, 0.85, 0);
 
     // 3D 원형 초록 운동장 바닥 + 무지개 울타리
     const ground = new THREE.Mesh(
@@ -306,6 +306,35 @@ export function TogetherPlayground3D({
     let prevNow = performance.now();
     let lastTagSync = 0;
 
+    const clampInsideView = (actor: PlaygroundActor) => {
+      // 1) NaN / Infinity 원천 방어
+      if (!Number.isFinite(actor.posX)) actor.posX = actor.homeX;
+      if (!Number.isFinite(actor.posZ)) actor.posZ = actor.homeZ;
+      if (!Number.isFinite(actor.posY)) actor.posY = 0;
+
+      // 2) 원형 운동장 물리 안전 경계 (앞쪽 +Z는 카메라에 너무 가까워지지 않게 2.8로 제한)
+      actor.posZ = Math.max(-3.5, Math.min(2.8, actor.posZ));
+      const maxXByAspect = Math.max(2.3, Math.min(3.9, camera.aspect * 2.55));
+      actor.posX = Math.max(-maxXByAspect, Math.min(maxXByAspect, actor.posX));
+
+      const distFromCenter = Math.hypot(actor.posX, actor.posZ);
+      if (distFromCenter > 3.95) {
+        actor.posX = (actor.posX / distFromCenter) * 3.95;
+        actor.posZ = (actor.posZ / distFromCenter) * 3.95;
+      }
+
+      // 3) 실시간 카메라 Frustum NDC 투영 안전 경계 검증 (화면 좌우/상하 밖으로 절대 이탈 불가)
+      projVec.set(actor.posX, 1.0, actor.posZ).project(camera);
+      if (Math.abs(projVec.x) > 0.84) {
+        actor.posX *= 0.84 / Math.abs(projVec.x);
+      }
+      if (projVec.y < -0.78) {
+        actor.posZ -= 0.18;
+      } else if (projVec.y > 0.78) {
+        actor.posZ += 0.18;
+      }
+    };
+
     const animate = (now: number) => {
       rafId = window.requestAnimationFrame(animate);
       const dt = Math.min(0.05, (now - prevNow) / 1000);
@@ -332,20 +361,17 @@ export function TogetherPlayground3D({
               14,
             );
           }
+          clampInsideView(actor);
           actor.rig.root.position.set(actor.posX, actor.posY, actor.posZ);
         } else {
-          // 1) 태블릿 조이스틱 이동 처리 (원형 운동장 반경 4.5 이내 자유 이동)
+          // 1) 태블릿 조이스틱 이동 처리 (카메라 화면 안쪽 안전 경계 100% 보장)
           const isMoving = actor.moveHoldSec > 0 && Math.hypot(actor.velX, actor.velZ) > 0.1;
           if (actor.moveHoldSec > 0) {
             actor.moveHoldSec = Math.max(0, actor.moveHoldSec - dt);
             actor.posX += actor.velX * dt;
             actor.posZ += actor.velZ * dt;
-            const distFromCenter = Math.hypot(actor.posX, actor.posZ);
-            if (distFromCenter > 4.5) {
-              actor.posX = (actor.posX / distFromCenter) * 4.5;
-              actor.posZ = (actor.posZ / distFromCenter) * 4.5;
-            }
           }
+          clampInsideView(actor);
 
           // 2) 수직 점프/백덤블링 물리
           if (actor.posY > 0 || actor.velY > 0) {
