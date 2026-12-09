@@ -366,7 +366,58 @@ export function createTogetherHostChannel(
     hostPollTimer = window.setInterval(pollServerQueues, 550);
   }
 
+  // 원격 HTTP POST 인플라이트 직렬 백프레셔 + 320ms 스로틀 (상태 역전·폭주 원천 차단)
+  let destroyed = false;
+  let isUploading = false;
+  let pendingUploadState: TogetherRoomState | null = null;
+  let lastHttpUploadMs = 0;
+  let lastUploadedPhase: TogetherRoomPhase | null = null;
+  let delayedUploadTimer: number | null = null;
+
+  const flushHttpUpload = () => {
+    if (destroyed || isUploading || !pendingUploadState || typeof fetch !== 'function') {
+      return;
+    }
+    const stateToSend = pendingUploadState;
+    const phaseChanged = stateToSend.phase !== lastUploadedPhase;
+    const elapsed = performance.now() - lastHttpUploadMs;
+    if (!phaseChanged && elapsed < 320) {
+      if (delayedUploadTimer === null && typeof window !== 'undefined') {
+        delayedUploadTimer = window.setTimeout(() => {
+          delayedUploadTimer = null;
+          flushHttpUpload();
+        }, Math.max(40, 320 - elapsed));
+      }
+      return;
+    }
+
+    pendingUploadState = null;
+    isUploading = true;
+    lastHttpUploadMs = performance.now();
+    lastUploadedPhase = stateToSend.phase;
+
+    void fetch(`/api/room?code=${encodeURIComponent(roomCode)}&role=host`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state: stateToSend }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { ok?: boolean; studentQueues?: ServerStudentQueues } | null) => {
+        if (!destroyed && json?.ok && json.studentQueues) {
+          drainServerQueues(json.studentQueues);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        isUploading = false;
+        if (!destroyed && pendingUploadState) {
+          flushHttpUpload();
+        }
+      });
+  };
+
   const publishState = (state: TogetherRoomState) => {
+    if (destroyed) return;
     const storage = getSafeStorage();
     if (storage) {
       try {
@@ -380,23 +431,17 @@ export function createTogetherHostChannel(
     } catch {
       // 무시
     }
-    if (typeof fetch === 'function') {
-      void fetch(`/api/room?code=${encodeURIComponent(roomCode)}&role=host`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ state }),
-      })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((json: { ok?: boolean; studentQueues?: ServerStudentQueues } | null) => {
-          if (json?.ok && json.studentQueues) {
-            drainServerQueues(json.studentQueues);
-          }
-        })
-        .catch(() => {});
-    }
+    pendingUploadState = state;
+    flushHttpUpload();
   };
 
   const destroy = () => {
+    destroyed = true;
+    pendingUploadState = null;
+    if (delayedUploadTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(delayedUploadTimer);
+      delayedUploadTimer = null;
+    }
     if (bc) {
       bc.removeEventListener('message', handleMessage);
       bc.close();

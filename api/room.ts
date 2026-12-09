@@ -175,13 +175,27 @@ export default {
           );
         }
 
-        const updatedAt = Date.now();
-        const record: StoredStateRecord = {
-          state: body.state,
-          updatedAt,
-        };
+        // 비동기 POST 역전(Out-of-Order) 방지: 기존 상태의 updatedAt보다 과거 패킷은 무시
+        const existingRecord = await cacheGet<StoredStateRecord>(stateKey(code));
+        const incomingClientTs =
+          typeof body.state.updatedAt === 'number' && Number.isFinite(body.state.updatedAt)
+            ? body.state.updatedAt
+            : 0;
+        const existingClientTs =
+          existingRecord &&
+          isPlainObject(existingRecord.state) &&
+          typeof existingRecord.state.updatedAt === 'number'
+            ? existingRecord.state.updatedAt
+            : 0;
 
-        await cacheSet(stateKey(code), record, ROOM_TTL_SECONDS);
+        const updatedAt = Date.now();
+        if (!existingRecord || incomingClientTs === 0 || incomingClientTs >= existingClientTs) {
+          const record: StoredStateRecord = {
+            state: body.state,
+            updatedAt,
+          };
+          await cacheSet(stateKey(code), record, ROOM_TTL_SECONDS);
+        }
         const studentQueues = await readAllStudentQueues(code);
 
         return jsonResponse({

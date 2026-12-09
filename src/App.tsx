@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { DEFAULT_QUIZ_SETS } from './domain/sampleQuizzes';
 import type { QuizSet, StudentId, StudentProfile } from './domain/types';
 import {
@@ -8,15 +8,31 @@ import {
   saveStudents,
   syncRosterToServer,
 } from './data/storage';
-import { HomePage } from './pages/HomePage';
 import { SplashScreen } from './components/SplashScreen';
-import { LocalSplitPlayPage } from './pages/LocalSplitPlayPage';
-import { ShopPage } from './pages/ShopPage';
-import { SoloArcadePage } from './pages/SoloArcadePage';
 import { StudentPage } from './pages/StudentPage';
-import { TeacherHubPage } from './pages/TeacherHubPage';
-import { ToolsPage } from './pages/ToolsPage';
-import { WhiteboardPage } from './pages/WhiteboardPage';
+
+// 라우트별 React.lazy 코드 스플리팅: 학생(/play) 진입 시 교사·도구 청크를 미리 다운로드하지 않음
+const HomePage = lazy(() =>
+  import('./pages/HomePage').then((m) => ({ default: m.HomePage })),
+);
+const TeacherHubPage = lazy(() =>
+  import('./pages/TeacherHubPage').then((m) => ({ default: m.TeacherHubPage })),
+);
+const ShopPage = lazy(() =>
+  import('./pages/ShopPage').then((m) => ({ default: m.ShopPage })),
+);
+const SoloArcadePage = lazy(() =>
+  import('./pages/SoloArcadePage').then((m) => ({ default: m.SoloArcadePage })),
+);
+const ToolsPage = lazy(() =>
+  import('./pages/ToolsPage').then((m) => ({ default: m.ToolsPage })),
+);
+const WhiteboardPage = lazy(() =>
+  import('./pages/WhiteboardPage').then((m) => ({ default: m.WhiteboardPage })),
+);
+const LocalSplitPlayPage = lazy(() =>
+  import('./pages/LocalSplitPlayPage').then((m) => ({ default: m.LocalSplitPlayPage })),
+);
 
 interface RouteLocation {
   pathname: string;
@@ -173,7 +189,17 @@ export function App() {
 
   return (
     <>
-      {pageNode}
+      <Suspense
+        fallback={
+          <div className="toy-sky-bg flex min-h-[100dvh] items-center justify-center">
+            <span className="toy-block-hud bg-white px-6 py-3 font-jua text-xl text-[#1e293b]">
+              화면 준비 중...
+            </span>
+          </div>
+        }
+      >
+        {pageNode}
+      </Suspense>
       {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
     </>
   );

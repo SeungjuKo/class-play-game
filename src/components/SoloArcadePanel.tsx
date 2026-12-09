@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Gamepad2,
   Maximize2,
   Minimize2,
+  RefreshCw,
   RotateCcw,
   ShoppingBag,
   Star,
@@ -20,23 +21,47 @@ import type { StudentProfile } from '../domain/types';
 import { ConfettiBurst } from './ConfettiBurst';
 import { CoinSvg } from './ShopItemArt';
 import { StudentAvatar } from './StudentAvatar';
-import { SoloBumper3D } from './solo/SoloBumper3D';
-import { SoloCatch3D } from './solo/SoloCatch3D';
-import { SoloClaw3D } from './solo/SoloClaw3D';
-import { SoloCoaster3D } from './solo/SoloCoaster3D';
-import { SoloFroggy3D } from './solo/SoloFroggy3D';
-import { SoloFruit3D } from './solo/SoloFruit3D';
-import { SoloMemory3D } from './solo/SoloMemory3D';
-import { SoloMeteor3D } from './solo/SoloMeteor3D';
-import { SoloMole3D } from './solo/SoloMole3D';
-import {
-  getDifficultyTuning,
-  SoloRunner3D,
-  type SoloDifficulty,
-} from './solo/SoloRunner3D';
-import { SoloSlide3D } from './solo/SoloSlide3D';
-import { SoloStack3D } from './solo/SoloStack3D';
-import { SoloWhack3D } from './solo/SoloWhack3D';
+import { getDifficultyTuning, type SoloDifficulty } from './solo/soloDifficulty';
+
+const SoloBumper3D = lazy(() =>
+  import('./solo/SoloBumper3D').then((m) => ({ default: m.SoloBumper3D })),
+);
+const SoloCatch3D = lazy(() =>
+  import('./solo/SoloCatch3D').then((m) => ({ default: m.SoloCatch3D })),
+);
+const SoloClaw3D = lazy(() =>
+  import('./solo/SoloClaw3D').then((m) => ({ default: m.SoloClaw3D })),
+);
+const SoloCoaster3D = lazy(() =>
+  import('./solo/SoloCoaster3D').then((m) => ({ default: m.SoloCoaster3D })),
+);
+const SoloFroggy3D = lazy(() =>
+  import('./solo/SoloFroggy3D').then((m) => ({ default: m.SoloFroggy3D })),
+);
+const SoloFruit3D = lazy(() =>
+  import('./solo/SoloFruit3D').then((m) => ({ default: m.SoloFruit3D })),
+);
+const SoloMemory3D = lazy(() =>
+  import('./solo/SoloMemory3D').then((m) => ({ default: m.SoloMemory3D })),
+);
+const SoloMeteor3D = lazy(() =>
+  import('./solo/SoloMeteor3D').then((m) => ({ default: m.SoloMeteor3D })),
+);
+const SoloMole3D = lazy(() =>
+  import('./solo/SoloMole3D').then((m) => ({ default: m.SoloMole3D })),
+);
+const SoloRunner3D = lazy(() =>
+  import('./solo/SoloRunner3D').then((m) => ({ default: m.SoloRunner3D })),
+);
+const SoloSlide3D = lazy(() =>
+  import('./solo/SoloSlide3D').then((m) => ({ default: m.SoloSlide3D })),
+);
+const SoloStack3D = lazy(() =>
+  import('./solo/SoloStack3D').then((m) => ({ default: m.SoloStack3D })),
+);
+const SoloWhack3D = lazy(() =>
+  import('./solo/SoloWhack3D').then((m) => ({ default: m.SoloWhack3D })),
+);
 
 export interface SoloArcadePanelProps {
   student: StudentProfile;
@@ -44,6 +69,12 @@ export interface SoloArcadePanelProps {
   onEarnCoins: (earnedCoins: number) => void;
   onOpenShop?: () => void;
   onPlayingChange?: (isPlaying: boolean) => void;
+  onSoloGameFinished?: (result: {
+    gameId: SoloGameId;
+    score: number;
+    earnedCoins: number;
+    isNewRecord: boolean;
+  }) => void;
 }
 
 interface SoloGameMeta {
@@ -581,12 +612,15 @@ interface SoloFinishState {
   score: number;
   summary: string;
   earnedCoins: number;
+  newRecordBonusCoins: number;
   isNewRecord: boolean;
 }
 
+const NEW_RECORD_BONUS_COINS = 25;
+
 /**
  * 재사용 가능한 혼자 놀기 3D 오락실 패널
- * - 5종 3D 미니게임 허브 + 실제 3D 플레이 + 결과/코인 지급/Space 즉시 재시작
+ * - 13종 3D 미니게임 허브(React.lazy 동적 분할) + 세션 가드 + 결과/코인 지급/Space 즉시 재시작
  * - /play 학생 통합 화면 및 /solo 독립 페이지에서 공용 사용
  */
 export function SoloArcadePanel({
@@ -595,6 +629,7 @@ export function SoloArcadePanel({
   onEarnCoins,
   onOpenShop,
   onPlayingChange,
+  onSoloGameFinished,
 }: SoloArcadePanelProps) {
   const [activeGameId, setActiveGameId] = useState<SoloGameId | null>(null);
   const [difficulty, setDifficulty] = useState<SoloDifficulty>('normal');
@@ -607,6 +642,14 @@ export function SoloArcadePanel({
   const [confettiKey, setConfettiKey] = useState<number>(0);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const stageOverlayRef = useRef<HTMLDivElement | null>(null);
+  // Ghost Finish 방지용 세션 토큰 (나가기/언마운트/재시작 시 즉시 무효화)
+  const activeSessionIdRef = useRef<number>(0);
+
+  useEffect(() => {
+    return () => {
+      activeSessionIdRef.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -632,6 +675,7 @@ export function SoloArcadePanel({
   };
 
   const exitActiveGame = () => {
+    activeSessionIdRef.current += 1;
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => {});
     }
@@ -649,14 +693,17 @@ export function SoloArcadePanel({
   // 플레이어 학생이 바뀌면 진행 중이던 게임을 새 캐릭터로 리셋
   useEffect(() => {
     if (activeGameId) {
+      const nextSession = activeSessionIdRef.current + 1;
+      activeSessionIdRef.current = nextSession;
       setFinishState(null);
-      setPlayKey((k) => k + 1);
+      setPlayKey(nextSession);
     }
   }, [student.id]);
 
   // 게임 카드 클릭 → 게임 내부 난이도 선택 화면으로 진입
   const handleOpenGameDifficulty = useCallback(
     (gameId: SoloGameId) => {
+      activeSessionIdRef.current += 1;
       playSoundEffect('pop', muted);
       setFinishState(null);
       setActiveGameId(gameId);
@@ -672,10 +719,12 @@ export function SoloArcadePanel({
       if (nextDifficulty) {
         setDifficulty(nextDifficulty);
       }
+      const nextSession = activeSessionIdRef.current + 1;
+      activeSessionIdRef.current = nextSession;
       setFinishState(null);
       setActiveGameId(gameId);
       setDifficultyPicked(true);
-      setPlayKey((k) => k + 1);
+      setPlayKey(nextSession);
     },
     [muted],
   );
@@ -694,8 +743,12 @@ export function SoloArcadePanel({
   }, [finishState, handleStartGame]);
 
   const handleFinishGame = useCallback(
-    (result: { score: number; summary: string }) => {
-      if (!activeGameId) return;
+    (result: { score: number; summary: string }, sessionId: number) => {
+      // 이미 나갔거나 재시작된 이전 세션의 지연 콜백(Ghost Finish) 차단
+      if (!activeGameId || sessionId !== activeSessionIdRef.current) return;
+      // 동일 세션의 중복 종료 호출 차단
+      activeSessionIdRef.current += 1;
+
       const prevBest = highScores[activeGameId] ?? 0;
       const updatedHighScores = saveSoloHighScore(activeGameId, result.score);
       setHighScores(updatedHighScores);
@@ -706,20 +759,28 @@ export function SoloArcadePanel({
         10,
         Math.min(45, 10 + Math.floor(result.score / 10)),
       );
-      const earnedCoins = Math.round(baseCoins * tuning.coinMult);
+      const newRecordBonusCoins = isNewRecord ? NEW_RECORD_BONUS_COINS : 0;
+      const earnedCoins = Math.round(baseCoins * tuning.coinMult) + newRecordBonusCoins;
 
       onEarnCoins(earnedCoins);
+      onSoloGameFinished?.({
+        gameId: activeGameId,
+        score: result.score,
+        earnedCoins,
+        isNewRecord,
+      });
 
       setFinishState({
         gameId: activeGameId,
         score: result.score,
         summary: `[${tuning.label}] ${result.summary}`,
         earnedCoins,
+        newRecordBonusCoins,
         isNewRecord,
       });
       setConfettiKey((k) => k + 1);
     },
-    [activeGameId, difficulty, highScores, onEarnCoins],
+    [activeGameId, difficulty, highScores, onEarnCoins, onSoloGameFinished],
   );
 
   const activeMeta = activeGameId
@@ -780,6 +841,11 @@ export function SoloArcadePanel({
                 <CoinSvg size={22} />
                 <span>+{finishState.earnedCoins}</span>
               </p>
+              {finishState.newRecordBonusCoins > 0 && (
+                <p className="mt-1 inline-flex items-center rounded-full border-2 border-[#1e293b] bg-white px-2.5 py-0.5 text-[11px] font-black text-[#D97706]">
+                  신기록 보너스 +{finishState.newRecordBonusCoins}!
+                </p>
+              )}
             </div>
           </div>
 
@@ -984,123 +1050,134 @@ export function SoloArcadePanel({
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col">
-          {activeGameId === 'runner' && (
-            <SoloRunner3D
-              key={`runner-${difficulty}-${playKey}`}
-              student={student}
-              muted={muted}
-              difficulty={difficulty}
-              onFinish={handleFinishGame}
-            />
-          )}
-          {activeGameId === 'whack' && (
-            <SoloWhack3D
-              key={`whack-${difficulty}-${playKey}`}
-              student={student}
-              muted={muted}
-              difficulty={difficulty}
-              onFinish={handleFinishGame}
-            />
-          )}
-          {activeGameId === 'catch' && (
-            <SoloCatch3D
-              key={`catch-${difficulty}-${playKey}`}
-              student={student}
-              muted={muted}
-              difficulty={difficulty}
-              onFinish={handleFinishGame}
-            />
-          )}
-          {activeGameId === 'stack' && (
-            <SoloStack3D
-              key={`stack-${difficulty}-${playKey}`}
-              student={student}
-              muted={muted}
-              difficulty={difficulty}
-              onFinish={handleFinishGame}
-            />
-          )}
-          {activeGameId === 'memory' && (
-            <SoloMemory3D
-              key={`memory-${difficulty}-${playKey}`}
-              student={student}
-              muted={muted}
-              difficulty={difficulty}
-              onFinish={handleFinishGame}
-            />
-          )}
-          {activeGameId === 'meteor' && (
-            <SoloMeteor3D
-              key={`meteor-${difficulty}-${playKey}`}
-              student={student}
-              muted={muted}
-              difficulty={difficulty}
-              onFinish={handleFinishGame}
-            />
-          )}
-          {activeGameId === 'bumper' && (
-            <SoloBumper3D
-              key={`bumper-${difficulty}-${playKey}`}
-              student={student}
-              muted={muted}
-              difficulty={difficulty}
-              onFinish={handleFinishGame}
-            />
-          )}
-          {activeGameId === 'slide' && (
-            <SoloSlide3D
-              key={`slide-${difficulty}-${playKey}`}
-              student={student}
-              muted={muted}
-              difficulty={difficulty}
-              onFinish={handleFinishGame}
-            />
-          )}
-          {activeGameId === 'claw' && (
-            <SoloClaw3D
-              key={`claw-${difficulty}-${playKey}`}
-              student={student}
-              muted={muted}
-              difficulty={difficulty}
-              onFinish={handleFinishGame}
-            />
-          )}
-          {activeGameId === 'coaster' && (
-            <SoloCoaster3D
-              key={`coaster-${difficulty}-${playKey}`}
-              student={student}
-              muted={muted}
-              difficulty={difficulty}
-              onFinish={handleFinishGame}
-            />
-          )}
-          {activeGameId === 'mole' && (
-            <SoloMole3D
-              key={`mole-${difficulty}-${playKey}`}
-              student={student}
-              muted={muted}
-              difficulty={difficulty}
-              onFinish={handleFinishGame}
-            />
-          )}
-          {activeGameId === 'fruit' && (
-            <SoloFruit3D
-              key={`fruit-${difficulty}-${playKey}`}
-              student={student}
-              muted={muted}
-              difficulty={difficulty}
-              onFinish={handleFinishGame}
-            />
-          )}
-          {activeGameId === 'froggy' && (
-            <SoloFroggy3D
-              key={`froggy-${difficulty}-${playKey}`}
-              student={student}
-              muted={muted}
-              difficulty={difficulty}
-              onFinish={handleFinishGame}
-            />
-          )}
+          <Suspense
+            fallback={
+              <div className="toy-sky-bg flex flex-1 flex-col items-center justify-center gap-3 p-6">
+                <RefreshCw className="h-12 w-12 animate-spin text-white drop-shadow-[0_4px_0_#1e293b]" aria-hidden="true" />
+                <p className="toy-block-title text-2xl text-white sm:text-3xl">
+                  3D 게임 무대를 준비하는 중...
+                </p>
+              </div>
+            }
+          >
+            {activeGameId === 'runner' && (
+              <SoloRunner3D
+                key={`runner-${difficulty}-${playKey}`}
+                student={student}
+                muted={muted}
+                difficulty={difficulty}
+                onFinish={(res) => handleFinishGame(res, playKey)}
+              />
+            )}
+            {activeGameId === 'whack' && (
+              <SoloWhack3D
+                key={`whack-${difficulty}-${playKey}`}
+                student={student}
+                muted={muted}
+                difficulty={difficulty}
+                onFinish={(res) => handleFinishGame(res, playKey)}
+              />
+            )}
+            {activeGameId === 'catch' && (
+              <SoloCatch3D
+                key={`catch-${difficulty}-${playKey}`}
+                student={student}
+                muted={muted}
+                difficulty={difficulty}
+                onFinish={(res) => handleFinishGame(res, playKey)}
+              />
+            )}
+            {activeGameId === 'stack' && (
+              <SoloStack3D
+                key={`stack-${difficulty}-${playKey}`}
+                student={student}
+                muted={muted}
+                difficulty={difficulty}
+                onFinish={(res) => handleFinishGame(res, playKey)}
+              />
+            )}
+            {activeGameId === 'memory' && (
+              <SoloMemory3D
+                key={`memory-${difficulty}-${playKey}`}
+                student={student}
+                muted={muted}
+                difficulty={difficulty}
+                onFinish={(res) => handleFinishGame(res, playKey)}
+              />
+            )}
+            {activeGameId === 'meteor' && (
+              <SoloMeteor3D
+                key={`meteor-${difficulty}-${playKey}`}
+                student={student}
+                muted={muted}
+                difficulty={difficulty}
+                onFinish={(res) => handleFinishGame(res, playKey)}
+              />
+            )}
+            {activeGameId === 'bumper' && (
+              <SoloBumper3D
+                key={`bumper-${difficulty}-${playKey}`}
+                student={student}
+                muted={muted}
+                difficulty={difficulty}
+                onFinish={(res) => handleFinishGame(res, playKey)}
+              />
+            )}
+            {activeGameId === 'slide' && (
+              <SoloSlide3D
+                key={`slide-${difficulty}-${playKey}`}
+                student={student}
+                muted={muted}
+                difficulty={difficulty}
+                onFinish={(res) => handleFinishGame(res, playKey)}
+              />
+            )}
+            {activeGameId === 'claw' && (
+              <SoloClaw3D
+                key={`claw-${difficulty}-${playKey}`}
+                student={student}
+                muted={muted}
+                difficulty={difficulty}
+                onFinish={(res) => handleFinishGame(res, playKey)}
+              />
+            )}
+            {activeGameId === 'coaster' && (
+              <SoloCoaster3D
+                key={`coaster-${difficulty}-${playKey}`}
+                student={student}
+                muted={muted}
+                difficulty={difficulty}
+                onFinish={(res) => handleFinishGame(res, playKey)}
+              />
+            )}
+            {activeGameId === 'mole' && (
+              <SoloMole3D
+                key={`mole-${difficulty}-${playKey}`}
+                student={student}
+                muted={muted}
+                difficulty={difficulty}
+                onFinish={(res) => handleFinishGame(res, playKey)}
+              />
+            )}
+            {activeGameId === 'fruit' && (
+              <SoloFruit3D
+                key={`fruit-${difficulty}-${playKey}`}
+                student={student}
+                muted={muted}
+                difficulty={difficulty}
+                onFinish={(res) => handleFinishGame(res, playKey)}
+              />
+            )}
+            {activeGameId === 'froggy' && (
+              <SoloFroggy3D
+                key={`froggy-${difficulty}-${playKey}`}
+                student={student}
+                muted={muted}
+                difficulty={difficulty}
+                onFinish={(res) => handleFinishGame(res, playKey)}
+              />
+            )}
+          </Suspense>
         </div>
       </div>
     );

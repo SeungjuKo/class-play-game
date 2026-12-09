@@ -741,7 +741,7 @@ export function PartyHostStage3D({
         sp.rig.setExpression(t % 3.2 < 0.14 ? 'blink' : 'happy');
       }
 
-      // 발사체 업데이트
+      // 발사체 업데이트 (수명 종료 시 GPU Geometry/Material 완전 해제)
       for (let i = projectiles.length - 1; i >= 0; i -= 1) {
         const pr = projectiles[i];
         pr.life -= dt;
@@ -750,6 +750,7 @@ export function PartyHostStage3D({
         pr.mesh.position.z += pr.vz * dt;
         if (pr.life <= 0) {
           scene.remove(pr.mesh);
+          disposeObject3D(pr.mesh);
           projectiles.splice(i, 1);
         }
       }
@@ -767,8 +768,8 @@ export function PartyHostStage3D({
         return;
       }
 
-      // ~140ms마다 호스트 → 학생 태블릿 실시간 상태 브로드캐스트
-      if (now - lastSyncMs > 140) {
+      // ~260ms마다 호스트 → 학생 태블릿 실시간 상태 브로드캐스트 (불필요한 7Hz 리렌더/네트워크 폭주 방지)
+      if (now - lastSyncMs > 260) {
         lastSyncMs = now;
         const liveMeta: TogetherLiveMeta = {
           timeLeft: remain,

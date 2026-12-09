@@ -512,6 +512,7 @@ export function TogetherPlayground3D({
         disposeObject3D(actor.rig.root);
       }
       actors.clear();
+      particles.dispose();
       disposeObject3D(scene);
       renderer.dispose();
     };

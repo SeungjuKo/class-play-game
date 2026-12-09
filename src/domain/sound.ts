@@ -42,6 +42,8 @@ interface AudioBuses {
 
 const MAX_BGM_BUS_GAIN = 0.18;
 const MAX_SFX_BUS_GAIN = 0.25;
+const SFX_MIN_GAP_MS = 14;
+const MAX_ACTIVE_SFX_VOICES = 14;
 
 let sharedAudioContext: AudioContext | null = null;
 let sharedBuses: AudioBuses | null = null;
@@ -50,6 +52,7 @@ let bgmVolume = 0.75;
 let sfxVolume = 0.85;
 let bgmTempoMultiplier = 1.0;
 let lastSfxTimestamp = 0;
+let activeSfxVoices = 0;
 let lifecycleListenersAttached = false;
 
 /**
@@ -294,7 +297,7 @@ function playSequence(ctx: AudioContext, steps: ToneStep[]): void {
   }
 
   const nowMs = performance.now();
-  if (nowMs - lastSfxTimestamp < 32) {
+  if (nowMs - lastSfxTimestamp < SFX_MIN_GAP_MS || activeSfxVoices >= MAX_ACTIVE_SFX_VOICES) {
     return;
   }
   lastSfxTimestamp = nowMs;
@@ -304,6 +307,7 @@ function playSequence(ctx: AudioContext, steps: ToneStep[]): void {
     const now = runningCtx.currentTime + 0.006;
 
     for (const step of steps) {
+      if (activeSfxVoices >= MAX_ACTIVE_SFX_VOICES) break;
       const osc = runningCtx.createOscillator();
       const gainNode = runningCtx.createGain();
       const start = now + step.startOffset;
@@ -324,6 +328,17 @@ function playSequence(ctx: AudioContext, steps: ToneStep[]): void {
 
       osc.connect(gainNode);
       gainNode.connect(sfxGain);
+
+      activeSfxVoices += 1;
+      osc.onended = () => {
+        activeSfxVoices = Math.max(0, activeSfxVoices - 1);
+        try {
+          osc.disconnect();
+          gainNode.disconnect();
+        } catch {
+          // 이미 해제된 노드 무시
+        }
+      };
 
       osc.start(start);
       osc.stop(end + 0.025);
@@ -580,6 +595,16 @@ function playNoiseBurst(
     source.connect(filter);
     filter.connect(gainNode);
     gainNode.connect(sfxGain);
+
+    source.onended = () => {
+      try {
+        source.disconnect();
+        filter.disconnect();
+        gainNode.disconnect();
+      } catch {
+        // 무시
+      }
+    };
 
     source.start(now);
     source.stop(now + safeDuration + 0.015);
@@ -1003,6 +1028,14 @@ function playKalimbaNote(ctx: AudioContext, freq: number): void {
 
   osc.connect(gain);
   gain.connect(bgmGain);
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+      gain.disconnect();
+    } catch {
+      // 무시
+    }
+  };
   osc.start(now);
   osc.stop(now + duration + 0.03);
 }
@@ -1025,6 +1058,14 @@ function playCalmBassNote(ctx: AudioContext, freq: number): void {
 
   osc.connect(gain);
   gain.connect(bgmGain);
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+      gain.disconnect();
+    } catch {
+      // 무시
+    }
+  };
   osc.start(now);
   osc.stop(now + duration + 0.03);
 }
@@ -1047,6 +1088,14 @@ function playMarimbaNote(ctx: AudioContext, freq: number, stepSeconds: number): 
 
   osc.connect(gain);
   gain.connect(bgmGain);
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+      gain.disconnect();
+    } catch {
+      // 무시
+    }
+  };
   osc.start(now);
   osc.stop(now + duration + 0.02);
 }
@@ -1069,6 +1118,14 @@ function playBounceBassNote(ctx: AudioContext, freq: number, stepSeconds: number
 
   osc.connect(gain);
   gain.connect(bgmGain);
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+      gain.disconnect();
+    } catch {
+      // 무시
+    }
+  };
   osc.start(now);
   osc.stop(now + duration + 0.02);
 }

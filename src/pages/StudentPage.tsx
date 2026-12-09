@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -7,6 +7,7 @@ import {
   Dices,
   Download,
   Gamepad2,
+  Gift,
   KeyRound,
   Layers,
   LogOut,
@@ -21,6 +22,16 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import {
+  claimDailyMissionReward,
+  DAILY_MISSIONS,
+  getClaimableMissionCount,
+  loadDailyMissions,
+  recordSoloFinishMission,
+  recordTogetherJoinMission,
+  type DailyMissionId,
+  type DailyMissionState,
+} from '../data/dailyMissions';
 import { isArcadeGameType } from '../domain/arcadeEngine';
 import {
   equipShopItem,
@@ -58,7 +69,12 @@ import { CoinSvg } from '../components/ShopItemArt';
 import { SoloArcadePanel } from '../components/SoloArcadePanel';
 import { StageCurtainTransition } from '../components/StageCurtainTransition';
 import { StudentAvatar } from '../components/StudentAvatar';
-import { TogetherLobbyHub } from '../components/together/TogetherLobbyHub';
+
+const TogetherLobbyHub = lazy(() =>
+  import('../components/together/TogetherLobbyHub').then((m) => ({
+    default: m.TogetherLobbyHub,
+  })),
+);
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -240,6 +256,36 @@ export function StudentPage({
   const [statusDraft, setStatusDraft] = useState<string>('');
   const [moodDraft, setMoodDraft] = useState<string>('best');
 
+  // 오늘의 미션 3종 상태 (학생별 · 날짜별 자동 갱신)
+  const [missionModalOpen, setMissionModalOpen] = useState<boolean>(false);
+  const [missionConfettiKey, setMissionConfettiKey] = useState<number>(0);
+  const [dailyMissions, setDailyMissions] = useState<DailyMissionState | null>(() => {
+    const initId = directSimStudentId ?? loadLoggedInStudentId();
+    return initId ? loadDailyMissions(initId) : null;
+  });
+
+  useEffect(() => {
+    if (loggedInStudentId) {
+      setDailyMissions(loadDailyMissions(loggedInStudentId));
+    } else {
+      setDailyMissions(null);
+      setMissionModalOpen(false);
+    }
+  }, [loggedInStudentId]);
+
+  const claimableMissionCount = dailyMissions ? getClaimableMissionCount(dailyMissions) : 0;
+
+  const handleClaimDailyMission = (missionId: DailyMissionId) => {
+    if (!loggedInStudentId) return;
+    const res = claimDailyMissionReward(loggedInStudentId, missionId);
+    setDailyMissions(res.state);
+    if (res.claimed && res.rewardCoins > 0) {
+      playSoundEffect('boost', soloMuted);
+      handleHomeEarnCoins(res.rewardCoins);
+      setMissionConfettiKey((k) => k + 1);
+    }
+  };
+
   // 메인 로비 말풍선 — 3D 캐릭터 머리 움직임을 부드럽게 따라가는 스프링 추적 (lerp 0.14)
   const lobbyAvatarAnchorRef = useRef<HTMLButtonElement | null>(null);
   const lobbyBubbleFollowRef = useRef<HTMLDivElement | null>(null);
@@ -288,6 +334,9 @@ export function StudentPage({
       } else {
         setSoloPlaying(false);
         setLobbyView('together');
+        if (loggedInStudentId) {
+          setDailyMissions(recordTogetherJoinMission(loggedInStudentId));
+        }
       }
       setLobbyTransition({ target, phase: 'reveal' });
     }, coverMs);
@@ -1313,8 +1362,29 @@ export function StudentPage({
                 </h1>
               </div>
 
-              {/* 우측: 코인 카운터 · BGM 토글 · 효과음 토글 · 로그아웃 */}
+              {/* 우측: 오늘의 미션 · 코인 카운터 · BGM 토글 · 효과음 토글 · 로그아웃 */}
               <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSoundEffect('pop', soloMuted);
+                    if (loggedInStudentId) {
+                      setDailyMissions(loadDailyMissions(loggedInStudentId));
+                    }
+                    setMissionModalOpen(true);
+                  }}
+                  aria-label="오늘의 미션 열기"
+                  className="toy-block-hud relative flex h-10 items-center gap-1.5 bg-[#FFEDD5] px-2.5 text-xs font-extrabold text-[#C2410C] hover:bg-[#FED7AA] sm:h-12 sm:px-3.5 sm:text-sm"
+                >
+                  <Gift className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" aria-hidden="true" />
+                  <span className="hidden sm:inline">미션</span>
+                  {claimableMissionCount > 0 && (
+                    <span className="animate-pop-in font-hud absolute -top-2 -right-2 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-[#1e293b] bg-[#EF4444] px-1 text-xs leading-none text-white shadow-[0_2px_0_#1e293b]">
+                      {claimableMissionCount}
+                    </span>
+                  )}
+                </button>
+
                 <div className="toy-block-hud font-hud flex h-10 items-center gap-1 bg-[#FEF08A] px-2.5 text-base text-[#1e293b] sm:h-12 sm:gap-1.5 sm:px-3.5 sm:text-xl">
                   <CoinSvg size={18} />
                   <span>{getStudentCoins(loggedInProfile)}</span>
@@ -1603,6 +1673,109 @@ export function StudentPage({
                 </button>
               </div>
             </div>
+
+            {/* 오늘의 미션 3종 모달 (장난감 블록 스타일) */}
+            {missionModalOpen && dailyMissions && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/55 p-4 backdrop-blur-xs">
+                <div className="toy-block animate-pop-in relative w-full max-w-lg overflow-hidden bg-white p-5 sm:p-6">
+                  {missionConfettiKey > 0 && <ConfettiBurst triggerKey={missionConfettiKey} />}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSoundEffect('pop', soloMuted);
+                      setMissionModalOpen(false);
+                    }}
+                    aria-label="닫기"
+                    className="toy-block-hud absolute top-4 right-4 flex h-10 w-10 items-center justify-center bg-[#F1F5F9] text-[#1e293b]"
+                  >
+                    <X className="h-5 w-5" aria-hidden="true" />
+                  </button>
+
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-2xl border-[3px] border-[#1e293b] bg-[#FEF08A] text-[#D97706] shadow-[0_3px_0_#1e293b]">
+                      <Gift className="h-6 w-6" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <h2 className="toy-block-title text-2xl text-[#F59E0B] sm:text-3xl">
+                        오늘의 미션
+                      </h2>
+                      <p className="text-xs font-extrabold text-[#475569]">
+                        미션을 깨고 보너스 코인을 모아요!
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex flex-col gap-3">
+                    {DAILY_MISSIONS.map((spec) => {
+                      const entry = dailyMissions.items[spec.id];
+                      const completed = entry.progress >= spec.target;
+                      const ratio = Math.min(100, Math.round((entry.progress / spec.target) * 100));
+
+                      return (
+                        <div
+                          key={spec.id}
+                          className={`rounded-2xl border-[3px] border-[#1e293b] p-3.5 shadow-[0_4px_0_#1e293b] ${
+                            entry.claimed
+                              ? 'bg-[#F8FAFC]'
+                              : completed
+                                ? 'bg-[#FEF9C3]'
+                                : 'bg-white'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <p className="font-jua text-lg leading-tight text-[#1e293b]">
+                                {spec.title}
+                              </p>
+                              <p className="mt-0.5 text-xs font-bold text-[#64748B]">
+                                {spec.description}
+                              </p>
+                            </div>
+
+                            {entry.claimed ? (
+                              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#E2E8F0] px-3 py-1.5 text-xs font-black text-[#475569]">
+                                <CheckCircle2 className="h-4 w-4 text-[#16A34A]" aria-hidden="true" />
+                                <span>완료!</span>
+                              </span>
+                            ) : completed ? (
+                              <button
+                                type="button"
+                                onClick={() => handleClaimDailyMission(spec.id)}
+                                className="toy-block-hud font-hud inline-flex shrink-0 items-center gap-1 bg-[#22C55E] px-3.5 py-2 text-sm text-white hover:bg-[#16A34A]"
+                              >
+                                <CoinSvg size={16} />
+                                <span>+{spec.rewardCoins} 받기!</span>
+                              </button>
+                            ) : (
+                              <span className="font-hud inline-flex shrink-0 items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FEF08A] px-3 py-1 text-sm text-[#B45309]">
+                                <CoinSvg size={15} />
+                                <span>+{spec.rewardCoins}</span>
+                              </span>
+                            )}
+                          </div>
+
+                          {/* 진행도 게이지 */}
+                          <div className="mt-2.5 flex items-center gap-2">
+                            <div className="h-3.5 flex-1 overflow-hidden rounded-full border-2 border-[#1e293b] bg-[#E2E8F0]">
+                              <div
+                                className="h-full rounded-full transition-all duration-300"
+                                style={{
+                                  width: `${ratio}%`,
+                                  backgroundColor: entry.claimed ? '#94A3B8' : spec.accentColor,
+                                }}
+                              />
+                            </div>
+                            <span className="font-hud text-xs tabular-nums text-[#334155]">
+                              {entry.progress}/{spec.target}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* 말풍선 & 오늘의 기분 설정 모달 (메인 로비에서 바로 편집) */}
             {statusModalOpen && (
@@ -1904,6 +2077,11 @@ export function StudentPage({
               setLobbyView('shop');
             }}
             onPlayingChange={setSoloPlaying}
+            onSoloGameFinished={({ score }) => {
+              if (loggedInStudentId) {
+                setDailyMissions(recordSoloFinishMission(loggedInStudentId, score));
+              }
+            }}
           />
         </div>
         {renderLobbyTransitionOverlay()}
@@ -2036,13 +2214,24 @@ export function StudentPage({
         className="toy-sky-bg relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden overflow-y-auto px-3 pt-3 text-[var(--text)] select-none sm:px-5 sm:pt-4 md:h-[100dvh] md:overflow-hidden"
         style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
       >
-        <TogetherLobbyHub
-          role="student"
-          student={loggedInProfile}
-          muted={soloMuted}
-          onBackToLobby={() => setLobbyView('hub')}
-          onEarnCoins={handleHomeEarnCoins}
-        />
+        <Suspense
+          fallback={
+            <div className="flex flex-1 flex-col items-center justify-center gap-3">
+              <RefreshCw className="h-12 w-12 animate-spin text-white drop-shadow-[0_4px_0_#1e293b]" aria-hidden="true" />
+              <p className="toy-block-title text-2xl text-white sm:text-3xl">
+                함께 게임하기 방을 여는 중...
+              </p>
+            </div>
+          }
+        >
+          <TogetherLobbyHub
+            role="student"
+            student={loggedInProfile}
+            muted={soloMuted}
+            onBackToLobby={() => setLobbyView('hub')}
+            onEarnCoins={handleHomeEarnCoins}
+          />
+        </Suspense>
         {renderLobbyTransitionOverlay()}
       </div>
     );
