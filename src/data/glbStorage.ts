@@ -10,7 +10,25 @@ const DB_VERSION = 1;
 const STORE_NAME = 'glb_blobs';
 const IDB_PREFIX = 'idb://';
 
+const MAX_OBJECT_URL_CACHE = 12;
 const objectUrlCache = new Map<string, string>();
+
+function rememberObjectUrl(idbUrl: string, objUrl: string): void {
+  const prev = objectUrlCache.get(idbUrl);
+  if (prev && prev !== objUrl) {
+    URL.revokeObjectURL(prev);
+  }
+  objectUrlCache.delete(idbUrl);
+  if (objectUrlCache.size >= MAX_OBJECT_URL_CACHE) {
+    const oldestKey = objectUrlCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      const evictedUrl = objectUrlCache.get(oldestKey);
+      objectUrlCache.delete(oldestKey);
+      if (evictedUrl) URL.revokeObjectURL(evictedUrl);
+    }
+  }
+  objectUrlCache.set(idbUrl, objUrl);
+}
 
 function openGlbDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -43,17 +61,20 @@ export async function saveStudentGlbBlob(
 ): Promise<string> {
   const key = `avatar-${studentId}-${Date.now()}`;
   const db = await openGlbDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).put(blob, key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error ?? new Error('GLB 저장 실패'));
-  });
-  db.close();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).put(blob, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('GLB 저장 실패'));
+    });
+  } finally {
+    db.close();
+  }
 
   const idbUrl = `${IDB_PREFIX}${key}`;
   const objUrl = URL.createObjectURL(blob);
-  objectUrlCache.set(idbUrl, objUrl);
+  rememberObjectUrl(idbUrl, objUrl);
   return idbUrl;
 }
 
@@ -67,22 +88,30 @@ export async function resolveGlbFetchUrl(glbUrl: string): Promise<string | null>
   }
 
   const cached = objectUrlCache.get(glbUrl);
-  if (cached) return cached;
+  if (cached) {
+    objectUrlCache.delete(glbUrl);
+    objectUrlCache.set(glbUrl, cached);
+    return cached;
+  }
 
   const key = glbUrl.slice(IDB_PREFIX.length);
   try {
     const db = await openGlbDb();
-    const blob = await new Promise<Blob | null>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const req = tx.objectStore(STORE_NAME).get(key);
-      req.onsuccess = () => resolve((req.result as Blob | undefined) ?? null);
-      req.onerror = () => reject(req.error ?? new Error('GLB 조회 실패'));
-    });
-    db.close();
+    let blob: Blob | null = null;
+    try {
+      blob = await new Promise<Blob | null>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).get(key);
+        req.onsuccess = () => resolve((req.result as Blob | undefined) ?? null);
+        req.onerror = () => reject(req.error ?? new Error('GLB 조회 실패'));
+      });
+    } finally {
+      db.close();
+    }
     if (!blob) return null;
 
     const objUrl = URL.createObjectURL(blob);
-    objectUrlCache.set(glbUrl, objUrl);
+    rememberObjectUrl(glbUrl, objUrl);
     return objUrl;
   } catch {
     return null;
@@ -99,13 +128,16 @@ export async function deleteStudentGlbBlob(glbUrl: string | undefined): Promise<
   const key = glbUrl.slice(IDB_PREFIX.length);
   try {
     const db = await openGlbDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).delete(key);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error('GLB 삭제 실패'));
-    });
-    db.close();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error('GLB 삭제 실패'));
+      });
+    } finally {
+      db.close();
+    }
   } catch {
     // 무시
   }

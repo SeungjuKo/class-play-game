@@ -460,9 +460,14 @@ export function triggerStudentAction(
 
     const maxIndex = Math.max(0, state.gameState.board.boardLength - 1);
     const currentPos = state.gameState.board.positions[studentId];
-    let nextPos = Math.min(maxIndex, currentPos + dice);
+    const leaderPos = Math.max(
+      ...ALL_STUDENT_IDS.map((id) => state.gameState.board.positions[id] ?? 0),
+    );
+    const hasCatchUpBoost = leaderPos - currentPos >= 3;
+    const catchUpBonus = hasCatchUpBoost ? 1 : 0;
+    let nextPos = Math.min(maxIndex, currentPos + dice + catchUpBonus);
     let nextTeamScore = state.teamScore;
-    let eventText: string | null = null;
+    let tileEventText: string | null = null;
 
     const landedTile = BOARD_TILES[nextPos];
     if (landedTile) {
@@ -470,25 +475,32 @@ export function triggerStudentAction(
         case 'bonus': {
           const extra = landedTile.delta ?? 1;
           nextPos = Math.min(maxIndex, nextPos + extra);
-          eventText = `점프! ${extra}칸 더 이동했어요!`;
+          tileEventText = `점프! ${extra}칸 더 이동했어요!`;
           break;
         }
         case 'treasure': {
           const bonusScore = landedTile.delta ?? 20;
           nextTeamScore += bonusScore;
-          eventText = `보물 발견! 팀 점수 +${bonusScore}점!`;
+          tileEventText = `보물 발견! 팀 점수 +${bonusScore}점!`;
           break;
         }
         case 'cheer':
-          eventText = '다 같이 만세!';
+          tileEventText = '다 같이 만세!';
           break;
         case 'goal':
-          eventText = '보물섬 도착! 축하해요!';
+          tileEventText = '보물섬 도착! 축하해요!';
           break;
         default:
-          eventText = null;
+          tileEventText = null;
       }
     }
+
+    const eventText =
+      hasCatchUpBoost && tileEventText
+        ? `추격 부스터 +1칸! ${tileEventText}`
+        : hasCatchUpBoost
+          ? '추격 부스터 +1칸!'
+          : tileEventText;
 
     const remainingRollIds = state.gameState.board.pendingRollIds.filter(
       (id) => id !== studentId,

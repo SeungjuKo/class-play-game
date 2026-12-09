@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Clock, Flame, Heart, Star } from 'lucide-react';
+import { Clock, Heart, Star } from 'lucide-react';
 import {
   playCollectSfx,
+  playFeverStingerSfx,
   playGameOverSfx,
   playHitSfx,
   playSoundEffect,
@@ -14,11 +15,15 @@ import { disposeObject3D, makeStandardMat } from '../avatar3d/avatarBuilder';
 import {
   attachResponsiveResize,
   CinemachineRig,
+  createManagedTimerBag,
+  createRescueHeartMesh,
   HitFlashManager,
   RigidBodyWorld,
   setupToyEnvironment,
   ToyParticleSystem,
+  triggerHaptic,
 } from '../gameEngine/toyEngine3d';
+import { SoloFeverBar } from './SoloFeverBar';
 import { getDifficultyTuning, type SoloGameProps } from './SoloRunner3D';
 import { TouchGuideOverlay, useTouchFeedback } from './TouchGuideOverlay';
 
@@ -139,10 +144,13 @@ export function SoloMole3D({
   const [hearts, setHearts] = useState(3);
   const [combo, setCombo] = useState(0);
   const [fever, setFever] = useState(false);
+  const [openingHook, setOpeningHook] = useState(true);
+  const [rescueHint, setRescueHint] = useState(false);
   const [timeLeft, setTimeLeft] = useState(TOTAL_SEC);
   const [popups, setPopups] = useState<MolePopup[]>([]);
   const { showGuide, ripples, spawnRipple } = useTouchFeedback(true);
 
+  const timersRef = useRef(createManagedTimerBag());
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
   const onFinishRef = useRef(onFinish);
@@ -156,7 +164,7 @@ export function SoloMole3D({
     const id = popupIdRef.current++;
     const xPct = Math.max(18, Math.min(82, ((worldX + 2.8) / 5.6) * 100));
     setPopups((prev) => [...prev.slice(-4), { id, text, xPct, isHit }]);
-    window.setTimeout(() => {
+    timersRef.current.setTimeout(() => {
       setPopups((prev) => prev.filter((p) => p.id !== id));
     }, 760);
   };
@@ -165,6 +173,11 @@ export function SoloMole3D({
     const container = containerRef.current;
     if (!container) return;
 
+    const timers = createManagedTimerBag();
+    timersRef.current = timers;
+    finishedRef.current = false;
+    setOpeningHook(true);
+    setRescueHint(false);
     startBgm('jump', mutedRef.current);
 
     let renderer: THREE.WebGLRenderer;
@@ -317,9 +330,50 @@ export function SoloMole3D({
     let currentCombo = 0;
     let hitCount = 0;
     let isFever = false;
-    let spawnTimer = 0.35;
+    let isOpeningHook = true;
+    let rescueCount = 0;
+    let rescueCooldown = 0;
+    let activeRescue: { holeIndex: number; mesh: THREE.Group; stayLeft: number } | null = null;
+    let spawnTimer = 0.48;
     let elapsedTotal = 0;
     let lastSecReported = TOTAL_SEC;
+
+    // 오프닝 황금 훅(0~4.8초): 시작 직후 중앙 3개 구멍에 일반 + 황금 왕관 두더지 연속 등장!
+    const openingSetup: Array<{ idx: number; kind: MoleType }> = [
+      { idx: 3, kind: 'helmet' },
+      { idx: 4, kind: 'crown' },
+      { idx: 5, kind: 'helmet' },
+    ];
+    for (const item of openingSetup) {
+      const targetHole = holes[item.idx];
+      if (targetHole) {
+        targetHole.kind = item.kind;
+        targetHole.active = true;
+        targetHole.stayLeft = 2.6;
+      }
+    }
+
+    const spawnRescueHeart = () => {
+      const available = holes.filter((h) => !h.active && h.squishTimer <= 0);
+      if (available.length === 0) return;
+      // 중앙 구멍(4번)이 비어 있으면 우선 선택
+      const pick =
+        available.find((h) => h.index === 4) ??
+        available[Math.floor(Math.random() * available.length)];
+      const mesh = createRescueHeartMesh();
+      mesh.scale.setScalar(1.22);
+      const hitbox = new THREE.Mesh(
+        new THREE.SphereGeometry(0.95, 10, 8),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+      );
+      mesh.add(hitbox);
+      mesh.position.set(pick.x, 0.72, pick.z);
+      scene.add(mesh);
+      activeRescue = { holeIndex: pick.index, mesh, stayLeft: 3.1 };
+      rescueCount += 1;
+      rescueCooldown = 9.5;
+      setRescueHint(true);
+    };
 
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
@@ -334,6 +388,40 @@ export function SoloMole3D({
       const tapY = e.clientY - rect.top;
       pointerNdc.x = (tapX / Math.max(1, rect.width)) * 2 - 1;
       pointerNdc.y = -(tapY / Math.max(1, rect.height)) * 2 + 1;
+
+      // 0) DDA 회복 하트 터치/자석 스냅 판정
+      if (activeRescue) {
+        const rhHole = holes[activeRescue.holeIndex];
+        raycaster.setFromCamera(pointerNdc, camera);
+        const rhHits = raycaster.intersectObject(activeRescue.mesh, true);
+        let pickedRescue = rhHits.length > 0;
+        if (!pickedRescue && rhHole) {
+          projHelper.set(rhHole.x, 0.72, rhHole.z).project(camera);
+          const sx = (projHelper.x * 0.5 + 0.5) * rect.width;
+          const sy = (-projHelper.y * 0.5 + 0.5) * rect.height;
+          if (Math.hypot(sx - tapX, sy - tapY) < 86) {
+            pickedRescue = true;
+          }
+        }
+        if (pickedRescue && rhHole) {
+          currentHearts = Math.min(3, currentHearts + 1);
+          setHearts(currentHearts);
+          cinemachine.addTrauma(0.3);
+          particles.spawnBurst(
+            new THREE.Vector3(rhHole.x, 0.85, rhHole.z),
+            ['#FB7185', '#FACC15', '#FFFFFF'],
+            22,
+          );
+          pushPopup('하트 회복!', rhHole.x);
+          playSoundEffect('correct', mutedRef.current);
+          triggerHaptic('fever');
+          scene.remove(activeRescue.mesh);
+          disposeObject3D(activeRescue.mesh);
+          activeRescue = null;
+          setRescueHint(false);
+          return;
+        }
+      }
 
       // 1) 현재 올라와 있는(active) 두더지만 Raycast (숨어있는 메쉬가 클릭을 가로막는 버그 해결!)
       const activeMeshes: THREE.Object3D[] = [];
@@ -391,6 +479,9 @@ export function SoloMole3D({
         setFever(false);
         setCombo(0);
         setHearts(currentHearts);
+        if (currentHearts === 1 && rescueCount < 2 && rescueCooldown <= 0) {
+          rescueCooldown = 0.85;
+        }
         setBgmTempoMultiplier(1.0);
         cinemachine.addTrauma(0.85);
         particles.spawnBurst(
@@ -398,14 +489,15 @@ export function SoloMole3D({
           ['#EF4444', '#1E293B', '#F97316'],
           22,
         );
-        pushPopup('앗! 폭탄! -1♥', hole.x, true);
+        pushPopup('앗! 폭탄! 하트 -1', hole.x, true);
         playHitSfx(mutedRef.current);
+        triggerHaptic('hit');
         if (currentHearts <= 0 && !finishedRef.current) {
           finishedRef.current = true;
           setBgmTempoMultiplier(1.0);
           stopBgm();
           playGameOverSfx(mutedRef.current);
-          window.setTimeout(() => {
+          timers.setTimeout(() => {
             onFinishRef.current({
               score: currentScore,
               summary: `두더지 ${hitCount}마리 뿅망치 타격! · ${currentScore}점`,
@@ -418,10 +510,15 @@ export function SoloMole3D({
       currentCombo += 1;
       hitCount += 1;
       setCombo(currentCombo);
-      if (currentCombo >= 5 && !isFever) {
+      const enteredFever = currentCombo >= 5 && !isFever;
+      if (enteredFever) {
         isFever = true;
         setFever(true);
         setBgmTempoMultiplier(1.15);
+        playFeverStingerSfx(mutedRef.current);
+        triggerHaptic('fever');
+      } else {
+        triggerHaptic('collect');
       }
       const base = hole.kind === 'crown' ? 50 : 10;
       const gained = base * (isFever ? 2 : 1);
@@ -439,7 +536,11 @@ export function SoloMole3D({
         hole.kind === 'crown' ? 24 : 16,
       );
       pushPopup(
-        hole.kind === 'crown' ? `황금 두더지! +${gained}` : `뿅! +${gained}`,
+        enteredFever
+          ? `피버 x2! +${gained}`
+          : hole.kind === 'crown'
+            ? `황금 두더지! +${gained}`
+            : `뿅! +${gained}`,
         hole.x,
       );
       playCollectSfx(currentCombo, mutedRef.current);
@@ -466,6 +567,27 @@ export function SoloMole3D({
 
       const dt = rawDt;
       elapsedTotal += dt;
+      if (isOpeningHook && elapsedTotal >= 4.8) {
+        isOpeningHook = false;
+        setOpeningHook(false);
+      }
+      if (rescueCooldown > 0) {
+        rescueCooldown = Math.max(0, rescueCooldown - dt);
+      }
+      if (currentHearts === 1 && !activeRescue && rescueCount < 2 && rescueCooldown <= 0) {
+        spawnRescueHeart();
+      }
+      if (activeRescue) {
+        activeRescue.stayLeft -= dt;
+        activeRescue.mesh.rotation.y += dt * 3.4;
+        activeRescue.mesh.position.y = 0.72 + Math.sin(elapsedTotal * 5.6) * 0.12;
+        if (activeRescue.stayLeft <= 0) {
+          scene.remove(activeRescue.mesh);
+          disposeObject3D(activeRescue.mesh);
+          activeRescue = null;
+          setRescueHint(false);
+        }
+      }
       const remain = Math.max(0, Math.ceil(TOTAL_SEC - elapsedTotal));
       if (remain !== lastSecReported) {
         lastSecReported = remain;
@@ -493,18 +615,33 @@ export function SoloMole3D({
         }
       }
 
-      // 두더지 리듬 스폰
+      // 두더지 리듬 스폰 (첫 4.8초간 폭탄 두더지 0% + 일반/황금 왕관 연속 등장!)
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
-        const available = holes.filter((h) => !h.active && h.squishTimer <= 0);
+        const inOpening = elapsedTotal < 4.8;
+        const available = holes.filter(
+          (h) => !h.active && h.squishTimer <= 0 && activeRescue?.holeIndex !== h.index,
+        );
         if (available.length > 0) {
           const pick = available[Math.floor(Math.random() * available.length)];
           const r = Math.random();
-          pick.kind = r < 0.16 ? 'bomb' : r < 0.34 ? 'crown' : 'helmet';
+          pick.kind = inOpening
+            ? r < 0.45
+              ? 'crown'
+              : 'helmet'
+            : r < 0.16
+              ? 'bomb'
+              : r < 0.34
+                ? 'crown'
+                : 'helmet';
           pick.active = true;
-          pick.stayLeft = Math.max(0.68, (1.45 - elapsedTotal * 0.01) * tuning.spawnMult);
+          pick.stayLeft = inOpening
+            ? 1.75
+            : Math.max(0.68, (1.45 - elapsedTotal * 0.01) * tuning.spawnMult);
         }
-        spawnTimer = Math.max(0.28, (0.64 - elapsedTotal * 0.005) * tuning.spawnMult);
+        spawnTimer = inOpening
+          ? 0.42
+          : Math.max(0.28, (0.64 - elapsedTotal * 0.005) * tuning.spawnMult);
       }
 
       for (const h of holes) {
@@ -544,10 +681,16 @@ export function SoloMole3D({
     rafId = window.requestAnimationFrame(animate);
 
     return () => {
+      timers.clearAll();
       window.cancelAnimationFrame(rafId);
       setBgmTempoMultiplier(1.0);
       stopBgm();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      if (activeRescue) {
+        scene.remove(activeRescue.mesh);
+        disposeObject3D(activeRescue.mesh);
+        activeRescue = null;
+      }
       particles.dispose();
       detachResize();
       disposeObject3D(scene);
@@ -573,13 +716,14 @@ export function SoloMole3D({
               aria-hidden="true"
             />
           ))}
-          {fever && (
-            <span className="animate-pop-in font-hud game-text-3d-sm ml-1 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-2.5 py-0.5 text-xs text-white">
-              <Flame className="h-4 w-4 fill-[#EF4444] text-[#1e293b]" aria-hidden="true" />
-              <span>FEVER x2!</span>
-            </span>
-          )}
         </div>
+
+        <SoloFeverBar
+          combo={combo}
+          feverActive={fever}
+          openingHookActive={openingHook}
+          rescueHint={rescueHint}
+        />
         <div className="flex items-center gap-2 tabular-nums">
           {combo >= 2 && (
             <span className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#F472B6] px-3 py-0.5 text-sm text-white">

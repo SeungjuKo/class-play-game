@@ -40,10 +40,18 @@ interface AudioBuses {
   sfxGain: GainNode;
 }
 
+export type SfxCategory = 'collect' | 'jump' | 'hit' | 'ui' | 'fanfare';
+
 const MAX_BGM_BUS_GAIN = 0.18;
 const MAX_SFX_BUS_GAIN = 0.25;
-const SFX_MIN_GAP_MS = 14;
 const MAX_ACTIVE_SFX_VOICES = 14;
+const CATEGORY_MIN_GAP_MS: Record<SfxCategory, number> = {
+  collect: 8,
+  jump: 18,
+  hit: 20,
+  ui: 16,
+  fanfare: 24,
+};
 
 let sharedAudioContext: AudioContext | null = null;
 let sharedBuses: AudioBuses | null = null;
@@ -51,7 +59,15 @@ let soundPrefs: SoundPrefs = loadSoundPrefs();
 let bgmVolume = 0.75;
 let sfxVolume = 0.85;
 let bgmTempoMultiplier = 1.0;
-let lastSfxTimestamp = 0;
+let bgmHarmonyActive = false;
+let duckRecoverTimer: ReturnType<typeof setTimeout> | null = null;
+const lastSfxByCategory: Record<SfxCategory, number> = {
+  collect: 0,
+  jump: 0,
+  hit: 0,
+  ui: 0,
+  fanfare: 0,
+};
 let activeSfxVoices = 0;
 let lifecycleListenersAttached = false;
 
@@ -147,24 +163,23 @@ function attachBrowserAudioLifecycle(): void {
     const ctx = getAudioContext();
     if (!ctx) return;
 
-    unlockIosAudioContext(ctx);
-
     const ensureBgmRunning = () => {
-      if (bgmActive && !bgmMuted && soundPrefs.bgmEnabled && bgmMode) {
-        const buses = getAudioBuses(ctx);
-        const now = ctx.currentTime;
-        buses.bgmGain.gain.cancelScheduledValues(now);
-        buses.bgmGain.gain.setValueAtTime(
-          Math.max(0.0001, Math.min(MAX_BGM_BUS_GAIN, MAX_BGM_BUS_GAIN * bgmVolume)),
-          now,
-        );
-        if (bgmTimerId === null) {
-          startBgmScheduler(true);
+      if (bgmActive && !bgmMuted && soundPrefs.bgmEnabled && bgmMode && bgmTimerId === null) {
+        if (duckRecoverTimer === null) {
+          const buses = getAudioBuses(ctx);
+          const now = ctx.currentTime;
+          buses.bgmGain.gain.cancelScheduledValues(now);
+          buses.bgmGain.gain.setValueAtTime(
+            Math.max(0.0001, Math.min(MAX_BGM_BUS_GAIN, MAX_BGM_BUS_GAIN * bgmVolume)),
+            now,
+          );
         }
+        startBgmScheduler(true);
       }
     };
 
     if (ctx.state === 'suspended') {
+      unlockIosAudioContext(ctx);
       ctx
         .resume()
         .then(() => {
@@ -291,16 +306,33 @@ interface ToneStep {
   slideToFreq?: number;
 }
 
-function playSequence(ctx: AudioContext, steps: ToneStep[]): void {
+function canTriggerCategory(category: SfxCategory): boolean {
+  if (!soundPrefs.sfxEnabled || sfxVolume <= 0) return false;
+  const nowMs = performance.now();
+  const minGap = CATEGORY_MIN_GAP_MS[category];
+  if (
+    nowMs - lastSfxByCategory[category] < minGap ||
+    activeSfxVoices >= MAX_ACTIVE_SFX_VOICES
+  ) {
+    return false;
+  }
+  lastSfxByCategory[category] = nowMs;
+  return true;
+}
+
+function playSequence(
+  ctx: AudioContext,
+  steps: ToneStep[],
+  category: SfxCategory = 'ui',
+  skipThrottleCheck = false,
+): void {
   if (!soundPrefs.sfxEnabled || sfxVolume <= 0) {
     return;
   }
 
-  const nowMs = performance.now();
-  if (nowMs - lastSfxTimestamp < SFX_MIN_GAP_MS || activeSfxVoices >= MAX_ACTIVE_SFX_VOICES) {
+  if (!skipThrottleCheck && !canTriggerCategory(category)) {
     return;
   }
-  lastSfxTimestamp = nowMs;
 
   runWhenAudioReady(ctx, (runningCtx) => {
     const { sfxGain } = getAudioBuses(runningCtx);
@@ -438,12 +470,16 @@ export function playSoundEffect(type: SoundEffectType, muted: boolean): void {
 
       case 'finish':
         // 게임 종료 축하 팡파르
-        playSequence(ctx, [
-          { freq: 523.25, startOffset: 0, duration: 0.12, type: 'triangle', gain: 0.14 },
-          { freq: 659.25, startOffset: 0.12, duration: 0.12, type: 'triangle', gain: 0.14 },
-          { freq: 783.99, startOffset: 0.24, duration: 0.12, type: 'triangle', gain: 0.14 },
-          { freq: 1046.5, startOffset: 0.36, duration: 0.38, type: 'sine', gain: 0.18 },
-        ]);
+        playSequence(
+          ctx,
+          [
+            { freq: 523.25, startOffset: 0, duration: 0.12, type: 'triangle', gain: 0.14 },
+            { freq: 659.25, startOffset: 0.12, duration: 0.12, type: 'triangle', gain: 0.14 },
+            { freq: 783.99, startOffset: 0.24, duration: 0.12, type: 'triangle', gain: 0.14 },
+            { freq: 1046.5, startOffset: 0.36, duration: 0.38, type: 'sine', gain: 0.18 },
+          ],
+          'fanfare',
+        );
         break;
     }
   } catch {
@@ -563,11 +599,12 @@ function playNoiseBurst(
     gain: number;
   },
 ): void {
-  if (!soundPrefs.sfxEnabled || sfxVolume <= 0) {
+  if (!soundPrefs.sfxEnabled || sfxVolume <= 0 || activeSfxVoices >= MAX_ACTIVE_SFX_VOICES) {
     return;
   }
 
   runWhenAudioReady(ctx, (runningCtx) => {
+    if (activeSfxVoices >= MAX_ACTIVE_SFX_VOICES) return;
     const { sfxGain } = getAudioBuses(runningCtx);
     const now = runningCtx.currentTime + 0.006;
     const safeDuration = Math.max(0.02, options.duration);
@@ -596,7 +633,9 @@ function playNoiseBurst(
     filter.connect(gainNode);
     gainNode.connect(sfxGain);
 
+    activeSfxVoices += 1;
     source.onended = () => {
+      activeSfxVoices = Math.max(0, activeSfxVoices - 1);
       try {
         source.disconnect();
         filter.disconnect();
@@ -640,24 +679,28 @@ export function playJumpSfx(muted: boolean): void {
 
   try {
     const pitch = randomPitchFactor(0.05);
-    playSequence(ctx, [
-      {
-        freq: 260 * pitch,
-        slideToFreq: 640 * pitch,
-        startOffset: 0,
-        duration: 0.14,
-        type: 'triangle',
-        gain: 0.14,
-      },
-      {
-        freq: 390 * pitch,
-        slideToFreq: 780 * pitch,
-        startOffset: 0.01,
-        duration: 0.11,
-        type: 'sine',
-        gain: 0.08,
-      },
-    ]);
+    playSequence(
+      ctx,
+      [
+        {
+          freq: 260 * pitch,
+          slideToFreq: 640 * pitch,
+          startOffset: 0,
+          duration: 0.14,
+          type: 'triangle',
+          gain: 0.14,
+        },
+        {
+          freq: 390 * pitch,
+          slideToFreq: 780 * pitch,
+          startOffset: 0.01,
+          duration: 0.11,
+          type: 'sine',
+          gain: 0.08,
+        },
+      ],
+      'jump',
+    );
   } catch {
     // 오디오 재생 오류는 무시
   }
@@ -676,6 +719,7 @@ export function playCollectSfx(combo: number, muted: boolean): void {
   }
 
   try {
+    if (!canTriggerCategory('collect')) return;
     const safeCombo = Number.isFinite(combo) ? Math.max(1, Math.floor(combo)) : 1;
     const scaleIndex = Math.min(COLLECT_COMBO_SCALE.length - 1, safeCombo - 1);
     const pitch = randomPitchFactor(0.03);
@@ -689,10 +733,20 @@ export function playCollectSfx(combo: number, muted: boolean): void {
       gain: 0.09,
     });
 
-    playSequence(ctx, [
-      { freq: rootFreq, startOffset: 0, duration: 0.12, type: 'triangle', gain: 0.13 },
-      { freq: harmonyFreq, startOffset: 0.04, duration: 0.16, type: 'sine', gain: 0.12 },
-    ]);
+    playSequence(
+      ctx,
+      [
+        { freq: rootFreq, startOffset: 0, duration: 0.12, type: 'triangle', gain: 0.13 },
+        { freq: harmonyFreq, startOffset: 0.04, duration: 0.16, type: 'sine', gain: 0.12 },
+      ],
+      'collect',
+      true,
+    );
+
+    // 8콤보 이상 달성 시 자동으로 BGM 상성 하모니 레이어 활성화
+    if (safeCombo >= 8 && !bgmHarmonyActive) {
+      bgmHarmonyActive = true;
+    }
   } catch {
     // 오디오 재생 오류는 무시
   }
@@ -711,6 +765,7 @@ export function playHitSfx(muted: boolean): void {
   }
 
   try {
+    if (!canTriggerCategory('hit')) return;
     const pitch = randomPitchFactor(0.05);
     playNoiseBurst(ctx, {
       duration: 0.12,
@@ -719,19 +774,72 @@ export function playHitSfx(muted: boolean): void {
       gain: 0.16,
     });
 
-    playSequence(ctx, [
-      {
-        freq: 160 * pitch,
-        slideToFreq: 55 * pitch,
-        startOffset: 0,
-        duration: 0.16,
-        type: 'triangle',
-        gain: 0.18,
-      },
-    ]);
+    playSequence(
+      ctx,
+      [
+        {
+          freq: 160 * pitch,
+          slideToFreq: 55 * pitch,
+          startOffset: 0,
+          duration: 0.16,
+          type: 'triangle',
+          gain: 0.18,
+        },
+      ],
+      'hit',
+      true,
+    );
+    bgmHarmonyActive = false;
   } catch {
     // 오디오 재생 오류는 무시
   }
+}
+
+/**
+ * 피버 타임 / 골든 타임 진입 스팅어 SFX + 오디오 더킹(280ms 동안 BGM을 38%로 살짝 낮춰 스팅어를 또렷하게 부각)
+ */
+export function playFeverStingerSfx(muted: boolean): void {
+  if (muted || sfxVolume <= 0) {
+    return;
+  }
+  const ctx = getAudioContext();
+  if (!ctx) {
+    return;
+  }
+
+  try {
+    if (bgmActive && !bgmMuted && soundPrefs.bgmEnabled) {
+      rampBgmBusGain(MAX_BGM_BUS_GAIN * bgmVolume * 0.38, 0.025);
+      if (duckRecoverTimer !== null) {
+        clearTimeout(duckRecoverTimer);
+      }
+      duckRecoverTimer = setTimeout(() => {
+        duckRecoverTimer = null;
+        if (bgmActive && !bgmMuted && soundPrefs.bgmEnabled) {
+          rampBgmBusGain(MAX_BGM_BUS_GAIN * bgmVolume, 0.09);
+        }
+      }, 280);
+    }
+
+    bgmHarmonyActive = true;
+    playSequence(
+      ctx,
+      [
+        { freq: 523.25, startOffset: 0.0, duration: 0.08, type: 'triangle', gain: 0.15 },
+        { freq: 659.25, startOffset: 0.05, duration: 0.08, type: 'triangle', gain: 0.15 },
+        { freq: 783.99, startOffset: 0.1, duration: 0.09, type: 'triangle', gain: 0.16 },
+        { freq: 1046.5, startOffset: 0.15, duration: 0.14, type: 'sine', gain: 0.18 },
+        { freq: 1318.51, startOffset: 0.2, duration: 0.24, type: 'sine', gain: 0.16 },
+      ],
+      'fanfare',
+    );
+  } catch {
+    // 무시
+  }
+}
+
+export function setBgmHarmonyActive(active: boolean): void {
+  bgmHarmonyActive = active;
 }
 
 /**
@@ -1001,20 +1109,28 @@ let bgmActive = false;
 let bgmMode: BgmMode | null = null;
 let bgmMuted = false;
 let bgmStepIndex = 0;
+let nextBgmNoteTime = 0;
 let bgmTimerId: ReturnType<typeof setInterval> | null = null;
+
+const LOOKAHEAD_TICK_MS = 35;
+const SCHEDULE_AHEAD_SEC = 0.11;
 
 function clearBgmTimer(): void {
   if (bgmTimerId !== null) {
     clearInterval(bgmTimerId);
     bgmTimerId = null;
   }
+  if (duckRecoverTimer !== null) {
+    clearTimeout(duckRecoverTimer);
+    duckRecoverTimer = null;
+  }
 }
 
 /** 포근하고 맑은 마림바/장난감 상자 느낌의 로비 멜로디 음 */
-function playKalimbaNote(ctx: AudioContext, freq: number): void {
+function playKalimbaNote(ctx: AudioContext, freq: number, whenSec?: number): void {
   if (!soundPrefs.bgmEnabled || bgmVolume <= 0 || ctx.state !== 'running') return;
   const { bgmGain } = getAudioBuses(ctx);
-  const now = ctx.currentTime + 0.006;
+  const now = Math.max(ctx.currentTime + 0.004, whenSec ?? ctx.currentTime + 0.006);
   const duration = 0.42;
 
   const osc = ctx.createOscillator();
@@ -1041,10 +1157,10 @@ function playKalimbaNote(ctx: AudioContext, freq: number): void {
 }
 
 /** 잔잔하게 깔리는 로비 저음 베이스 음 */
-function playCalmBassNote(ctx: AudioContext, freq: number): void {
+function playCalmBassNote(ctx: AudioContext, freq: number, whenSec?: number): void {
   if (!soundPrefs.bgmEnabled || bgmVolume <= 0 || ctx.state !== 'running') return;
   const { bgmGain } = getAudioBuses(ctx);
-  const now = ctx.currentTime + 0.006;
+  const now = Math.max(ctx.currentTime + 0.004, whenSec ?? ctx.currentTime + 0.006);
   const duration = 0.48;
 
   const osc = ctx.createOscillator();
@@ -1071,10 +1187,16 @@ function playCalmBassNote(ctx: AudioContext, freq: number): void {
 }
 
 /** 마림바/실로폰 느낌의 부드럽고 통통 튀는 게임 리드 멜로디 음 */
-function playMarimbaNote(ctx: AudioContext, freq: number, stepSeconds: number): void {
+function playMarimbaNote(
+  ctx: AudioContext,
+  freq: number,
+  stepSeconds: number,
+  whenSec?: number,
+  peak = 0.68,
+): void {
   if (!soundPrefs.bgmEnabled || bgmVolume <= 0 || ctx.state !== 'running') return;
   const { bgmGain } = getAudioBuses(ctx);
-  const now = ctx.currentTime + 0.006;
+  const now = Math.max(ctx.currentTime + 0.004, whenSec ?? ctx.currentTime + 0.006);
   const duration = Math.min(0.2, stepSeconds * 0.82);
 
   const osc = ctx.createOscillator();
@@ -1083,7 +1205,7 @@ function playMarimbaNote(ctx: AudioContext, freq: number, stepSeconds: number): 
   osc.frequency.setValueAtTime(freq, now);
 
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(0.68, now + 0.008);
+  gain.gain.exponentialRampToValueAtTime(peak, now + 0.008);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
   osc.connect(gain);
@@ -1101,10 +1223,15 @@ function playMarimbaNote(ctx: AudioContext, freq: number, stepSeconds: number): 
 }
 
 /** 둥글고 탄력 있는 스타카토 게임 베이스 음 */
-function playBounceBassNote(ctx: AudioContext, freq: number, stepSeconds: number): void {
+function playBounceBassNote(
+  ctx: AudioContext,
+  freq: number,
+  stepSeconds: number,
+  whenSec?: number,
+): void {
   if (!soundPrefs.bgmEnabled || bgmVolume <= 0 || ctx.state !== 'running') return;
   const { bgmGain } = getAudioBuses(ctx);
-  const now = ctx.currentTime + 0.006;
+  const now = Math.max(ctx.currentTime + 0.004, whenSec ?? ctx.currentTime + 0.006);
   const duration = Math.min(0.15, stepSeconds * 0.65);
 
   const osc = ctx.createOscillator();
@@ -1130,28 +1257,15 @@ function playBounceBassNote(ctx: AudioContext, freq: number, stepSeconds: number
   osc.stop(now + duration + 0.02);
 }
 
-function playCurrentBgmStep(): void {
-  if (!bgmActive || bgmMuted || !soundPrefs.bgmEnabled || !bgmMode) {
-    return;
-  }
-
-  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-    return;
-  }
-
-  const ctx = getAudioContext();
-  if (!ctx || ctx.state !== 'running') {
-    return;
-  }
-
+function scheduleSingleBgmStep(ctx: AudioContext, whenSec: number, stepSeconds: number): void {
+  if (!bgmMode) return;
   const pattern = BGM_PATTERNS[bgmMode];
-  const effectiveBpm = pattern.bpm * bgmTempoMultiplier;
-  const stepSeconds = 60 / effectiveBpm / 2;
   const idx = bgmStepIndex % pattern.melody.length;
   bgmStepIndex = (bgmStepIndex + 1) % pattern.melody.length;
 
-  // 피버 타임(템포 1.1배 이상) 시 멜로디를 한 옥타브 높여 쾌감 극대화!
+  // 피버 타임(템포 1.1배 이상) 시 멜로디를 한 옥타브 높이고 장3도 하모니 레이어를 얹어 쾌감 극대화!
   const isFeverBoost = bgmTempoMultiplier >= 1.1;
+  const withHarmony = !pattern.style && (isFeverBoost || bgmHarmonyActive);
 
   try {
     const isCalm = pattern.style === 'calm';
@@ -1159,22 +1273,58 @@ function playCurrentBgmStep(): void {
     if (rawMelodyFreq !== null) {
       const melodyFreq = isFeverBoost ? Math.min(2200, rawMelodyFreq * 2) : rawMelodyFreq;
       if (isCalm) {
-        playKalimbaNote(ctx, melodyFreq);
+        playKalimbaNote(ctx, melodyFreq, whenSec);
       } else {
-        playMarimbaNote(ctx, melodyFreq, stepSeconds);
+        playMarimbaNote(ctx, melodyFreq, stepSeconds, whenSec, 0.68);
+        if (withHarmony) {
+          const harmonyFreq = Math.min(2600, melodyFreq * 1.25);
+          playMarimbaNote(ctx, harmonyFreq, stepSeconds * 0.78, whenSec + 0.004, 0.3);
+        }
       }
     }
 
     const bassFreq = pattern.bass[idx];
     if (bassFreq !== null) {
       if (isCalm) {
-        playCalmBassNote(ctx, bassFreq);
+        playCalmBassNote(ctx, bassFreq, whenSec);
       } else {
-        playBounceBassNote(ctx, bassFreq, stepSeconds);
+        playBounceBassNote(ctx, bassFreq, stepSeconds, whenSec);
       }
     }
   } catch {
     // 오디오 스케줄링 오류는 게임 진행을 막지 않도록 무시
+  }
+}
+
+/**
+ * AudioContext.currentTime 기반 Look-Ahead 스케줄러:
+ * 3D 프레임 드랍으로 메인 스레드가 잠시 지연되어도 하드웨어 오디오 시계에 선행 예약해 박자 지터가 0이다.
+ */
+function runBgmLookaheadTick(): void {
+  if (!bgmActive || bgmMuted || !soundPrefs.bgmEnabled || !bgmMode) {
+    return;
+  }
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+    return;
+  }
+  const ctx = getAudioContext();
+  if (!ctx || ctx.state !== 'running') {
+    return;
+  }
+
+  const pattern = BGM_PATTERNS[bgmMode];
+  const effectiveBpm = pattern.bpm * bgmTempoMultiplier;
+  const stepSeconds = Math.max(0.06, 60 / effectiveBpm / 2);
+
+  if (nextBgmNoteTime < ctx.currentTime - 0.15) {
+    nextBgmNoteTime = ctx.currentTime + 0.008;
+  }
+
+  let guard = 0;
+  while (nextBgmNoteTime < ctx.currentTime + SCHEDULE_AHEAD_SEC && guard < 6) {
+    scheduleSingleBgmStep(ctx, nextBgmNoteTime, stepSeconds);
+    nextBgmNoteTime += stepSeconds;
+    guard += 1;
   }
 }
 
@@ -1195,24 +1345,23 @@ function startBgmScheduler(playImmediately = true): void {
 
   const pattern = BGM_PATTERNS[bgmMode];
   const effectiveBpm = pattern.bpm * bgmTempoMultiplier;
-  const stepMs = Math.max(60, Math.round((60 / effectiveBpm / 2) * 1000));
+  const stepSeconds = Math.max(0.06, 60 / effectiveBpm / 2);
+  nextBgmNoteTime = playImmediately ? ctx.currentTime + 0.008 : ctx.currentTime + stepSeconds * 0.5;
 
-  if (playImmediately) {
-    playCurrentBgmStep();
-  }
-  bgmTimerId = setInterval(playCurrentBgmStep, stepMs);
+  runBgmLookaheadTick();
+  bgmTimerId = setInterval(runBgmLookaheadTick, LOOKAHEAD_TICK_MS);
 }
 
-/** BGM 템포 배율을 동적으로 조절한다 (예: 피버 타임 1.15배 + 1옥타브 업) */
+/** BGM 템포 배율을 동적으로 조절한다 (예: 피버 타임 1.15배 + 1옥타브 업 + 하모니) */
 export function setBgmTempoMultiplier(mult: number): void {
   const safeMult = Number.isFinite(mult) ? Math.max(0.5, Math.min(2.0, mult)) : 1.0;
+  if (safeMult < 1.05) {
+    bgmHarmonyActive = false;
+  }
   if (Math.abs(safeMult - bgmTempoMultiplier) < 0.001) {
     return;
   }
   bgmTempoMultiplier = safeMult;
-  if (bgmActive && !bgmMuted && soundPrefs.bgmEnabled && bgmMode && bgmTimerId !== null) {
-    startBgmScheduler(false);
-  }
 }
 
 /**
@@ -1229,6 +1378,8 @@ export function startBgm(mode: BgmMode, muted = false): void {
   bgmMode = mode;
   bgmMuted = muted;
   bgmStepIndex = 0;
+  bgmTempoMultiplier = 1.0;
+  bgmHarmonyActive = false;
 
   if (!muted && soundPrefs.bgmEnabled) {
     rampBgmBusGain(0.0001, 0.02);
@@ -1245,6 +1396,8 @@ export function stopBgm(): void {
   bgmActive = false;
   bgmMode = null;
   bgmStepIndex = 0;
+  bgmTempoMultiplier = 1.0;
+  bgmHarmonyActive = false;
 }
 
 /** 배경음악 음소거 상태를 전환한다. 음소거 해제 시 활성 BGM을 부드럽게 다시 재생한다. */

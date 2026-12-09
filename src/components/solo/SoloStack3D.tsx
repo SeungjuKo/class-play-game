@@ -4,16 +4,28 @@ import { Sparkles } from 'lucide-react';
 import { getStudentEquipment } from '../../domain/shopCatalog';
 import {
   playCollectSfx,
+  playFeverStingerSfx,
   playGameOverSfx,
   playHitSfx,
   playSoundEffect,
+  setBgmTempoMultiplier,
+  startBgm,
+  stopBgm,
 } from '../../domain/sound';
 import {
   build3DAvatarRig,
   disposeObject3D,
   makeStandardMat,
 } from '../avatar3d/avatarBuilder';
-import type { SoloGameProps } from './SoloRunner3D';
+import {
+  attachResponsiveResize,
+  createManagedTimerBag,
+  HitFlashManager,
+  ToyParticleSystem,
+  triggerHaptic,
+} from '../gameEngine/toyEngine3d';
+import { SoloFeverBar } from './SoloFeverBar';
+import { getDifficultyTuning, type SoloGameProps } from './soloDifficulty';
 import { TouchGuideOverlay, useTouchFeedback } from './TouchGuideOverlay';
 
 const BLOCK_HEIGHT = 0.44;
@@ -21,6 +33,7 @@ const BASE_SIZE = 3.2;
 const MAX_LEVEL = 25;
 const PERFECT_TOLERANCE = 0.18;
 const SWING_LIMIT = 3.3;
+const FEVER_COMBO_THRESHOLD = 5;
 
 const RAINBOW_COLORS = [
   '#D94826',
@@ -52,24 +65,20 @@ interface FallingPiece {
   life: number;
 }
 
-interface ShockRing {
-  mesh: THREE.Mesh;
-  life: number;
-  maxLife: number;
-}
-
 /**
- * S4 · 3D 무지개 블록 쌓기 (Three.js 60fps)
- * - X축·Z축을 번갈아 미끄러지는 입체 3D 블록을 터치/스페이스/버튼으로 정지·적층
- * - 오차가 0.18 미만이면 PERFECT! +25점 + 3D 충격파 링 + 블록 번쩍임
- * - 삐져나온 부분은 실제 크기만큼 잘려나가 중력으로 회전 낙하
+ * S4 · 3D 무지개 블록 쌓기 (Three.js 60fps + toyEngine3d 통합)
+ * - X축·Z축을 번갈아 미끄러지는 입체 3D 블록을 터치/스페이스로 정지·적층
+ * - 오차가 0.18 미만이면 퍼펙트! 35ms Hit-Stop + 백색 Hit-Flash + 황금/무지개 충격파 링 & 별 파편 폭발
+ * - 5연속 퍼펙트 달성 시 무지개 피버 진입 (점수 x2 + 피버 스팅어 사운드)
  * - 내 3D 풀바디 아바타(build3DAvatarRig)가 맨 꼭대기 블록 위로 깡총 점프
  */
-export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
+export function SoloStack3D({ student, muted, difficulty = 'normal', onFinish }: SoloGameProps) {
+  const tuning = getDifficultyTuning(difficulty);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [score, setScore] = useState<number>(0);
   const [level, setLevel] = useState<number>(0);
   const [perfectStreak, setPerfectStreak] = useState<number>(0);
+  const [fever, setFever] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const { showGuide, ripples, spawnRipple } = useTouchFeedback(true);
 
@@ -84,6 +93,14 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
   const triggerDrop = () => {
     dropHandlerRef.current?.();
   };
+
+  useEffect(() => {
+    startBgm('sky-jump', muted);
+    return () => {
+      setBgmTempoMultiplier(1.0);
+      stopBgm();
+    };
+  }, [muted]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -101,11 +118,21 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
     if (!container) return;
 
     finishedRef.current = false;
+    const timers = createManagedTimerBag();
     let rafId = 0;
-    let finishTimer = 0;
 
-    const width = Math.max(300, container.clientWidth);
-    const height = Math.max(340, container.clientHeight);
+    const width = Math.max(300, container.clientWidth || 640);
+    const height = Math.max(340, container.clientHeight || 480);
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      return;
+    }
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#DFF1FA');
@@ -115,14 +142,15 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
     camera.position.set(5.6, 5.2, 5.6);
     camera.lookAt(0, 1.4, 0);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
+
+    const detachResize = attachResponsiveResize(container, camera, renderer);
+    const particles = new ToyParticleSystem(scene);
+    const hitFlash = new HitFlashManager();
 
     // 조명
     scene.add(new THREE.AmbientLight('#FFF9EE', 0.95));
@@ -193,7 +221,6 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
     ];
 
     const fallingPieces: FallingPiece[] = [];
-    const shockRings: ShockRing[] = [];
 
     // 내 3D 풀바디 아바타 (꼭대기 위에서 점프)
     const equipment = getStudentEquipment(student);
@@ -214,12 +241,11 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
     let currentLevel = 0;
     let perfectCount = 0;
     let streak = 0;
+    let isFever = false;
     let hitStopSec = 0;
     let shake = 0;
     let exprTimer = 0;
     let activeExpr: 'happy' | 'hit' = 'happy';
-    let flashBlock: THREE.Mesh | null = null;
-    let flashTimer = 0;
     let feedbackTimer = 0;
 
     // 현재 슬라이딩 중인 블록 상태
@@ -233,20 +259,17 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
 
     const spawnNextBlock = () => {
       const top = stack[stack.length - 1];
-      const nextIdx = stack.length; // 1부터 시작
+      const nextIdx = stack.length;
       activeAxis = nextIdx % 2 === 1 ? 'x' : 'z';
       activeDir = nextIdx % 2 === 1 ? 1 : -1;
-      activeSpeed = 2.5 + Math.min(2.6, nextIdx * 0.11);
+      activeSpeed = (2.15 + Math.min(2.4, nextIdx * 0.1)) * tuning.speedMult;
       activeW = top.w;
       activeD = top.d;
       activeColor = RAINBOW_COLORS[(nextIdx - 1) % RAINBOW_COLORS.length];
 
-      const mat = new THREE.MeshStandardMaterial({
-        color: activeColor,
-        roughness: 0.48,
+      const mat = makeStandardMat(activeColor, {
+        roughness: 0.42,
         metalness: 0.08,
-        emissive: new THREE.Color('#FFFFFF'),
-        emissiveIntensity: 0,
       });
       const mesh = new THREE.Mesh(
         new THREE.BoxGeometry(activeW, BLOCK_HEIGHT, activeD),
@@ -263,22 +286,6 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
       );
       scene.add(mesh);
       activeMesh = mesh;
-    };
-
-    const spawnShockRing = (x: number, y: number, z: number, radius: number) => {
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: '#FACC15',
-        transparent: true,
-        opacity: 0.9,
-      });
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(Math.max(0.8, radius * 0.6), 0.07, 10, 28),
-        ringMat,
-      );
-      ring.rotation.x = Math.PI / 2;
-      ring.position.set(x, y, z);
-      scene.add(ring);
-      shockRings.push({ mesh: ring, life: 0, maxLife: 0.45 });
     };
 
     const showFeedback = (text: string) => {
@@ -298,7 +305,7 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
       const summary = completed
         ? `최고 ${MAX_LEVEL}층 완주! 퍼펙트 ${perfectCount}회 · ${finalScore}점`
         : `${currentLevel}층 탑 완성 · 퍼펙트 ${perfectCount}회 · ${finalScore}점`;
-      finishTimer = window.setTimeout(() => {
+      timers.setTimeout(() => {
         onFinishRef.current({ score: finalScore, summary });
       }, 650);
     };
@@ -327,10 +334,11 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
           life: 0,
         });
         showFeedback('앗! 블록이 떨어졌어요');
-        hitStopSec = 0.04;
+        hitStopSec = 0.035;
         shake = 0.36;
         exprTimer = 0.8;
         activeExpr = 'hit';
+        triggerHaptic('heavy');
         playHitSfx(mutedRef.current);
         finishGame(false);
         return;
@@ -342,35 +350,76 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
       let placedW = top.w;
       let placedD = top.d;
 
-      // PERFECT 판정
+      // 퍼펙트 착지 판정
       if (absDelta < PERFECT_TOLERANCE) {
         curMesh.position.set(top.x, y, top.z);
         streak += 1;
         perfectCount += 1;
-        const gained = 25 + Math.min(25, (streak - 1) * 5);
+
+        let enteredFever = false;
+        if (streak >= FEVER_COMBO_THRESHOLD && !isFever) {
+          isFever = true;
+          enteredFever = true;
+          setFever(true);
+        }
+
+        const baseGained = 25 + Math.min(25, (streak - 1) * 5);
+        const gained = baseGained * (isFever ? 2 : 1);
         currentScore += gained;
         setPerfectStreak(streak);
         setScore(currentScore);
-        hitStopSec = 0.04;
-        shake = 0.18;
+
+        hitStopSec = 0.035;
+        shake = isFever ? 0.24 : 0.18;
         exprTimer = 0.65;
         activeExpr = 'happy';
+
+        hitFlash.trigger(curMesh, 0.08);
+        const impactPos = new THREE.Vector3(top.x, y + BLOCK_HEIGHT * 0.5, top.z);
+        particles.spawnJumpTrail(
+          impactPos,
+          isFever ? RAINBOW_COLORS[streak % RAINBOW_COLORS.length] : '#FACC15',
+        );
+        particles.spawnBurst(
+          impactPos,
+          isFever
+            ? ['#F43F5E', '#FACC15', '#4ADE80', '#38BDF8', '#C084FC']
+            : ['#FACC15', '#FEF08A', '#38BDF8', '#FFFFFF'],
+          isFever ? 24 : 18,
+        );
+
         playCollectSfx(streak + 2, mutedRef.current);
-        spawnShockRing(top.x, y + BLOCK_HEIGHT * 0.5, top.z, Math.max(top.w, top.d));
-        flashBlock = curMesh;
-        flashTimer = 0.25;
-        showFeedback(streak >= 2 ? `PERFECT! x${streak} +${gained}` : `PERFECT! +${gained}`);
+        if (enteredFever) {
+          playFeverStingerSfx(mutedRef.current);
+          setBgmTempoMultiplier(1.15);
+          triggerHaptic('fever');
+          showFeedback(`무지개 피버 x2! +${gained}`);
+        } else {
+          triggerHaptic('tap');
+          showFeedback(
+            isFever
+              ? `피버 퍼펙트 x${streak}! +${gained}`
+              : streak >= 2
+                ? `퍼펙트 x${streak}! +${gained}`
+                : `퍼펙트! +${gained}`,
+          );
+        }
       } else {
         // 부분 적층 + 잘려나가는 3D 조각
         streak = 0;
         setPerfectStreak(0);
+        if (isFever) {
+          isFever = false;
+          setFever(false);
+          setBgmTempoMultiplier(1.0);
+        }
+
         const overlap = prevSize - absDelta;
         const newCenter = prevPos + delta * 0.5;
         const cutSize = absDelta;
         const cutCenter =
           newCenter + Math.sign(delta) * (overlap * 0.5 + cutSize * 0.5);
 
-        // 기존 이동 메쉬 제거 후 정확한 크기의 고정 메쉬 + 낙하 조각 생성
         scene.remove(curMesh);
         curMesh.geometry.dispose();
         (curMesh.material as THREE.Material).dispose();
@@ -383,8 +432,7 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
           placedD = overlap;
         }
 
-        const placedMat = new THREE.MeshStandardMaterial({
-          color: activeColor,
+        const placedMat = makeStandardMat(activeColor, {
           roughness: 0.48,
           metalness: 0.08,
         });
@@ -397,7 +445,6 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
         placedMesh.receiveShadow = true;
         scene.add(placedMesh);
 
-        // 잘려나간 조각
         const cutW = activeAxis === 'x' ? cutSize : placedD;
         const cutD = activeAxis === 'z' ? cutSize : placedW;
         const cutMesh = new THREE.Mesh(
@@ -428,8 +475,13 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
 
         currentScore += 10;
         setScore(currentScore);
-        hitStopSec = 0.04;
+        hitStopSec = 0.02;
         shake = 0.08;
+        triggerHaptic('tap');
+        particles.spawnDustPuff(
+          new THREE.Vector3(placedX, y + BLOCK_HEIGHT * 0.4, placedZ),
+          false,
+        );
         playCollectSfx(1, mutedRef.current);
         showFeedback('척! +10');
 
@@ -459,7 +511,7 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
         return;
       }
 
-      // PERFECT 분기 마무리
+      // 퍼펙트 분기 마무리
       stack.push({
         x: placedX,
         z: placedZ,
@@ -554,31 +606,8 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
         }
       }
 
-      // 퍼펙트 충격파 링
-      for (let i = shockRings.length - 1; i >= 0; i--) {
-        const sr = shockRings[i];
-        sr.life += dt;
-        const p = sr.life / sr.maxLife;
-        sr.mesh.scale.setScalar(1 + p * 2.1);
-        (sr.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.9 * (1 - p));
-        if (sr.life >= sr.maxLife) {
-          scene.remove(sr.mesh);
-          sr.mesh.geometry.dispose();
-          (sr.mesh.material as THREE.Material).dispose();
-          shockRings.splice(i, 1);
-        }
-      }
-
-      // 퍼펙트 블록 번쩍임
-      if (flashTimer > 0 && flashBlock) {
-        flashTimer -= dt;
-        const mat = flashBlock.material as THREE.MeshStandardMaterial;
-        mat.emissiveIntensity = Math.max(0, flashTimer * 2.8);
-        if (flashTimer <= 0) {
-          mat.emissiveIntensity = 0;
-          flashBlock = null;
-        }
-      }
+      hitFlash.update(dt);
+      particles.update(dt);
 
       // 피드백 텍스트 자동 소멸
       if (feedbackTimer > 0) {
@@ -644,50 +673,56 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
 
     rafId = window.requestAnimationFrame(animate);
 
-    const handleResize = () => {
-      if (!container) return;
-      const w = Math.max(300, container.clientWidth);
-      const h = Math.max(340, container.clientHeight);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    };
-    window.addEventListener('resize', handleResize);
-
     return () => {
       dropHandlerRef.current = null;
       window.cancelAnimationFrame(rafId);
-      window.clearTimeout(finishTimer);
-      window.removeEventListener('resize', handleResize);
+      timers.clearAll();
+      setBgmTempoMultiplier(1.0);
+      detachResize();
+      particles.dispose();
       rig.cancelFaceLoad();
       disposeObject3D(scene);
       renderer.dispose();
+      if (renderer.domElement.parentElement === container) {
+        container.removeChild(renderer.domElement);
+      }
     };
-  }, [student]);
+  }, [student, tuning.speedMult]);
 
   return (
-    <div className="relative flex min-h-0 flex-1 overflow-hidden rounded-[22px] border-[3px] border-[#1e293b] bg-[#DFF1FA] select-none">
-      {/* 상단 반투명 오버레이 HUD */}
-      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 grid grid-cols-3 gap-2 rounded-2xl border-2 border-[#1e293b] bg-white/85 px-3 py-1.5 text-center backdrop-blur-xs">
-        <div>
-          <p className="text-[11px] font-extrabold text-[#64748B]">점수</p>
-          <p className="font-hud game-text-3d-sm text-2xl tabular-nums text-[#FACC15]">
-            {score}
-          </p>
+    <div
+      className={`relative flex min-h-0 flex-1 overflow-hidden rounded-[22px] border-[3px] border-[#1e293b] bg-[#DFF1FA] select-none ${
+        fever ? 'fever-rainbow-frame' : ''
+      }`}
+    >
+      {/* 상단 반투명 오버레이 HUD + 무지개 피버 게이지 */}
+      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 flex flex-col items-center gap-2">
+        <div className="grid w-full grid-cols-3 gap-2 rounded-2xl border-2 border-[#1e293b] bg-white/85 px-3 py-1.5 text-center backdrop-blur-xs">
+          <div>
+            <p className="text-[11px] font-extrabold text-[#64748B]">점수</p>
+            <p className="font-hud game-text-3d-sm text-2xl tabular-nums text-[#FACC15]">
+              {score}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-extrabold text-[#64748B]">쌓은 층</p>
+            <p className="font-hud game-text-3d-sm text-2xl tabular-nums text-white">
+              {level} / {MAX_LEVEL}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-extrabold text-[#64748B]">연속 퍼펙트</p>
+            <p className="font-hud game-text-3d-sm inline-flex items-center justify-center gap-1 text-2xl tabular-nums text-[#38BDF8]">
+              <Sparkles className="h-4 w-4 text-[#FACC15]" aria-hidden="true" />
+              <span>{perfectStreak}</span>
+            </p>
+          </div>
         </div>
-        <div>
-          <p className="text-[11px] font-extrabold text-[#64748B]">쌓은 층</p>
-          <p className="font-hud game-text-3d-sm text-2xl tabular-nums text-white">
-            {level} / {MAX_LEVEL}
-          </p>
-        </div>
-        <div>
-          <p className="text-[11px] font-extrabold text-[#64748B]">연속 퍼펙트</p>
-          <p className="font-hud game-text-3d-sm inline-flex items-center justify-center gap-1 text-2xl tabular-nums text-[#38BDF8]">
-            <Sparkles className="h-4 w-4 text-[#FACC15]" aria-hidden="true" />
-            <span>{perfectStreak}</span>
-          </p>
-        </div>
+        <SoloFeverBar
+          combo={perfectStreak}
+          threshold={FEVER_COMBO_THRESHOLD}
+          feverActive={fever}
+        />
       </div>
 
       {/* 풀스크린 3D 캔버스 (화면 어느 곳이나 톡 눌러 즉시 쌓기) */}
@@ -706,7 +741,7 @@ export function SoloStack3D({ student, muted, onFinish }: SoloGameProps) {
       {feedback && (
         <div
           key={feedback}
-          className="animate-pop-in font-hud game-text-3d pointer-events-none absolute top-22 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap text-2xl text-[#FACC15] sm:text-3xl"
+          className="animate-pop-in font-hud game-text-3d pointer-events-none absolute top-32 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap text-2xl text-[#FACC15] sm:text-3xl"
         >
           {feedback}
         </div>

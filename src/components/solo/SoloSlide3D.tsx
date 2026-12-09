@@ -4,6 +4,7 @@ import { Clock, Flame, Heart, Star } from 'lucide-react';
 import { getStudentEquipment } from '../../domain/shopCatalog';
 import {
   playCollectSfx,
+  playFeverStingerSfx,
   playGameOverSfx,
   playHitSfx,
   playJumpSfx,
@@ -21,16 +22,20 @@ import {
   attachResponsiveResize,
   CinemachineRig,
   createDizzyStarsRig,
+  createManagedTimerBag,
+  createRescueHeartMesh,
   HitFlashManager,
   RigidBodyWorld,
   setupToyEnvironment,
   SpringScalar,
   ToyParticleSystem,
+  triggerHaptic,
 } from '../gameEngine/toyEngine3d';
+import { SoloFeverBar } from './SoloFeverBar';
 import { getDifficultyTuning, type SoloGameProps } from './SoloRunner3D';
 import { TouchGuideOverlay, useTouchFeedback } from './TouchGuideOverlay';
 
-type SlideEntityKind = 'ring' | 'boost' | 'ball';
+type SlideEntityKind = 'ring' | 'boost' | 'ball' | 'rescue-heart';
 
 interface SlideEntity {
   kind: SlideEntityKind;
@@ -72,10 +77,13 @@ export function SoloSlide3D({
   const [combo, setCombo] = useState(0);
   const [fever, setFever] = useState(false);
   const [turbo, setTurbo] = useState(false);
+  const [openingHook, setOpeningHook] = useState(true);
+  const [rescueHint, setRescueHint] = useState(false);
   const [timeLeft, setTimeLeft] = useState(TOTAL_SEC);
   const [popups, setPopups] = useState<SlidePopup[]>([]);
   const { showGuide, ripples, spawnRipple } = useTouchFeedback(started);
 
+  const timersRef = useRef(createManagedTimerBag());
   const startedRef = useRef(false);
   const laneRef = useRef(1);
   const pointerTargetXRef = useRef<number | null>(null);
@@ -101,7 +109,7 @@ export function SoloSlide3D({
     const id = popupIdRef.current++;
     const xPct = LANE_XPCT[laneIndex] ?? 50;
     setPopups((prev) => [...prev.slice(-5), { id, text, xPct, comboLevel, isHit }]);
-    window.setTimeout(() => {
+    timersRef.current.setTimeout(() => {
       setPopups((prev) => prev.filter((p) => p.id !== id));
     }, 780);
   };
@@ -179,7 +187,11 @@ export function SoloSlide3D({
     const container = containerRef.current;
     if (!container) return;
 
+    const timers = createManagedTimerBag();
+    timersRef.current = timers;
     finishedRef.current = false;
+    setOpeningHook(true);
+    setRescueHint(false);
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
@@ -262,7 +274,7 @@ export function SoloSlide3D({
     const scaleSpring = new SpringScalar(BASE_SCALE, 260, 16);
 
     const entities: SlideEntity[] = [];
-    let spawnCooldown = 0.55;
+    let spawnCooldown = 0.72;
     let dustTimer = 0;
     let turboTimer = 0;
     let currentScore = 0;
@@ -270,6 +282,10 @@ export function SoloSlide3D({
     let currentCombo = 0;
     let ringsPassed = 0;
     let isFeverActive = false;
+    let isOpeningHook = true;
+    let rescueCount = 0;
+    let rescueCooldown = 0;
+    let hasActiveRescue = false;
     let hitStopSec = 0;
     let invulnSec = 0;
     let comicSpinSec = 0;
@@ -277,6 +293,67 @@ export function SoloSlide3D({
     let activeExpr: 'happy' | 'hit' = 'happy';
     let elapsedTotal = 0;
     let lastSecReported = TOTAL_SEC;
+
+    const createGoldenRing = () => {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.68, 0.14, 10, 24),
+        makeStandardMat('#FACC15', {
+          emissive: '#FDE047',
+          emissiveIntensity: 0.48,
+          metalness: 0.35,
+        }),
+      );
+      ring.position.y = 1.05;
+      ring.castShadow = true;
+      return ring;
+    };
+
+    const createBoostPad = () => {
+      const pad = new THREE.Mesh(
+        new THREE.BoxGeometry(1.35, 0.12, 1.6),
+        makeStandardMat('#FACC15', { emissive: '#F59E0B', emissiveIntensity: 0.75 }),
+      );
+      pad.position.y = 0.08;
+      return pad;
+    };
+
+    // 오프닝 황금 훅(0~4.8초): 중앙 레인에 연속 황금 링 4개 + 터보 부스터 1개 기차 즉시 배치!
+    for (let oi = 0; oi < 5; oi += 1) {
+      const zPos = -5.5 - oi * 3.1;
+      if (oi < 4) {
+        const ring = createGoldenRing();
+        ring.position.x = LANE_X[1];
+        ring.position.z = zPos;
+        scene.add(ring);
+        entities.push({ kind: 'ring', lane: 1, mesh: ring, collected: false });
+      } else {
+        const pad = createBoostPad();
+        pad.position.x = LANE_X[1];
+        pad.position.z = zPos;
+        scene.add(pad);
+        entities.push({ kind: 'boost', lane: 1, mesh: pad, collected: false });
+      }
+    }
+
+    const spawnRescueHeart = () => {
+      const lane = laneRef.current;
+      const heartMesh = createRescueHeartMesh();
+      heartMesh.traverse((c) => {
+        if (c instanceof THREE.Mesh) c.castShadow = true;
+      });
+      heartMesh.position.set(LANE_X[lane], 0.9, -26);
+      scene.add(heartMesh);
+      entities.push({
+        kind: 'rescue-heart',
+        lane,
+        mesh: heartMesh,
+        collected: false,
+      });
+      hasActiveRescue = true;
+      rescueCount += 1;
+      rescueCooldown = 9.5;
+      setRescueHint(true);
+    };
 
     const setFeverState = (nextFever: boolean) => {
       if (isFeverActive === nextFever) return;
@@ -292,18 +369,24 @@ export function SoloSlide3D({
           ['#FACC15', '#38BDF8', '#F472B6', '#4ADE80'],
           24,
         );
-        pushPopup('RAINBOW FEVER x2!', laneRef.current, currentCombo);
-        playSoundEffect('boost', mutedRef.current);
+        pushPopup('무지개 피버 x2!', laneRef.current, currentCombo);
+        playFeverStingerSfx(mutedRef.current);
+        triggerHaptic('fever');
       }
     };
 
     const spawnEntity = () => {
-      const lane = Math.floor(Math.random() * 3);
+      const inOpening = elapsedTotal < 4.8;
+      const lane = inOpening
+        ? Math.random() < 0.65
+          ? 1
+          : Math.floor(Math.random() * 3)
+        : Math.floor(Math.random() * 3);
       const roll = Math.random();
       let kind: SlideEntityKind = 'ring';
       let mesh: THREE.Object3D;
 
-      if (roll < 0.34) {
+      if (!inOpening && roll < 0.34) {
         kind = 'ball';
         const ball = new THREE.Mesh(
           new THREE.SphereGeometry(0.62, 16, 14),
@@ -312,23 +395,12 @@ export function SoloSlide3D({
         ball.position.y = 0.62;
         ball.castShadow = true;
         mesh = ball;
-      } else if (roll < 0.56) {
+      } else if (roll < (inOpening ? 0.32 : 0.56)) {
         kind = 'boost';
-        const pad = new THREE.Mesh(
-          new THREE.BoxGeometry(1.35, 0.12, 1.6),
-          makeStandardMat('#FACC15', { emissive: '#F59E0B', emissiveIntensity: 0.75 }),
-        );
-        pad.position.y = 0.08;
-        mesh = pad;
+        mesh = createBoostPad();
       } else {
         kind = 'ring';
-        const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(0.68, 0.14, 10, 24),
-          makeStandardMat('#FACC15', { emissive: '#FDE047', emissiveIntensity: 0.45, metalness: 0.35 }),
-        );
-        ring.position.y = 1.05;
-        ring.castShadow = true;
-        mesh = ring;
+        mesh = createGoldenRing();
       }
 
       mesh.position.x = LANE_X[lane];
@@ -376,6 +448,16 @@ export function SoloSlide3D({
       }
 
       elapsedTotal += dt;
+      if (isOpeningHook && elapsedTotal >= 4.8) {
+        isOpeningHook = false;
+        setOpeningHook(false);
+      }
+      if (rescueCooldown > 0) {
+        rescueCooldown = Math.max(0, rescueCooldown - dt);
+      }
+      if (currentHearts === 1 && !hasActiveRescue && rescueCount < 2 && rescueCooldown <= 0) {
+        spawnRescueHeart();
+      }
       const remain = Math.max(0, Math.ceil(TOTAL_SEC - elapsedTotal));
       if (remain !== lastSecReported) {
         lastSecReported = remain;
@@ -484,10 +566,44 @@ export function SoloSlide3D({
           ent.mesh.rotation.x += dt * 6;
         } else if (ent.kind === 'ring') {
           ent.mesh.rotation.z += dt * 3.2;
+        } else if (ent.kind === 'rescue-heart') {
+          ent.mesh.rotation.y += dt * 3.5;
+          ent.mesh.position.y = 0.9 + Math.sin(t * 5.2 + i) * 0.14;
         }
 
         const dz = Math.abs(ent.mesh.position.z - rig.root.position.z);
         const dx = Math.abs(ent.mesh.position.x - rig.root.position.x);
+
+        if (
+          !ent.collected &&
+          ent.kind === 'rescue-heart' &&
+          dz < 0.95 &&
+          dx < 0.95 &&
+          jumpYRef.current < 1.65
+        ) {
+          ent.collected = true;
+          hasActiveRescue = false;
+          setRescueHint(false);
+          currentHearts = Math.min(3, currentHearts + 1);
+          setHearts(currentHearts);
+          hitFlash.trigger(rig.root, 0.08);
+          scaleSpring.impulse(2.2);
+          cinemachine.addTrauma(0.32);
+          particles.spawnBurst(
+            ent.mesh.position.clone(),
+            ['#FB7185', '#FACC15', '#FFFFFF'],
+            22,
+          );
+          pushPopup('하트 회복!', ent.lane, currentCombo + 1);
+          activeExpr = 'happy';
+          exprTimer = 0.65;
+          playSoundEffect('correct', mutedRef.current);
+          triggerHaptic('fever');
+          scene.remove(ent.mesh);
+          disposeObject3D(ent.mesh);
+          entities.splice(i, 1);
+          continue;
+        }
 
         if (!ent.collected && dz < 0.85 && dx < 0.85) {
           if (ent.kind === 'ring') {
@@ -503,13 +619,15 @@ export function SoloSlide3D({
             scaleSpring.impulse(1.8);
             cinemachine.addTrauma(0.24);
             particles.spawnBurst(ent.mesh.position.clone(), ['#FACC15', '#38BDF8', '#F472B6'], 20);
-            pushPopup(currentCombo >= 5 ? `COMBO x${currentCombo}! +${gained}` : `RING! +${gained}`, ent.lane, currentCombo);
+            pushPopup(currentCombo >= 5 ? `COMBO x${currentCombo}! +${gained}` : `링 통과! +${gained}`, ent.lane, currentCombo);
             activeExpr = 'happy';
             exprTimer = 0.45;
             playCollectSfx(currentCombo, mutedRef.current);
+            triggerHaptic('collect');
             if (currentCombo >= 5) setFeverState(true);
 
             scene.remove(ent.mesh);
+            disposeObject3D(ent.mesh);
             entities.splice(i, 1);
             continue;
           }
@@ -529,11 +647,13 @@ export function SoloSlide3D({
             cinemachine.addTrauma(0.38);
             particles.spawnJumpTrail(rig.root.position, '#FACC15');
             particles.spawnBurst(ent.mesh.position.clone(), ['#FACC15', '#4ADE80', '#FFFFFF'], 22);
-            pushPopup(`TURBO BOOST! +${gained}`, ent.lane, currentCombo + 1);
+            pushPopup(`터보 부스트! +${gained}`, ent.lane, currentCombo + 1);
             playSoundEffect('boost', mutedRef.current);
+            triggerHaptic('collect');
             if (currentCombo >= 5) setFeverState(true);
 
             scene.remove(ent.mesh);
+            disposeObject3D(ent.mesh);
             entities.splice(i, 1);
             continue;
           }
@@ -552,8 +672,9 @@ export function SoloSlide3D({
                 vz: -15,
               });
               particles.spawnBurst(ent.mesh.position.clone(), ['#EF4444', '#FACC15', '#FFFFFF'], 20);
-              pushPopup('SMASH! +25', ent.lane, currentCombo);
+              pushPopup('돌파! +25', ent.lane, currentCombo);
               playCollectSfx(currentCombo + 2, mutedRef.current);
+              triggerHaptic('collect');
               entities.splice(i, 1);
               continue;
             }
@@ -564,6 +685,9 @@ export function SoloSlide3D({
               setFeverState(false);
               setHearts(currentHearts);
               setCombo(0);
+              if (currentHearts === 1 && rescueCount < 2 && rescueCooldown <= 0) {
+                rescueCooldown = 0.9;
+              }
               invulnSec = 1.4;
               comicSpinSec = 0.85;
               hitStopSec = 0.046;
@@ -575,6 +699,7 @@ export function SoloSlide3D({
               activeExpr = 'hit';
               exprTimer = 0.8;
               playHitSfx(mutedRef.current);
+              triggerHaptic('hit');
               entities.splice(i, 1);
 
               if (currentHearts <= 0) {
@@ -582,7 +707,7 @@ export function SoloSlide3D({
                 setBgmTempoMultiplier(1.0);
                 stopBgm();
                 playGameOverSfx(mutedRef.current);
-                window.setTimeout(() => {
+                timers.setTimeout(() => {
                   onFinishRef.current({
                     score: currentScore,
                     summary: `링·부스터 ${ringsPassed}회 통과 · ${currentScore}점`,
@@ -596,7 +721,12 @@ export function SoloSlide3D({
         }
 
         if (ent.mesh.position.z > 9) {
+          if (ent.kind === 'rescue-heart') {
+            hasActiveRescue = false;
+            setRescueHint(false);
+          }
           scene.remove(ent.mesh);
+          disposeObject3D(ent.mesh);
           entities.splice(i, 1);
         }
       }
@@ -631,6 +761,7 @@ export function SoloSlide3D({
     const detachResize = attachResponsiveResize(container, camera, renderer);
 
     return () => {
+      timers.clearAll();
       cancelAnimationFrame(rafId);
       rig.cancelFaceLoad();
       particles.dispose();
@@ -669,13 +800,20 @@ export function SoloSlide3D({
               aria-hidden="true"
             />
           ))}
-          {(fever || turbo) && (
+          {turbo && (
             <span className="animate-pop-in font-hud game-text-3d-sm ml-1 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-2.5 py-0.5 text-xs text-white sm:text-sm">
               <Flame className="h-4 w-4 fill-[#EF4444] text-[#1e293b]" aria-hidden="true" />
-              <span>{turbo ? 'TURBO!' : 'FEVER x2!'}</span>
+              <span>터보!</span>
             </span>
           )}
         </div>
+
+        <SoloFeverBar
+          combo={combo}
+          feverActive={fever}
+          openingHookActive={started && openingHook}
+          rescueHint={rescueHint}
+        />
 
         <div className="flex items-center gap-2 tabular-nums">
           {combo >= 2 && (

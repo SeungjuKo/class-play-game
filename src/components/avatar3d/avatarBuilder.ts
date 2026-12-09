@@ -38,6 +38,9 @@ export interface Avatar3DRig {
 export function disposeObject3D(root: THREE.Object3D): void {
   root.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
+      if (obj.userData?.sharedGlbAsset) {
+        return;
+      }
       obj.geometry?.dispose();
       const materials = Array.isArray(obj.material)
         ? obj.material

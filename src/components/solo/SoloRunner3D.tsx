@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Clock, Flame, Heart, Star } from 'lucide-react';
+import { Clock, Heart, Star } from 'lucide-react';
 import { getStudentEquipment } from '../../domain/shopCatalog';
 import {
   playCollectSfx,
+  playFeverStingerSfx,
   playGameOverSfx,
   playHitSfx,
   playJumpSfx,
@@ -21,12 +22,16 @@ import {
   attachResponsiveResize,
   CinemachineRig,
   createDizzyStarsRig,
+  createManagedTimerBag,
+  createRescueHeartMesh,
   HitFlashManager,
   RigidBodyWorld,
   setupToyEnvironment,
   SpringScalar,
   ToyParticleSystem,
+  triggerHaptic,
 } from '../gameEngine/toyEngine3d';
+import { SoloFeverBar } from './SoloFeverBar';
 import { TouchGuideOverlay, useTouchFeedback } from './TouchGuideOverlay';
 import {
   getDifficultyTuning,
@@ -36,13 +41,14 @@ import {
 
 export { getDifficultyTuning, type SoloDifficulty, type SoloGameProps };
 
-type RunnerEntityKind = 'obstacle' | 'coin' | 'star';
+type RunnerEntityKind = 'obstacle' | 'coin' | 'star' | 'rescue-heart';
 
 interface RunnerEntity {
   kind: RunnerEntityKind;
   lane: number;
   mesh: THREE.Object3D;
   collected: boolean;
+  lowStar?: boolean;
 }
 
 interface FloatingPopup {
@@ -90,10 +96,13 @@ export function SoloRunner3D({
   const [hearts, setHearts] = useState<number>(3);
   const [combo, setCombo] = useState<number>(0);
   const [fever, setFever] = useState<boolean>(false);
+  const [openingHook, setOpeningHook] = useState<boolean>(true);
+  const [rescueHint, setRescueHint] = useState<boolean>(false);
   const [timeLeft, setTimeLeft] = useState<number>(TOTAL_DURATION_SEC);
   const [popups, setPopups] = useState<FloatingPopup[]>([]);
   const { showGuide, ripples, spawnRipple } = useTouchFeedback(started);
 
+  const timersRef = useRef(createManagedTimerBag());
   const startedRef = useRef<boolean>(false);
   const laneRef = useRef<number>(1);
   const swipeStateRef = useRef<{
@@ -125,7 +134,7 @@ export function SoloRunner3D({
     const id = popupIdRef.current++;
     const xPct = LANE_XPCT[laneIndex] ?? 50;
     setPopups((prev) => [...prev.slice(-5), { id, text, tone, xPct, comboLevel }]);
-    window.setTimeout(() => {
+    timersRef.current.setTimeout(() => {
       setPopups((prev) => prev.filter((p) => p.id !== id));
     }, 820);
   };
@@ -219,7 +228,11 @@ export function SoloRunner3D({
     const container = containerRef.current;
     if (!container) return;
 
+    const timers = createManagedTimerBag();
+    timersRef.current = timers;
     finishedRef.current = false;
+    setOpeningHook(true);
+    setRescueHint(false);
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -338,14 +351,18 @@ export function SoloRunner3D({
     const tiltZSpring = new SpringScalar(0, 180, 15);
     const rotYSpring = new SpringScalar(0, 180, 16);
 
-    // 동적 엔티티(장애물/코인/별)
+    // 동적 엔티티(장애물/코인/별/회복 하트)
     const entities: RunnerEntity[] = [];
-    let spawnCooldown = 0.65;
+    let spawnCooldown = 0.75;
     let dustTimer = 0;
     let currentScore = 0;
     let currentHearts = 3;
     let currentCombo = 0;
     let isFeverActive = false;
+    let isOpeningHook = true;
+    let rescueCount = 0;
+    let rescueCooldown = 0;
+    let hasActiveRescue = false;
     let coinsCollected = 0;
     let invulnSec = 0;
     let comicSpinSec = 0;
@@ -355,13 +372,73 @@ export function SoloRunner3D({
     let elapsedTotal = 0;
     let lastSecReported = TOTAL_DURATION_SEC;
 
+    // 오프닝 황금 훅(0~4.8초): 중앙 레인에 연속 황금 코인 4개 + 보너스 별 1개 기차 즉시 배치!
+    for (let oi = 0; oi < 5; oi += 1) {
+      const zPos = -5.2 - oi * 2.5;
+      if (oi < 4) {
+        const coin = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.44, 0.44, 0.14, 16),
+          makeStandardMat('#FACC15', {
+            roughness: 0.22,
+            metalness: 0.42,
+            emissive: '#F59E0B',
+            emissiveIntensity: 0.28,
+          }),
+        );
+        coin.rotation.x = Math.PI / 2;
+        coin.position.set(LANE_X[1], 0.85, zPos);
+        coin.castShadow = true;
+        scene.add(coin);
+        entities.push({ kind: 'coin', lane: 1, mesh: coin, collected: false });
+      } else {
+        const welcomeStar = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.52),
+          makeStandardMat('#F43F5E', {
+            roughness: 0.2,
+            metalness: 0.3,
+            emissive: '#FB7185',
+            emissiveIntensity: 0.4,
+          }),
+        );
+        welcomeStar.position.set(LANE_X[1], 0.95, zPos);
+        welcomeStar.castShadow = true;
+        scene.add(welcomeStar);
+        entities.push({
+          kind: 'star',
+          lane: 1,
+          mesh: welcomeStar,
+          collected: false,
+          lowStar: true,
+        });
+      }
+    }
+
+    const spawnRescueHeart = () => {
+      const lane = laneRef.current;
+      const heartMesh = createRescueHeartMesh();
+      enableCastShadow(heartMesh);
+      heartMesh.position.set(LANE_X[lane], 0.95, -24);
+      scene.add(heartMesh);
+      entities.push({
+        kind: 'rescue-heart',
+        lane,
+        mesh: heartMesh,
+        collected: false,
+      });
+      hasActiveRescue = true;
+      rescueCount += 1;
+      rescueCooldown = 9.5;
+      setRescueHint(true);
+    };
+
     const spawnEntity = () => {
-      const lane = Math.floor(Math.random() * 3);
+      const inOpening = elapsedTotal < 4.8;
+      const lane = inOpening ? (Math.random() < 0.65 ? 1 : Math.floor(Math.random() * 3)) : Math.floor(Math.random() * 3);
       const roll = Math.random();
       let kind: RunnerEntityKind = 'coin';
       let mesh: THREE.Object3D;
 
-      if (roll < 0.36) {
+      if (!inOpening && roll < 0.36) {
         kind = 'obstacle';
         const crate = new THREE.Group();
         const box = new THREE.Mesh(
@@ -381,7 +458,7 @@ export function SoloRunner3D({
         mesh = crate;
       } else if (roll < 0.85) {
         // 코인은 3개 연속 줄(코인 기차!)로 스폰해 띠링링링 연속 수집 쾌감 극대화
-        const chainCount = Math.random() < 0.55 ? 3 : 1;
+        const chainCount = inOpening || Math.random() < 0.55 ? 3 : 1;
         for (let ci = 0; ci < chainCount; ci += 1) {
           const coin = new THREE.Mesh(
             new THREE.CylinderGeometry(0.42, 0.42, 0.14, 16),
@@ -410,7 +487,7 @@ export function SoloRunner3D({
             emissiveIntensity: 0.35,
           }),
         );
-        star.position.y = 1.65;
+        star.position.y = inOpening ? 0.95 : 1.65;
         star.castShadow = true;
         mesh = star;
       }
@@ -418,7 +495,13 @@ export function SoloRunner3D({
       mesh.position.x = LANE_X[lane];
       mesh.position.z = -31;
       scene.add(mesh);
-      entities.push({ kind, lane, mesh, collected: false });
+      entities.push({
+        kind,
+        lane,
+        mesh,
+        collected: false,
+        lowStar: inOpening && kind === 'star',
+      });
     };
 
     const setFeverState = (nextFever: boolean) => {
@@ -438,8 +521,9 @@ export function SoloRunner3D({
           ['#FACC15', '#38BDF8', '#F472B6', '#4ADE80'],
           24,
         );
-        pushPopup('FEVER! 무적 x2!', 'fever', laneRef.current, currentCombo);
-        playSoundEffect('boost', mutedRef.current);
+        pushPopup('피버 무적 x2!', 'fever', laneRef.current, currentCombo);
+        playFeverStingerSfx(mutedRef.current);
+        triggerHaptic('fever');
       }
     };
 
@@ -502,6 +586,16 @@ export function SoloRunner3D({
       }
 
       elapsedTotal += dt;
+      if (isOpeningHook && elapsedTotal >= 4.8) {
+        isOpeningHook = false;
+        setOpeningHook(false);
+      }
+      if (rescueCooldown > 0) {
+        rescueCooldown = Math.max(0, rescueCooldown - dt);
+      }
+      if (currentHearts === 1 && !hasActiveRescue && rescueCount < 2 && rescueCooldown <= 0) {
+        spawnRescueHeart();
+      }
       const remain = Math.max(0, Math.ceil(TOTAL_DURATION_SEC - elapsedTotal));
       if (remain !== lastSecReported) {
         lastSecReported = remain;
@@ -646,11 +740,47 @@ export function SoloRunner3D({
           ent.mesh.rotation.z += dt * 3.8;
         } else if (ent.kind === 'star') {
           ent.mesh.rotation.y += dt * 4.2;
-          ent.mesh.position.y = 1.65 + Math.sin(t * 5.2 + i) * 0.18;
+          const baseY = ent.lowStar ? 0.95 : 1.65;
+          ent.mesh.position.y = baseY + Math.sin(t * 5.2 + i) * 0.16;
+        } else if (ent.kind === 'rescue-heart') {
+          ent.mesh.rotation.y += dt * 3.5;
+          ent.mesh.position.y = 0.95 + Math.sin(t * 5.4 + i) * 0.14;
         }
 
         const dz = Math.abs(ent.mesh.position.z - playerZ);
         const dx = Math.abs(ent.mesh.position.x - playerX);
+
+        if (
+          !ent.collected &&
+          ent.kind === 'rescue-heart' &&
+          dz < 0.92 &&
+          dx < 0.92 &&
+          jumpYRef.current < 1.65
+        ) {
+          ent.collected = true;
+          hasActiveRescue = false;
+          setRescueHint(false);
+          currentHearts = Math.min(3, currentHearts + 1);
+          setHearts(currentHearts);
+          hitFlash.trigger(rig.root, 0.08);
+          scaleXSpringRef.current.impulse(2.2);
+          scaleYSpringRef.current.impulse(2.4);
+          cinemachine.addTrauma(0.32);
+          particles.spawnBurst(
+            ent.mesh.position.clone(),
+            ['#FB7185', '#FACC15', '#FFFFFF'],
+            22,
+          );
+          pushPopup('하트 회복!', 'fever', ent.lane, currentCombo);
+          activeExpr = 'happy';
+          exprTimer = 0.65;
+          playSoundEffect('correct', mutedRef.current);
+          triggerHaptic('fever');
+          scene.remove(ent.mesh);
+          disposeObject3D(ent.mesh);
+          entities.splice(i, 1);
+          continue;
+        }
 
         if (!ent.collected && dz < 0.72 && dx < 0.74) {
           if (ent.kind === 'coin' && jumpYRef.current < 1.35) {
@@ -685,17 +815,19 @@ export function SoloRunner3D({
             activeExpr = 'happy';
             exprTimer = 0.45;
             playCollectSfx(currentCombo, mutedRef.current);
+            triggerHaptic('collect');
 
             if (currentCombo >= FEVER_COMBO_THRESHOLD) {
               setFeverState(true);
             }
 
             scene.remove(ent.mesh);
+            disposeObject3D(ent.mesh);
             entities.splice(i, 1);
             continue;
           }
 
-          if (ent.kind === 'star' && jumpYRef.current > 0.35) {
+          if (ent.kind === 'star' && (ent.lowStar ? jumpYRef.current < 1.55 : jumpYRef.current > 0.35)) {
             ent.collected = true;
             coinsCollected += 1;
             currentCombo += 1;
@@ -715,16 +847,18 @@ export function SoloRunner3D({
               ['#F43F5E', '#FACC15', '#38BDF8', '#FFFFFF'],
               24,
             );
-            pushPopup(`SUPER STAR! +${gained}`, 'star', ent.lane, currentCombo);
+            pushPopup(`슈퍼 스타! +${gained}`, 'star', ent.lane, currentCombo);
             activeExpr = 'happy';
             exprTimer = 0.65;
             playCollectSfx(currentCombo + 2, mutedRef.current);
+            triggerHaptic('collect');
 
             if (currentCombo >= FEVER_COMBO_THRESHOLD) {
               setFeverState(true);
             }
 
             scene.remove(ent.mesh);
+            disposeObject3D(ent.mesh);
             entities.splice(i, 1);
             continue;
           }
@@ -751,8 +885,9 @@ export function SoloRunner3D({
                 ['#FACC15', '#FB923C', '#FFFFFF'],
                 20,
               );
-              pushPopup(`SMASH! +${gained}`, 'fever', ent.lane, currentCombo);
+              pushPopup(`돌파! +${gained}`, 'fever', ent.lane, currentCombo);
               playCollectSfx(currentCombo + 3, mutedRef.current);
+              triggerHaptic('collect');
               entities.splice(i, 1);
               continue;
             }
@@ -763,6 +898,9 @@ export function SoloRunner3D({
               setFeverState(false);
               setHearts(currentHearts);
               setCombo(0);
+              if (currentHearts === 1 && rescueCount < 2 && rescueCooldown <= 0) {
+                rescueCooldown = 0.9;
+              }
               invulnSec = 1.5;
               comicSpinSec = 0.85;
               hitStopSec = 0.048;
@@ -787,6 +925,7 @@ export function SoloRunner3D({
               activeExpr = 'hit';
               exprTimer = 0.85;
               playHitSfx(mutedRef.current);
+              triggerHaptic('hit');
               entities.splice(i, 1);
 
               if (currentHearts <= 0) {
@@ -794,7 +933,7 @@ export function SoloRunner3D({
                 setBgmTempoMultiplier(1.0);
                 stopBgm();
                 playGameOverSfx(mutedRef.current);
-                window.setTimeout(() => {
+                timers.setTimeout(() => {
                   onFinishRef.current({
                     score: currentScore,
                     summary: `보물 ${coinsCollected}개 획득 · ${currentScore}점`,
@@ -808,7 +947,12 @@ export function SoloRunner3D({
         }
 
         if (ent.mesh.position.z > 9) {
+          if (ent.kind === 'rescue-heart') {
+            hasActiveRescue = false;
+            setRescueHint(false);
+          }
           scene.remove(ent.mesh);
+          disposeObject3D(ent.mesh);
           entities.splice(i, 1);
         }
       }
@@ -846,6 +990,7 @@ export function SoloRunner3D({
     const detachResize = attachResponsiveResize(container, camera, renderer);
 
     return () => {
+      timers.clearAll();
       cancelAnimationFrame(rafId);
       rig.cancelFaceLoad();
       particles.dispose();
@@ -881,13 +1026,15 @@ export function SoloRunner3D({
               aria-hidden="true"
             />
           ))}
-          {fever && (
-            <span className="animate-pop-in font-hud game-text-3d-sm ml-1 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-2.5 py-0.5 text-xs text-white sm:text-sm">
-              <Flame className="h-4 w-4 fill-[#EF4444] text-[#1e293b]" aria-hidden="true" />
-              <span>FEVER x2!</span>
-            </span>
-          )}
         </div>
+
+        <SoloFeverBar
+          combo={combo}
+          threshold={FEVER_COMBO_THRESHOLD}
+          feverActive={fever}
+          openingHookActive={started && openingHook}
+          rescueHint={rescueHint}
+        />
 
         <div className="flex items-center gap-2 tabular-nums">
           {combo >= 2 && (

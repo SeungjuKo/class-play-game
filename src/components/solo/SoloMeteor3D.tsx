@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Clock, Flame, Heart, Star } from 'lucide-react';
+import { Clock, Heart, Star } from 'lucide-react';
 import { getStudentEquipment } from '../../domain/shopCatalog';
 import {
   playCollectSfx,
+  playFeverStingerSfx,
   playGameOverSfx,
   playHitSfx,
   playJumpSfx,
@@ -21,16 +22,20 @@ import {
   attachResponsiveResize,
   CinemachineRig,
   createDizzyStarsRig,
+  createManagedTimerBag,
+  createRescueHeartMesh,
   HitFlashManager,
   RigidBodyWorld,
   setupToyEnvironment,
   SpringScalar,
   ToyParticleSystem,
+  triggerHaptic,
 } from '../gameEngine/toyEngine3d';
+import { SoloFeverBar } from './SoloFeverBar';
 import { getDifficultyTuning, type SoloGameProps } from './SoloRunner3D';
 import { TouchGuideOverlay, useTouchFeedback } from './TouchGuideOverlay';
 
-type SpaceEntityKind = 'meteor' | 'gold-meteor' | 'star';
+type SpaceEntityKind = 'meteor' | 'gold-meteor' | 'star' | 'rescue-heart';
 
 interface SpaceEntity {
   kind: SpaceEntityKind;
@@ -38,6 +43,8 @@ interface SpaceEntity {
   mesh: THREE.Object3D;
   hp: number;
   done: boolean;
+  speedFactor?: number;
+  safeTarget?: boolean;
 }
 
 interface LaserBolt {
@@ -77,10 +84,13 @@ export function SoloMeteor3D({
   const [hearts, setHearts] = useState(3);
   const [combo, setCombo] = useState(0);
   const [fever, setFever] = useState(false);
+  const [openingHook, setOpeningHook] = useState(true);
+  const [rescueHint, setRescueHint] = useState(false);
   const [timeLeft, setTimeLeft] = useState(TOTAL_SEC);
   const [popups, setPopups] = useState<MeteorPopup[]>([]);
   const { showGuide, ripples, spawnRipple } = useTouchFeedback(started);
 
+  const timersRef = useRef(createManagedTimerBag());
   const startedRef = useRef(false);
   const laneRef = useRef(1);
   const pointerTargetXRef = useRef<number | null>(null);
@@ -97,7 +107,7 @@ export function SoloMeteor3D({
     const id = popupIdRef.current++;
     const xPct = LANE_XPCT[laneIndex] ?? 50;
     setPopups((prev) => [...prev.slice(-5), { id, text, xPct, comboLevel, isHit }]);
-    window.setTimeout(() => {
+    timersRef.current.setTimeout(() => {
       setPopups((prev) => prev.filter((p) => p.id !== id));
     }, 760);
   };
@@ -171,7 +181,11 @@ export function SoloMeteor3D({
     const container = containerRef.current;
     if (!container) return;
 
+    const timers = createManagedTimerBag();
+    timersRef.current = timers;
     finishedRef.current = false;
+    setOpeningHook(true);
+    setRescueHint(false);
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
@@ -289,7 +303,7 @@ export function SoloMeteor3D({
     const laserGeo = new THREE.CylinderGeometry(0.11, 0.11, 1.25, 8);
     laserGeo.rotateX(Math.PI / 2);
 
-    let spawnCooldown = 0.55;
+    let spawnCooldown = 0.65;
     let fireCooldown = 0;
     let dustTimer = 0;
     let currentScore = 0;
@@ -297,6 +311,10 @@ export function SoloMeteor3D({
     let currentCombo = 0;
     let destroyedCount = 0;
     let isFeverActive = false;
+    let isOpeningHook = true;
+    let rescueCount = 0;
+    let rescueCooldown = 0;
+    let hasActiveRescue = false;
     let hitStopSec = 0;
     let invulnSec = 0;
     let comicSpinSec = 0;
@@ -304,6 +322,109 @@ export function SoloMeteor3D({
     let activeExpr: 'happy' | 'hit' = 'happy';
     let elapsedTotal = 0;
     let lastSecReported = TOTAL_SEC;
+
+    const makeStarCrystal = () => {
+      const m = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.48),
+        makeStandardMat('#FACC15', {
+          roughness: 0.18,
+          metalness: 0.42,
+          emissive: '#F59E0B',
+          emissiveIntensity: 0.48,
+        }),
+      );
+      m.castShadow = true;
+      return m;
+    };
+
+    const makeGoldTarget = () => {
+      const m = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.68),
+        makeStandardMat('#FACC15', {
+          roughness: 0.28,
+          metalness: 0.45,
+          emissive: '#F97316',
+          emissiveIntensity: 0.38,
+        }),
+      );
+      m.castShadow = true;
+      return m;
+    };
+
+    // 오프닝 황금 훅(0~4.8초): 중앙 레인에 스타 크리스탈 3개 + 느린 황금 타겟 2개 즉시 배치!
+    for (let oi = 0; oi < 5; oi += 1) {
+      if (oi < 3) {
+        const starMesh = makeStarCrystal();
+        starMesh.position.set(LANE_X[1], 0.95, -5.5 - oi * 3.1);
+        scene.add(starMesh);
+        entities.push({
+          kind: 'star',
+          lane: 1,
+          mesh: starMesh,
+          hp: 1,
+          done: false,
+          speedFactor: 0.86,
+        });
+      } else {
+        const goldMesh = makeGoldTarget();
+        goldMesh.position.set(LANE_X[1], 0.95, -5.5 - oi * 3.4);
+        scene.add(goldMesh);
+        entities.push({
+          kind: 'gold-meteor',
+          lane: 1,
+          mesh: goldMesh,
+          hp: 1,
+          done: false,
+          speedFactor: 0.68,
+          safeTarget: true,
+        });
+      }
+    }
+
+    const spawnRescueHeart = () => {
+      const lane = laneRef.current;
+      const heartMesh = createRescueHeartMesh();
+      heartMesh.traverse((c) => {
+        if (c instanceof THREE.Mesh) c.castShadow = true;
+      });
+      heartMesh.position.set(LANE_X[lane], 0.95, -26);
+      scene.add(heartMesh);
+      entities.push({
+        kind: 'rescue-heart',
+        lane,
+        mesh: heartMesh,
+        hp: 1,
+        done: false,
+        speedFactor: 0.82,
+      });
+      hasActiveRescue = true;
+      rescueCount += 1;
+      rescueCooldown = 9.5;
+      setRescueHint(true);
+    };
+
+    const collectRescueHeart = (ent: SpaceEntity) => {
+      ent.done = true;
+      hasActiveRescue = false;
+      setRescueHint(false);
+      currentHearts = Math.min(3, currentHearts + 1);
+      setHearts(currentHearts);
+      hitFlash.trigger(shipGroup, 0.08);
+      scaleSpring.impulse(2.2);
+      cinemachine.addTrauma(0.32);
+      particles.spawnBurst(
+        ent.mesh.position.clone(),
+        ['#FB7185', '#FACC15', '#FFFFFF'],
+        22,
+      );
+      pushPopup('하트 회복!', ent.lane, currentCombo);
+      activeExpr = 'happy';
+      exprTimer = 0.65;
+      playSoundEffect('correct', mutedRef.current);
+      triggerHaptic('fever');
+      scene.remove(ent.mesh);
+      disposeObject3D(ent.mesh);
+    };
 
     const setFeverState = (nextFever: boolean) => {
       if (isFeverActive === nextFever) return;
@@ -319,8 +440,9 @@ export function SoloMeteor3D({
           ['#FACC15', '#38BDF8', '#F472B6', '#4ADE80'],
           24,
         );
-        pushPopup('HYPER FEVER x2!', laneRef.current, currentCombo);
-        playSoundEffect('boost', mutedRef.current);
+        pushPopup('3갈래 피버 x2!', laneRef.current, currentCombo);
+        playFeverStingerSfx(mutedRef.current);
+        triggerHaptic('fever');
       }
     };
 
@@ -344,36 +466,48 @@ export function SoloMeteor3D({
     };
 
     const spawnEntity = () => {
-      const lane = Math.floor(Math.random() * 3);
+      const inOpening = elapsedTotal < 4.8;
+      const lane = inOpening
+        ? Math.random() < 0.6
+          ? 1
+          : Math.floor(Math.random() * 3)
+        : Math.floor(Math.random() * 3);
       const roll = Math.random();
       let kind: SpaceEntityKind = 'meteor';
       let mesh: THREE.Object3D;
       let hp = 1;
 
+      if (inOpening) {
+        // 첫 4.8초간 일반 위험 운석 0% — 스타 크리스탈 & 느린 황금 타겟만 등장!
+        if (roll < 0.52) {
+          kind = 'star';
+          mesh = makeStarCrystal();
+        } else {
+          kind = 'gold-meteor';
+          mesh = makeGoldTarget();
+        }
+        mesh.position.set(LANE_X[lane], 0.95, -34);
+        scene.add(mesh);
+        entities.push({
+          kind,
+          lane,
+          mesh,
+          hp: 1,
+          done: false,
+          speedFactor: kind === 'gold-meteor' ? 0.72 : 0.88,
+          safeTarget: true,
+        });
+        return;
+      }
+
       if (roll < 0.28) {
         kind = 'star';
-        mesh = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.46),
-          makeStandardMat('#FACC15', {
-            roughness: 0.2,
-            metalness: 0.4,
-            emissive: '#F59E0B',
-            emissiveIntensity: 0.45,
-          }),
-        );
+        mesh = makeStarCrystal();
         mesh.position.y = 0.95;
       } else if (roll < 0.45) {
         kind = 'gold-meteor';
         hp = 1;
-        mesh = new THREE.Mesh(
-          new THREE.DodecahedronGeometry(0.68),
-          makeStandardMat('#FACC15', {
-            roughness: 0.3,
-            metalness: 0.45,
-            emissive: '#F97316',
-            emissiveIntensity: 0.35,
-          }),
-        );
+        mesh = makeGoldTarget();
         mesh.position.y = 0.95;
       } else {
         kind = 'meteor';
@@ -442,6 +576,16 @@ export function SoloMeteor3D({
       }
 
       elapsedTotal += dt;
+      if (isOpeningHook && elapsedTotal >= 4.8) {
+        isOpeningHook = false;
+        setOpeningHook(false);
+      }
+      if (rescueCooldown > 0) {
+        rescueCooldown = Math.max(0, rescueCooldown - dt);
+      }
+      if (currentHearts === 1 && !hasActiveRescue && rescueCount < 2 && rescueCooldown <= 0) {
+        spawnRescueHeart();
+      }
       const remain = Math.max(0, Math.ceil(TOTAL_SEC - elapsedTotal));
       if (remain !== lastSecReported) {
         lastSecReported = remain;
@@ -518,7 +662,14 @@ export function SoloMeteor3D({
           if (ent.done || ent.kind === 'star') continue;
           const dz = Math.abs(ent.mesh.position.z - bolt.mesh.position.z);
           const dx = Math.abs(ent.mesh.position.x - bolt.mesh.position.x);
-          if (dz < 1.1 && dx < 0.85) {
+          if (dz < 1.1 && dx < 0.88) {
+            if (ent.kind === 'rescue-heart') {
+              hit = true;
+              collectRescueHeart(ent);
+              entities.splice(j, 1);
+              break;
+            }
+
             ent.done = true;
             hit = true;
             destroyedCount += 1;
@@ -548,14 +699,15 @@ export function SoloMeteor3D({
             );
             const label =
               currentCombo >= 5
-                ? `BOOM x${currentCombo}! +${gained}`
+                ? `COMBO x${currentCombo}! +${gained}`
                 : ent.kind === 'gold-meteor'
-                  ? `GOLD! +${gained}`
-                  : `NICE! +${gained}`;
+                  ? `황금 격파! +${gained}`
+                  : `명중! +${gained}`;
             pushPopup(label, ent.lane, currentCombo);
             activeExpr = 'happy';
             exprTimer = 0.45;
             playCollectSfx(currentCombo, mutedRef.current);
+            triggerHaptic('collect');
             if (currentCombo >= 5) setFeverState(true);
 
             entities.splice(j, 1);
@@ -583,12 +735,24 @@ export function SoloMeteor3D({
 
       for (let i = entities.length - 1; i >= 0; i -= 1) {
         const ent = entities[i];
-        ent.mesh.position.z += worldSpeed * dt;
-        ent.mesh.rotation.x += dt * 2.4;
-        ent.mesh.rotation.y += dt * 3.1;
+        const spdMult = ent.speedFactor ?? 1;
+        ent.mesh.position.z += worldSpeed * spdMult * dt;
+        if (ent.kind === 'rescue-heart') {
+          ent.mesh.rotation.y += dt * 3.4;
+          ent.mesh.position.y = 0.95 + Math.sin(t * 5 + i) * 0.14;
+        } else {
+          ent.mesh.rotation.x += dt * 2.4;
+          ent.mesh.rotation.y += dt * 3.1;
+        }
 
         const dz = Math.abs(ent.mesh.position.z - shipGroup.position.z);
         const dx = Math.abs(ent.mesh.position.x - shipGroup.position.x);
+
+        if (!ent.done && ent.kind === 'rescue-heart' && dz < 0.95 && dx < 0.95) {
+          collectRescueHeart(ent);
+          entities.splice(i, 1);
+          continue;
+        }
 
         if (!ent.done && dz < 0.85 && dx < 0.8) {
           if (ent.kind === 'star') {
@@ -603,30 +767,38 @@ export function SoloMeteor3D({
             scaleSpring.impulse(1.8);
             cinemachine.addTrauma(0.24);
             particles.spawnBurst(ent.mesh.position.clone(), ['#FACC15', '#FEF08A', '#FFFFFF'], 18);
-            pushPopup(`STAR! +${gained}`, ent.lane, currentCombo);
+            pushPopup(`스타! +${gained}`, ent.lane, currentCombo);
             playCollectSfx(currentCombo, mutedRef.current);
+            triggerHaptic('collect');
             if (currentCombo >= 5) setFeverState(true);
             scene.remove(ent.mesh);
+            disposeObject3D(ent.mesh);
             entities.splice(i, 1);
             continue;
           }
 
-          // 운석 충돌 (15% 관대한 판정)
+          // 운석 충돌 (15% 관대한 판정, 오프닝 황금 타겟은 부딪혀도 보너스 돌파 처리!)
           if (dz < 0.64 && dx < 0.64) {
             ent.done = true;
-            if (isFeverActive) {
-              currentScore += 25;
+            if (isFeverActive || ent.safeTarget) {
+              const gained = ent.safeTarget ? 30 : 25;
+              destroyedCount += 1;
+              currentCombo += 1;
+              currentScore += gained;
               setScore(currentScore);
+              setCombo(currentCombo);
               hitStopSec = 0.038;
-              cinemachine.addTrauma(0.48);
+              cinemachine.addTrauma(0.45);
               physicsWorld.launchKnockback(ent.mesh, {
                 vx: (Math.random() > 0.5 ? 1 : -1) * 7,
                 vy: 10,
                 vz: -14,
               });
               particles.spawnBurst(ent.mesh.position.clone(), ['#FACC15', '#38BDF8', '#FFFFFF'], 22);
-              pushPopup('SMASH! +25', ent.lane, currentCombo);
-              playCollectSfx(currentCombo + 2, mutedRef.current);
+              pushPopup(`황금 돌파! +${gained}`, ent.lane, currentCombo);
+              playCollectSfx(currentCombo, mutedRef.current);
+              triggerHaptic('collect');
+              if (currentCombo >= 5) setFeverState(true);
               entities.splice(i, 1);
               continue;
             }
@@ -637,6 +809,9 @@ export function SoloMeteor3D({
               setFeverState(false);
               setHearts(currentHearts);
               setCombo(0);
+              if (currentHearts === 1 && rescueCount < 2 && rescueCooldown <= 0) {
+                rescueCooldown = 0.9;
+              }
               invulnSec = 1.4;
               comicSpinSec = 0.8;
               hitStopSec = 0.048;
@@ -648,6 +823,7 @@ export function SoloMeteor3D({
               activeExpr = 'hit';
               exprTimer = 0.8;
               playHitSfx(mutedRef.current);
+              triggerHaptic('hit');
               entities.splice(i, 1);
 
               if (currentHearts <= 0) {
@@ -655,7 +831,7 @@ export function SoloMeteor3D({
                 setBgmTempoMultiplier(1.0);
                 stopBgm();
                 playGameOverSfx(mutedRef.current);
-                window.setTimeout(() => {
+                timers.setTimeout(() => {
                   onFinishRef.current({
                     score: currentScore,
                     summary: `운석·별 ${destroyedCount}개 격파 · ${currentScore}점`,
@@ -669,7 +845,12 @@ export function SoloMeteor3D({
         }
 
         if (ent.mesh.position.z > 9) {
+          if (ent.kind === 'rescue-heart') {
+            hasActiveRescue = false;
+            setRescueHint(false);
+          }
           scene.remove(ent.mesh);
+          disposeObject3D(ent.mesh);
           entities.splice(i, 1);
         }
       }
@@ -702,6 +883,7 @@ export function SoloMeteor3D({
     const detachResize = attachResponsiveResize(container, camera, renderer);
 
     return () => {
+      timers.clearAll();
       cancelAnimationFrame(rafId);
       rig.cancelFaceLoad();
       particles.dispose();
@@ -743,13 +925,14 @@ export function SoloMeteor3D({
               aria-hidden="true"
             />
           ))}
-          {fever && (
-            <span className="animate-pop-in font-hud game-text-3d-sm ml-1 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-2.5 py-0.5 text-xs text-white sm:text-sm">
-              <Flame className="h-4 w-4 fill-[#EF4444] text-[#1e293b]" aria-hidden="true" />
-              <span>3갈래 FEVER!</span>
-            </span>
-          )}
         </div>
+
+        <SoloFeverBar
+          combo={combo}
+          feverActive={fever}
+          openingHookActive={started && openingHook}
+          rescueHint={rescueHint}
+        />
 
         <div className="flex items-center gap-2 tabular-nums">
           {combo >= 2 && (

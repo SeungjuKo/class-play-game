@@ -56,11 +56,11 @@ interface PlaygroundActor {
 }
 
 const EMOTE_BUBBLE_TEXT: Record<LobbyEmoteKind, string> = {
-  jump: '점프! ✨',
-  laugh: '하하하! 😄',
-  cry: '으앙! 😢',
-  backflip: '백덤블링! 🤸',
-  cheer: '만세! 🙌',
+  jump: '신나게 점프!',
+  laugh: '하하하!',
+  cry: '으앙!',
+  backflip: '백덤블링!',
+  cheer: '만세!',
 };
 
 /**

@@ -329,13 +329,14 @@ describe('2) 보물섬 보드게임 (board)', () => {
     const ignored = triggerStudentAction(state, 's3', 'ROLL_DICE', 3);
     expect(ignored).toBe(state);
 
-    // s2가 주사위 3 → 3번 칸(normal) 도착 → 전원 주사위 완료로 reveal 전환
+    // s2(0번 칸)는 선두 s1(3번 칸)보다 3칸 뒤처져 추격 부스터(+1칸) 합산: 주사위 3 + 1 = 4번 칸 도착 → 전원 완료로 reveal 전환
     state = triggerStudentAction(state, 's2', 'ROLL_DICE', 3);
-    expect(state.gameState.board.positions.s2).toBe(3);
+    expect(state.gameState.board.positions.s2).toBe(4);
+    expect(state.gameState.board.lastRoll?.eventText).toContain('추격 부스터 +1칸!');
     expect(state.gameState.board.pendingRollIds).toEqual([]);
     expect(state.phase).toBe('reveal');
 
-    // treasure(+20점) 및 도착(11번 칸) 클램핑 검증
+    // treasure(+20점) 및 도착(11번 칸) 클램핑 검증 (s1: 4번 칸, 선두 s2: 10번 칸 → 6칸 차이이므로 주사위 1 + 추격 부스터 1 = 6번 보물칸)
     const nearTreasure = {
       ...state,
       phase: 'action' as const,
@@ -349,15 +350,68 @@ describe('2) 보물섬 보드게임 (board)', () => {
       },
     };
 
-    const afterTreasure = triggerStudentAction(nearTreasure, 's1', 'ROLL_DICE', 2);
+    const afterTreasure = triggerStudentAction(nearTreasure, 's1', 'ROLL_DICE', 1);
     expect(afterTreasure.gameState.board.positions.s1).toBe(6);
     expect(afterTreasure.teamScore).toBe(nearTreasure.teamScore + 20);
+    expect(afterTreasure.gameState.board.lastRoll?.eventText).toContain('추격 부스터 +1칸!');
 
     // 10번 칸에서 주사위 3을 굴려도 11번 칸(goal)에서 클램핑된다
     const afterGoal = triggerStudentAction(afterTreasure, 's2', 'ROLL_DICE', 3);
     expect(afterGoal.gameState.board.positions.s2).toBe(11);
     expect(afterGoal.gameState.board.lastRoll?.eventText).toContain('도착');
     expect(afterGoal.phase).toBe('reveal');
+  });
+
+  it('선두와 3칸 이상 벌어졌을 때만 추격 부스터(+1칸)가 자동 합산되고 최종 칸 클램핑을 유지한다', () => {
+    let state = createInitialRoomState({
+      roomCode: '5556',
+      gameType: 'board',
+      students: SAMPLE_STUDENTS,
+      quizSet: createShortQuizSet(),
+    });
+    state = startGame(state);
+
+    // 1) 2칸 차이(s1: 5, s2: 3)에서는 추격 부스터가 발동하지 않는다
+    const gapTwoState = {
+      ...state,
+      phase: 'action' as const,
+      gameState: {
+        ...state.gameState,
+        board: {
+          ...state.gameState.board,
+          positions: { s1: 5, s2: 3, s3: 1 },
+          pendingRollIds: ['s2', 's3'] as ('s1' | 's2' | 's3')[],
+        },
+      },
+    };
+    const afterGapTwo = triggerStudentAction(gapTwoState, 's2', 'ROLL_DICE', 2);
+    expect(afterGapTwo.gameState.board.positions.s2).toBe(5);
+    expect(afterGapTwo.gameState.board.lastRoll?.dice).toBe(2);
+    expect(afterGapTwo.gameState.board.lastRoll?.eventText).toBeNull();
+
+    // 2) 3칸 이상 차이(선두 5, s3: 1 → 4칸 차이)에서는 기본 주사위 2 + 추격 부스터 1 = 3칸 전진(4번 칸 도착)
+    const afterCatchUp = triggerStudentAction(afterGapTwo, 's3', 'ROLL_DICE', 2);
+    expect(afterCatchUp.gameState.board.positions.s3).toBe(4);
+    expect(afterCatchUp.gameState.board.lastRoll?.dice).toBe(2);
+    expect(afterCatchUp.gameState.board.lastRoll?.eventText).toContain('추격 부스터 +1칸!');
+
+    // 3) 도착 직전(선두 s1: 11, s3: 8 → 3칸 차이)에서 주사위 3 + 추격 부스터 1이어도 11번 칸으로 안전하게 클램핑된다
+    const nearGoalCatchUp = {
+      ...afterCatchUp,
+      phase: 'action' as const,
+      gameState: {
+        ...afterCatchUp.gameState,
+        board: {
+          ...afterCatchUp.gameState.board,
+          positions: { s1: 11, s2: 5, s3: 8 },
+          pendingRollIds: ['s3'] as ('s1' | 's2' | 's3')[],
+        },
+      },
+    };
+    const clampedGoal = triggerStudentAction(nearGoalCatchUp, 's3', 'ROLL_DICE', 3);
+    expect(clampedGoal.gameState.board.positions.s3).toBe(11);
+    expect(clampedGoal.gameState.board.lastRoll?.eventText).toContain('추격 부스터 +1칸!');
+    expect(clampedGoal.gameState.board.lastRoll?.eventText).toContain('도착');
   });
 });
 

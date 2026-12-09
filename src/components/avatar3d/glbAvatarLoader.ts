@@ -15,12 +15,47 @@ export interface NormalizedGlbAvatar {
 }
 
 const TARGET_AVATAR_HEIGHT = 2.18; // 원촌게임방 기본 3D 아바타 키(발 0 ~ 머리 ~2.2)와 동일
+const MAX_GLTF_CACHE = 8;
 const loader = new GLTFLoader();
 const gltfCache = new Map<string, Promise<GLTF | null>>();
 
+function disposeRawGltf(gltf: GLTF | null): void {
+  if (!gltf?.scene) return;
+  gltf.scene.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      obj.geometry?.dispose();
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (!m || typeof m !== 'object') continue;
+        for (const val of Object.values(m as unknown as Record<string, unknown>)) {
+          if (val instanceof THREE.Texture) {
+            val.dispose();
+          }
+        }
+        if (typeof m.dispose === 'function') m.dispose();
+      }
+    }
+  });
+}
+
 function loadRawGltf(glbUrl: string): Promise<GLTF | null> {
   const existing = gltfCache.get(glbUrl);
-  if (existing) return existing;
+  if (existing) {
+    // LRU 갱신
+    gltfCache.delete(glbUrl);
+    gltfCache.set(glbUrl, existing);
+    return existing;
+  }
+
+  // LRU 상한 초과 시 가장 오래된 캐시 축출 및 GPU 리소스 해제
+  if (gltfCache.size >= MAX_GLTF_CACHE) {
+    const oldestKey = gltfCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      const evicted = gltfCache.get(oldestKey);
+      gltfCache.delete(oldestKey);
+      evicted?.then(disposeRawGltf).catch(() => {});
+    }
+  }
 
   const task = (async (): Promise<GLTF | null> => {
     const resolved = await resolveGlbFetchUrl(glbUrl);
@@ -57,6 +92,8 @@ export async function loadNormalizedGlbAvatar(
     if (obj instanceof THREE.Mesh) {
       obj.castShadow = true;
       obj.receiveShadow = true;
+      // gltfCache 원본과 공유되는 지오메트리·텍스처가 개별 씬 언마운트 시 조기 해제되지 않도록 보호
+      obj.userData.sharedGlbAsset = true;
     }
   });
 

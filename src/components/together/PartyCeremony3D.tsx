@@ -110,6 +110,8 @@ export function PartyCeremony3D({
             photoDataUrl: p.photoDataUrl,
             shirtColor: p.shirtColor,
             avatarTraits: p.avatarTraits,
+            avatarMode: p.avatarMode,
+            glbUrl: p.glbUrl,
           },
           equipment: p.equipment,
         });
@@ -146,6 +148,8 @@ export function PartyCeremony3D({
               photoDataUrl: winner.photoDataUrl,
               shirtColor: winner.shirtColor,
               avatarTraits: winner.avatarTraits,
+              avatarMode: winner.avatarMode,
+              glbUrl: winner.glbUrl,
             },
             equipment: winner.equipment,
           });

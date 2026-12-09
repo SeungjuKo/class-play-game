@@ -1,17 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bot,
   Delete,
+  Droplets,
+  Flame,
   Maximize2,
   Minimize2,
   Monitor,
   Play,
+  RotateCw,
   Smartphone,
+  Smile,
+  Sparkles,
   Trophy,
   Users,
 } from 'lucide-react';
-import { playSoundEffect } from '../../domain/sound';
+import { playSoundEffect, setBgmTempoMultiplier } from '../../domain/sound';
 import type { StudentProfile } from '../../domain/types';
 import {
   createAiFriends6,
@@ -88,12 +93,23 @@ export function TogetherLobbyHub({
   const [joyKnob, setJoyKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [lastEmoteLabel, setLastEmoteLabel] = useState<string>('조이스틱으로 뛰어다니고 버튼을 눌러봐요!');
   const [avatarEmoteAnim, setAvatarEmoteAnim] = useState<LobbyEmoteKind | null>(null);
+  const emoteTimerRef = useRef<number | null>(null);
   const joyDragRef = useRef<{ active: boolean; cx: number; cy: number; lastSentAt: number }>({
     active: false,
     cx: 0,
     cy: 0,
     lastSentAt: 0,
   });
+
+  useEffect(() => {
+    return () => {
+      if (emoteTimerRef.current !== null) {
+        window.clearTimeout(emoteTimerRef.current);
+        emoteTimerRef.current = null;
+      }
+      setBgmTempoMultiplier(1.0);
+    };
+  }, []);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -229,13 +245,16 @@ export function TogetherLobbyHub({
     };
   }, [mode, muted, hostState.roomCode]);
 
-  const updateAndPublishHost = (updater: (prev: TogetherRoomState) => TogetherRoomState) => {
-    setHostState((prev) => {
-      const next = updater(prev);
-      hostChannelRef.current?.publishState(next);
-      return next;
-    });
-  };
+  const updateAndPublishHost = useCallback(
+    (updater: (prev: TogetherRoomState) => TogetherRoomState) => {
+      setHostState((prev) => {
+        const next = updater(prev);
+        hostChannelRef.current?.publishState(next);
+        return next;
+      });
+    },
+    [],
+  );
 
   const handleOpenHostRoom = () => {
     playSoundEffect('boost', muted);
@@ -293,27 +312,38 @@ export function TogetherLobbyHub({
     });
   };
 
-  const handleHostSyncLive = (liveMeta: TogetherLiveMeta, updatedPlayers: TogetherPlayer[]) => {
-    updateAndPublishHost((prev) => ({
-      ...prev,
-      players: updatedPlayers,
-      liveMeta,
-      updatedAt: Date.now(),
-    }));
-  };
+  const handleHostSyncLive = useCallback(
+    (liveMeta: TogetherLiveMeta, updatedPlayers: TogetherPlayer[]) => {
+      updateAndPublishHost((prev) => {
+        if (prev.phase !== 'playing') return prev;
+        return {
+          ...prev,
+          players: updatedPlayers,
+          liveMeta,
+          updatedAt: Date.now(),
+        };
+      });
+    },
+    [updateAndPublishHost],
+  );
 
-  const handleHostFinishMatch = (liveMeta: TogetherLiveMeta, finalPlayers: TogetherPlayer[]) => {
-    updateAndPublishHost((prev) => ({
-      ...prev,
-      phase: 'finished',
-      players: finalPlayers,
-      liveMeta,
-      updatedAt: Date.now(),
-    }));
-  };
+  const handleHostFinishMatch = useCallback(
+    (liveMeta: TogetherLiveMeta, finalPlayers: TogetherPlayer[]) => {
+      setBgmTempoMultiplier(1.0);
+      updateAndPublishHost((prev) => ({
+        ...prev,
+        phase: 'finished',
+        players: finalPlayers,
+        liveMeta,
+        updatedAt: Date.now(),
+      }));
+    },
+    [updateAndPublishHost],
+  );
 
   const handleHostBackToWaiting = () => {
     playSoundEffect('pop', muted);
+    setBgmTempoMultiplier(1.0);
     hostActionQueueRef.current = [];
     updateAndPublishHost((prev) => ({
       ...prev,
@@ -348,22 +378,30 @@ export function TogetherLobbyHub({
     setMode('student-room');
   };
 
-  const handleStudentSendAction = (action: PartyActionPayload) => {
-    if (!student) return;
-    studentChannelRef.current?.sendEvent({
-      type: 'PARTY_ACTION',
-      roomCode: joinedCode,
-      playerId: student.id,
-      action,
-    });
-  };
+  const handleStudentSendAction = useCallback(
+    (action: PartyActionPayload) => {
+      const currentStudent = studentRef.current;
+      if (!currentStudent) return;
+      studentChannelRef.current?.sendEvent({
+        type: 'PARTY_ACTION',
+        roomCode: joinedCode,
+        playerId: currentStudent.id,
+        action,
+      });
+    },
+    [joinedCode],
+  );
 
   const triggerStudentLobbyEmote = (emote: LobbyEmoteKind, label: string) => {
     playSoundEffect(emote === 'backflip' || emote === 'jump' ? 'boost' : 'pop', muted);
     setLastEmoteLabel(label);
     setAvatarEmoteAnim(emote);
     handleStudentSendAction({ kind: 'LOBBY_EMOTE', emote });
-    window.setTimeout(() => {
+    if (emoteTimerRef.current !== null) {
+      window.clearTimeout(emoteTimerRef.current);
+    }
+    emoteTimerRef.current = window.setTimeout(() => {
+      emoteTimerRef.current = null;
       setAvatarEmoteAnim((prev) => (prev === emote ? null : prev));
     }, 900);
   };
@@ -597,19 +635,28 @@ export function TogetherLobbyHub({
     const activeGameMeta = TOGETHER_GAMES.find((g) => g.id === activeGameId);
 
     if (phase === 'playing' && studentRoomState) {
+      const remainSec = studentRoomState.liveMeta?.timeLeft ?? 0;
+      const isGolden = remainSec <= 10 && remainSec > 0;
       return (
         <div className="flex min-h-0 flex-1 flex-col gap-2.5">
           <div className="flex shrink-0 items-center justify-between gap-2 rounded-2xl border-[3px] border-[#1e293b] bg-white px-4 py-2 shadow-[0_4px_0_#1e293b]">
-            <div className="flex items-center gap-2">
-              <span className="rounded-full border-2 border-[#1e293b] bg-[#A855F7] px-3 py-0.5 text-xs font-extrabold text-white">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 rounded-full border-2 border-[#1e293b] bg-[#A855F7] px-3 py-0.5 text-xs font-extrabold tabular-nums text-white">
                 방 {joinedCode}
               </span>
-              <span className="font-jua text-lg text-[#1e293b]">
+              <span className="font-jua truncate text-lg text-[#1e293b]">
                 {activeGameMeta?.title}
               </span>
             </div>
-            <span className="font-hud text-xl text-[#0284C7]">
-              {studentRoomState.liveMeta?.timeLeft ?? 0}초
+            <span
+              className={`font-hud inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-0.5 text-xl tabular-nums ${
+                isGolden
+                  ? 'animate-pulse border-2 border-[#1e293b] bg-[#FACC15] text-[#1e293b]'
+                  : 'text-[#0284C7]'
+              }`}
+            >
+              {isGolden && <Flame className="h-4 w-4 fill-[#DC2626] text-[#1e293b]" aria-hidden="true" />}
+              <span>{remainSec}초</span>
             </span>
           </div>
 
@@ -772,42 +819,47 @@ export function TogetherLobbyHub({
               </span>
             </div>
 
-            {/* 우측: 5종 대형 액션·감정표현 장난감 버튼 */}
+            {/* 우측: 5종 대형 액션·감정표현 장난감 버튼 (이모지 금지 — Lucide 벡터 아이콘 사용) */}
             <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
               <button
                 type="button"
-                onClick={() => triggerStudentLobbyEmote('jump', '점프! 팡! ✨')}
+                onClick={() => triggerStudentLobbyEmote('jump', '점프! 높이 뛰어오르기!')}
                 className="toy-block-hud flex h-16 items-center justify-center gap-1.5 bg-gradient-to-b from-[#86EFAC] to-[#22C55E] text-xl font-black text-white shadow-[0_5px_0_#1e293b] sm:h-18 sm:text-2xl"
               >
+                <Sparkles className="h-5 w-5 shrink-0" aria-hidden="true" />
                 <span>점프!</span>
               </button>
               <button
                 type="button"
-                onClick={() => triggerStudentLobbyEmote('backflip', '백덤블링! 🤸')}
+                onClick={() => triggerStudentLobbyEmote('backflip', '백덤블링! 공중 회전!')}
                 className="toy-block-hud flex h-16 items-center justify-center gap-1.5 bg-gradient-to-b from-[#C4B5FD] to-[#7C3AED] text-xl font-black text-white shadow-[0_5px_0_#1e293b] sm:h-18 sm:text-2xl"
               >
+                <RotateCw className="h-5 w-5 shrink-0" aria-hidden="true" />
                 <span>백덤블링!</span>
               </button>
               <button
                 type="button"
-                onClick={() => triggerStudentLobbyEmote('laugh', '하하하! 신난다! 😄')}
+                onClick={() => triggerStudentLobbyEmote('laugh', '하하하! 신난다!')}
                 className="toy-block-hud flex h-16 items-center justify-center gap-1.5 bg-gradient-to-b from-[#FDE047] to-[#F59E0B] text-xl font-black text-[#1e293b] shadow-[0_5px_0_#1e293b] sm:h-18 sm:text-2xl"
               >
-                <span>웃음 😄</span>
+                <Smile className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>웃음</span>
               </button>
               <button
                 type="button"
-                onClick={() => triggerStudentLobbyEmote('cry', '으앙! 눈물 뚝뚝 😢')}
+                onClick={() => triggerStudentLobbyEmote('cry', '으앙! 눈물 뚝뚝!')}
                 className="toy-block-hud flex h-16 items-center justify-center gap-1.5 bg-gradient-to-b from-[#7DD3FC] to-[#0284C7] text-xl font-black text-white shadow-[0_5px_0_#1e293b] sm:h-18 sm:text-2xl"
               >
-                <span>눈물 😢</span>
+                <Droplets className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>눈물</span>
               </button>
               <button
                 type="button"
-                onClick={() => triggerStudentLobbyEmote('cheer', '만세! 화이팅! 🙌')}
+                onClick={() => triggerStudentLobbyEmote('cheer', '만세! 다 같이 화이팅!')}
                 className="toy-block-hud col-span-2 flex h-14 items-center justify-center gap-1.5 bg-gradient-to-b from-[#FDA4AF] to-[#EC4899] text-xl font-black text-white shadow-[0_5px_0_#1e293b]"
               >
-                <span>만세 흔들기! 🙌</span>
+                <Sparkles className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>만세 흔들기!</span>
               </button>
             </div>
           </div>

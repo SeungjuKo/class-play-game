@@ -68,7 +68,7 @@ import { ShopBoutiquePanel } from '../components/ShopBoutiquePanel';
 import { CoinSvg } from '../components/ShopItemArt';
 import { SoloArcadePanel } from '../components/SoloArcadePanel';
 import { StageCurtainTransition } from '../components/StageCurtainTransition';
-import { StudentAvatar } from '../components/StudentAvatar';
+import { StudentAvatar, type AvatarMood } from '../components/StudentAvatar';
 
 const TogetherLobbyHub = lazy(() =>
   import('../components/together/TogetherLobbyHub').then((m) => ({
@@ -111,6 +111,22 @@ const LOBBY_STATUS_PRESETS = [
 
 function getMoodOption(moodId?: string) {
   return TODAY_MOOD_OPTIONS.find((m) => m.id === moodId) ?? null;
+}
+
+function resolveAvatarMoodFromTodayMood(todayMood?: string): AvatarMood {
+  switch (todayMood) {
+    case 'best':
+      return 'excited';
+    case 'excited':
+      return 'jumping';
+    case 'good':
+      return 'happy';
+    case 'cool':
+    case 'curious':
+    case 'sleepy':
+    default:
+      return 'idle';
+  }
 }
 
 const DEFAULT_PIN_BY_ID: Record<StudentId, string> = {
@@ -203,7 +219,10 @@ export function StudentPage({
   const [roomDoorOpen, setRoomDoorOpen] = useState<boolean>(false);
   const [avatarBubble, setAvatarBubble] = useState<string>('안녕! 오늘도 신나게 놀자!');
   const [avatarJumping, setAvatarJumping] = useState<boolean>(false);
+  const [moodSavedReaction, setMoodSavedReaction] = useState<boolean>(false);
   const avatarJumpTimerRef = useRef<number | null>(null);
+  const moodSavedTimerRef = useRef<number | null>(null);
+  const pinResetTimerRef = useRef<number | null>(null);
   const [bgmEnabled, setBgmEnabled] = useState<boolean>(() => SoundManager.isBgmEnabled());
   const [sfxEnabled, setSfxEnabled] = useState<boolean>(() => SoundManager.isSfxEnabled());
   const [soloPlaying, setSoloPlaying] = useState<boolean>(false);
@@ -309,6 +328,15 @@ export function StudentPage({
   useEffect(() => {
     return () => {
       clearTransitionTimers();
+      if (avatarJumpTimerRef.current !== null) {
+        window.clearTimeout(avatarJumpTimerRef.current);
+      }
+      if (moodSavedTimerRef.current !== null) {
+        window.clearTimeout(moodSavedTimerRef.current);
+      }
+      if (pinResetTimerRef.current !== null) {
+        window.clearTimeout(pinResetTimerRef.current);
+      }
     };
   }, []);
 
@@ -626,7 +654,11 @@ export function StudentPage({
         playSoundEffect('wrong', false);
         setPinShakeKey((k) => k + 1);
         setPinError('비밀번호가 달라요! 다시 4자리를 눌러 볼까요?');
-        window.setTimeout(() => {
+        if (pinResetTimerRef.current !== null) {
+          window.clearTimeout(pinResetTimerRef.current);
+        }
+        pinResetTimerRef.current = window.setTimeout(() => {
+          pinResetTimerRef.current = null;
           setPinInput('');
         }, 360);
       }
@@ -697,12 +729,34 @@ export function StudentPage({
   const handleUpdateStatusAndMood = (message: string, moodId?: string) => {
     if (!loggedInProfile) return;
     const cleaned = message.trim().slice(0, 22);
+    const nextMood = moodId !== undefined ? moodId : loggedInProfile.todayMood;
+    const moodMeta = getMoodOption(nextMood);
     if (cleaned) {
       setAvatarBubble(cleaned);
+    } else if (moodMeta) {
+      setAvatarBubble(moodMeta.label);
     }
     bubblePopKeyRef.current += 1;
     setBubblePopKey(bubblePopKeyRef.current);
-    const nextMood = moodId !== undefined ? moodId : loggedInProfile.todayMood;
+
+    // 기분/말풍선 저장 직후 3D 캐릭터가 통통 튀어 오르며 신나게 반응
+    setAvatarJumping(true);
+    setMoodSavedReaction(true);
+    if (avatarJumpTimerRef.current !== null) {
+      window.clearTimeout(avatarJumpTimerRef.current);
+    }
+    avatarJumpTimerRef.current = window.setTimeout(() => {
+      avatarJumpTimerRef.current = null;
+      setAvatarJumping(false);
+    }, 700);
+    if (moodSavedTimerRef.current !== null) {
+      window.clearTimeout(moodSavedTimerRef.current);
+    }
+    moodSavedTimerRef.current = window.setTimeout(() => {
+      moodSavedTimerRef.current = null;
+      setMoodSavedReaction(false);
+    }, 1800);
+
     const updatedStudent: StudentProfile = {
       ...loggedInProfile,
       statusMessage: cleaned,
@@ -1167,7 +1221,7 @@ export function StudentPage({
                           <StudentAvatar
                             student={student}
                             size={250}
-                            mood="idle"
+                            mood={resolveAvatarMoodFromTodayMood(student.todayMood)}
                             highlighted
                             hideShadow
                             className="[&>div]:!h-[clamp(210px,38dvh,330px)] [&>div]:!w-auto [&>div]:aspect-[108/132]"
@@ -1228,7 +1282,12 @@ export function StudentPage({
                     <span>캐릭터 다시 고르기</span>
                   </button>
                   <div className="toy-block flex flex-col items-center gap-2 bg-white px-8 py-6">
-                    <StudentAvatar student={pendingLoginStudent} size={136} hideShadow />
+                    <StudentAvatar
+                      student={pendingLoginStudent}
+                      size={136}
+                      mood={resolveAvatarMoodFromTodayMood(pendingLoginStudent.todayMood)}
+                      hideShadow
+                    />
                     <span
                       className="font-jua leading-none tracking-wide text-white"
                       style={{
@@ -1523,21 +1582,29 @@ export function StudentPage({
                     ref={lobbyAvatarAnchorRef}
                     type="button"
                     onClick={handleTapLobbyAvatar}
-                    className={`relative z-10 flex items-center justify-center focus:outline-none ${
+                    className={`relative z-10 flex items-center justify-center transition-transform duration-300 focus:outline-none ${
                       lobbyTransition?.phase === 'react'
                         ? lobbyTransition.target === 'solo'
                           ? 'animate-lobby-char-game'
                           : lobbyTransition.target === 'shop'
                             ? 'animate-lobby-char-shop'
                             : 'animate-lobby-char-room'
-                        : ''
+                        : moodSavedReaction
+                          ? 'scale-105'
+                          : ''
                     }`}
                     aria-label={`${loggedInProfile.name} 캐릭터 터치`}
                   >
                     <StudentAvatar
                       student={loggedInProfile}
                       size={270}
-                      mood={avatarJumping ? 'jumping' : 'idle'}
+                      mood={
+                        avatarJumping
+                          ? 'jumping'
+                          : moodSavedReaction
+                            ? 'excited'
+                            : resolveAvatarMoodFromTodayMood(loggedInProfile.todayMood)
+                      }
                       highlighted
                       hideShadow
                       className="[&>div]:!h-[clamp(220px,48dvh,420px)] [&>div]:!w-auto [&>div]:aspect-[108/132]"
@@ -1793,9 +1860,19 @@ export function StudentPage({
                     <X className="h-5 w-5" aria-hidden="true" />
                   </button>
 
-                  <h2 className="toy-block-title text-2xl text-[#F59E0B] sm:text-3xl">
-                    오늘의 기분 &amp; 말풍선
-                  </h2>
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-visible rounded-2xl border-[3px] border-[#1e293b] bg-[#E0F2FE]">
+                      <StudentAvatar
+                        student={loggedInProfile}
+                        size={52}
+                        mood={resolveAvatarMoodFromTodayMood(moodDraft)}
+                        hideShadow
+                      />
+                    </div>
+                    <h2 className="toy-block-title text-2xl text-[#F59E0B] sm:text-3xl">
+                      오늘의 기분 &amp; 말풍선
+                    </h2>
+                  </div>
 
                   {/* 1) 오늘의 기분 선택 */}
                   <div className="mt-4">

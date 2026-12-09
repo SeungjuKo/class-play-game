@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Zap } from 'lucide-react';
 import { BOARD_TILES } from '../../domain/gameEngine';
 import type { RoomState, StudentId } from '../../domain/types';
 import { ConfettiBurst } from '../ConfettiBurst';
@@ -141,6 +142,11 @@ export function BoardStage({ state }: BoardStageProps) {
   const lastRollStudent = board.lastRoll
     ? state.students.find((s) => s.id === board.lastRoll?.studentId)
     : null;
+  const lastRollHasCatchUp = Boolean(board.lastRoll?.eventText?.includes('추격 부스터'));
+  const leaderPos = Math.max(
+    0,
+    ...state.students.map((s) => board.positions[s.id] ?? 0),
+  );
 
   const pendingNames = board.pendingRollIds
     .map((id) => state.students.find((s) => s.id === id)?.name ?? id)
@@ -208,9 +214,17 @@ export function BoardStage({ state }: BoardStageProps) {
           </div>
 
           {!rollingDice.active && lastRollStudent && (
-            <span className="rounded border border-[#18181B] bg-[var(--surface)] px-2.5 py-1 text-xs font-extrabold tabular-nums text-[var(--text)]">
-              +{rollingDice.face}칸 이동
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {lastRollHasCatchUp && (
+                <span className="inline-flex items-center gap-1 rounded-xl border-[3px] border-[#1e293b] bg-[#FACC15] px-3 py-1 text-xs font-extrabold text-[#1e293b] shadow-[0_3px_0_#1e293b]">
+                  <Zap className="h-3.5 w-3.5 fill-[#1e293b] text-[#1e293b]" aria-hidden="true" />
+                  <span>추격 부스터 +1칸!</span>
+                </span>
+              )}
+              <span className="rounded border border-[#18181B] bg-[var(--surface)] px-2.5 py-1 text-xs font-extrabold tabular-nums text-[var(--text)]">
+                +{rollingDice.face + (lastRollHasCatchUp ? 1 : 0)}칸 이동
+              </span>
+            </div>
           )}
         </div>
       )}
@@ -351,21 +365,32 @@ export function BoardStage({ state }: BoardStageProps) {
       </div>
 
       {/* 하단 3명 현재 칸 요약 */}
-      <div className="grid grid-cols-3 gap-2 border-t border-[var(--border)] pt-3">
+      <div className="grid grid-cols-1 gap-2 border-t border-[var(--border)] pt-3 sm:grid-cols-3">
         {state.students.map((student) => {
           const pos = displayPositions[student.id] ?? 0;
+          const actualPos = board.positions[student.id] ?? 0;
           const tileLabel = BOARD_TILES[pos]?.label ?? '';
           const isPending = board.pendingRollIds.includes(student.id);
+          const canCatchUpBoost =
+            state.phase !== 'finished' && leaderPos - actualPos >= 3;
           return (
             <div
               key={student.id}
-              className={`flex items-center justify-between gap-2 rounded border px-2.5 py-2 text-xs ${
+              className={`flex flex-wrap items-center justify-between gap-2 rounded border px-2.5 py-2 text-xs ${
                 isPending
                   ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
                   : 'border-[var(--border)] bg-[var(--bg)]'
               }`}
             >
-              <NeonNameTag student={student} size="sm" />
+              <div className="flex min-w-0 items-center gap-1.5">
+                <NeonNameTag student={student} size="sm" />
+                {canCatchUpBoost && (
+                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border-2 border-[#1e293b] bg-[#FACC15] px-2 py-0.5 text-[11px] font-extrabold text-[#1e293b] shadow-[0_2px_0_#1e293b]">
+                    <Zap className="h-3 w-3 fill-[#1e293b] text-[#1e293b]" aria-hidden="true" />
+                    <span>추격 부스터 +1칸!</span>
+                  </span>
+                )}
+              </div>
               <span className="shrink-0 font-semibold tabular-nums text-[var(--muted)]">
                 {pos + 1}칸 ({tileLabel})
               </span>

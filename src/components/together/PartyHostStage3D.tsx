@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Clock, Trophy } from 'lucide-react';
+import { Clock, Flame, Sparkles, Trophy } from 'lucide-react';
 import {
   playCollectSfx,
+  playFeverStingerSfx,
   playHitSfx,
   playJumpSfx,
   playSoundEffect,
+  setBgmTempoMultiplier,
   startBgm,
   stopBgm,
 } from '../../domain/sound';
@@ -75,6 +77,8 @@ export function PartyHostStage3D({
     bridgeRound: 1,
   });
   const [bannerText, setBannerText] = useState<string>('');
+  const [isGoldenTime, setIsGoldenTime] = useState<boolean>(false);
+  const [isRubberBandWindow, setIsRubberBandWindow] = useState<boolean>(false);
 
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
@@ -87,6 +91,9 @@ export function PartyHostStage3D({
     const container = containerRef.current;
     if (!container) return;
 
+    setIsGoldenTime(false);
+    setIsRubberBandWindow(false);
+    setBgmTempoMultiplier(1.0);
     startBgm(gameId === 'boss' ? 'rocket' : 'jump', mutedRef.current);
 
     let renderer: THREE.WebGLRenderer;
@@ -124,10 +131,21 @@ export function PartyHostStage3D({
     const physicsWorld = new RigidBodyWorld(scene);
     const particles = new ToyParticleSystem(scene, physicsWorld);
 
+    // 중반(18~24초) 하위권 '황금 별 부스터' 공유 3D 황금 링 리소스 (언마운트 시 dispose 필수)
+    const auraTorusGeo = new THREE.TorusGeometry(0.68, 0.08, 10, 28);
+    const auraStarGeo = new THREE.OctahedronGeometry(0.14);
+    const auraGoldMat = makeStandardMat('#FACC15', {
+      emissive: '#F59E0B',
+      emissiveIntensity: 0.78,
+      roughness: 0.2,
+      metalness: 0.35,
+    });
+
     // 플레이어 초기화 (팀 자동 분배 등)
     const simPlayers: Array<{
       data: TogetherPlayer;
       rig: Avatar3DRig;
+      auraGroup: THREE.Group;
       x: number;
       y: number;
       z: number;
@@ -136,6 +154,8 @@ export function PartyHostStage3D({
       zone: number;
       aiTimer: number;
       knocked: boolean;
+      scoreCarry: number;
+      territoryBonus: number;
     }> = players.map((p, idx) => {
       const team: 'blue' | 'white' = idx % 2 === 0 ? 'blue' : 'white';
       const rig = build3DAvatarRig({
@@ -145,11 +165,26 @@ export function PartyHostStage3D({
           photoDataUrl: p.photoDataUrl,
           shirtColor: gameId === 'tug' ? (team === 'blue' ? '#2563EB' : '#F8FAFC') : p.shirtColor,
           avatarTraits: p.avatarTraits,
+          avatarMode: p.avatarMode,
+          glbUrl: p.glbUrl,
         },
         equipment: p.equipment,
       });
       rig.root.scale.setScalar(0.72);
       scene.add(rig.root);
+
+      const auraGroup = new THREE.Group();
+      const ringMesh = new THREE.Mesh(auraTorusGeo, auraGoldMat);
+      ringMesh.rotation.x = Math.PI / 2;
+      auraGroup.add(ringMesh);
+      for (let sIdx = 0; sIdx < 3; sIdx += 1) {
+        const angle = (sIdx / 3) * Math.PI * 2;
+        const starOrb = new THREE.Mesh(auraStarGeo, auraGoldMat);
+        starOrb.position.set(Math.cos(angle) * 0.68, 0.06, Math.sin(angle) * 0.68);
+        auraGroup.add(starOrb);
+      }
+      auraGroup.visible = false;
+      scene.add(auraGroup);
 
       let startX = (idx - (players.length - 1) / 2) * 1.65;
       let startZ = 3.2;
@@ -178,10 +213,12 @@ export function PartyHostStage3D({
       }
 
       rig.root.position.set(startX, 0, startZ);
+      auraGroup.position.set(startX, 0.08, startZ);
 
       return {
         data: { ...p, score: 0, team, eliminated: false },
         rig,
+        auraGroup,
         x: startX,
         y: 0,
         z: startZ,
@@ -190,6 +227,8 @@ export function PartyHostStage3D({
         zone: idx % 4,
         aiTimer: 0.4 + Math.random() * 0.8,
         knocked: false,
+        scoreCarry: 0,
+        territoryBonus: 0,
       };
     });
 
@@ -391,6 +430,9 @@ export function PartyHostStage3D({
     // 시뮬레이션 상태 변수
     let elapsed = 0;
     let finished = false;
+    let goldenTimeTriggered = false;
+    let prevRubberBandActive = false;
+    const boostedPlayerIds = new Set<string>();
     let coopProgress = gameId === 'boss' ? 100 : 0;
     let tugOffset = 0;
     let redLightState: 'green' | 'warning' | 'red' = 'green';
@@ -403,9 +445,44 @@ export function PartyHostStage3D({
     let bridgeDropTimer = 0;
     let lastSyncMs = 0;
 
+    const isGoldenActiveNow = () => {
+      const rem = Math.max(0, Math.ceil(MATCH_DURATION_SEC - elapsed));
+      return rem <= 10 && rem > 0;
+    };
+    const getGoldenMult = () => (isGoldenActiveNow() ? 2 : 1);
+    const getBoostMult = (playerId: string) => (boostedPlayerIds.has(playerId) ? 1.5 : 1);
+
+    const updateRubberBandBoosters = () => {
+      boostedPlayerIds.clear();
+      const active = elapsed >= 18 && elapsed < 24;
+      if (active !== prevRubberBandActive) {
+        prevRubberBandActive = active;
+        setIsRubberBandWindow(active);
+      }
+      if (!active) return;
+
+      const alive = simPlayers.filter((s) => !s.data.eliminated);
+      if (alive.length < 2) return;
+      const sortedAsc = [...alive].sort((a, b) => a.data.score - b.data.score);
+      const maxScore = sortedAsc[sortedAsc.length - 1].data.score;
+      const mid = Math.floor(sortedAsc.length / 2);
+      const medianScore =
+        sortedAsc.length % 2 === 1
+          ? sortedAsc[mid].data.score
+          : (sortedAsc[mid - 1].data.score + sortedAsc[mid].data.score) / 2;
+      const halfCount = Math.floor(sortedAsc.length / 2);
+
+      sortedAsc.forEach((sp, rankIdx) => {
+        if (sp.data.score < maxScore && (sp.data.score < medianScore || rankIdx < halfCount)) {
+          boostedPlayerIds.add(sp.data.id);
+        }
+      });
+    };
+
     const finishNow = (winnerLabel: string, isCoopVictory = false) => {
       if (finished) return;
       finished = true;
+      setBgmTempoMultiplier(1.0);
       stopBgm();
       playSoundEffect('finish', mutedRef.current);
       const finalPlayers = simPlayers.map((sp) => ({ ...sp.data }));
@@ -429,26 +506,35 @@ export function PartyHostStage3D({
       const actor = simPlayers.find((s) => s.data.id === playerId);
       if (!actor || actor.data.eliminated) return;
 
+      const boostMult = getBoostMult(actor.data.id);
+      const goldenMult = getGoldenMult();
+      const totalMult = boostMult * goldenMult;
+
       if (gameId === 'snowman' && action.kind === 'SNOWBALL_THROW') {
-        const gain = Math.max(2, Math.min(8, action.power * 4));
+        const baseGain = Math.max(2, Math.min(8, action.power * 4));
+        const gain = baseGain * totalMult;
         coopProgress = Math.min(100, coopProgress + gain);
-        actor.data.score += Math.round(gain * 10);
+        actor.data.score += Math.round(baseGain * 10 * totalMult);
         spawnProjectile(
           new THREE.Vector3(actor.x, 1.2, actor.z),
           new THREE.Vector3(0, 2.8, -1.6),
-          '#FFFFFF',
-          0.32,
+          boostMult > 1 ? '#FEF08A' : '#FFFFFF',
+          boostMult > 1 ? 0.4 : 0.32,
         );
-        particles.spawnBurst(new THREE.Vector3(0, 2.8, -1.6), ['#FFFFFF', '#BAE6FD'], 10);
+        particles.spawnBurst(
+          new THREE.Vector3(0, 2.8, -1.6),
+          boostMult > 1 || goldenMult > 1 ? ['#FACC15', '#FFFFFF', '#BAE6FD'] : ['#FFFFFF', '#BAE6FD'],
+          10,
+        );
         cinemachine.addTrauma(0.18);
-        playCollectSfx(2, mutedRef.current);
+        playCollectSfx(goldenMult > 1 ? 4 : 2, mutedRef.current);
         if (coopProgress >= 100) {
           finishNow('우리 반 거대 눈사람 100% 완성!', true);
         }
       } else if (gameId === 'tug' && action.kind === 'TUG_PULL') {
         const dir = actor.data.team === 'blue' ? -1 : 1;
-        tugOffset = Math.max(-100, Math.min(100, tugOffset + dir * action.power * 7));
-        actor.data.score += Math.round(action.power * 15);
+        tugOffset = Math.max(-100, Math.min(100, tugOffset + dir * action.power * 7 * totalMult));
+        actor.data.score += Math.round(action.power * 15 * totalMult);
         cinemachine.addTrauma(0.2);
         playJumpSfx(mutedRef.current);
         if (tugOffset <= -100) finishNow('청팀 줄다리기 승리!');
@@ -460,7 +546,7 @@ export function PartyHostStage3D({
           const next = simPlayers.find((s) => s.data.id === action.targetId && !s.data.eliminated);
           if (next) {
             bombHolderId = next.data.id;
-            actor.data.score += 20;
+            actor.data.score += Math.round(20 * totalMult);
             playJumpSfx(mutedRef.current);
           }
         }
@@ -474,14 +560,15 @@ export function PartyHostStage3D({
         actor.x = Math.max(-4.2, Math.min(4.2, action.x * 4.2));
         actor.z = Math.max(-4.2, Math.min(4.2, action.z * 4.2));
       } else if (gameId === 'boss' && action.kind === 'BOSS_LASER') {
-        const dmg = action.superShot ? 8 : 2.2;
+        const baseDmg = action.superShot ? 8 : 2.2;
+        const dmg = baseDmg * totalMult;
         coopProgress = Math.max(0, coopProgress - dmg);
-        actor.data.score += action.superShot ? 60 : 15;
+        actor.data.score += Math.round((action.superShot ? 60 : 15) * totalMult);
         spawnProjectile(
           new THREE.Vector3(actor.x, 1.3, actor.z),
           bossMeteor.position.clone(),
-          action.superShot ? '#FACC15' : '#38BDF8',
-          action.superShot ? 0.42 : 0.2,
+          action.superShot || boostMult > 1 ? '#FACC15' : '#38BDF8',
+          action.superShot ? 0.46 : boostMult > 1 ? 0.28 : 0.2,
         );
         particles.spawnBurst(
           bossMeteor.position.clone(),
@@ -510,14 +597,28 @@ export function PartyHostStage3D({
       const t = now / 1000;
       elapsed += dt;
 
+      const remain = Math.max(0, Math.ceil(MATCH_DURATION_SEC - elapsed));
+      if (remain <= 10 && remain > 0 && !goldenTimeTriggered) {
+        goldenTimeTriggered = true;
+        setIsGoldenTime(true);
+        playFeverStingerSfx(mutedRef.current);
+        setBgmTempoMultiplier(1.15);
+        cinemachine.addTrauma(0.35);
+      }
+
+      updateRubberBandBoosters();
+      const goldenMult = getGoldenMult();
+
       // 학생 태블릿 실시간 액션 소비
       while (actionQueueRef.current.length > 0) {
         const next = actionQueueRef.current.shift();
         if (next) handleAction(next.playerId, next.action);
+        if (finished) return;
       }
 
       // AI 친구들 자동 플레이 시뮬레이션
       for (const sp of simPlayers) {
+        if (finished) return;
         if (!sp.data.isAi || sp.data.eliminated) continue;
         sp.aiTimer -= dt;
         if (sp.aiTimer <= 0) {
@@ -558,6 +659,7 @@ export function PartyHostStage3D({
           }
         }
       }
+      if (finished) return;
 
       // === 게임별 프레임 시뮬레이션 ===
       if (gameId === 'snowman') {
@@ -616,8 +718,15 @@ export function PartyHostStage3D({
               particles.spawnBurst(new THREE.Vector3(sp.x, 1, sp.z), ['#EF4444', '#FACC15'], 14);
               playHitSfx(mutedRef.current);
             } else {
-              sp.z -= 1.85 * dt;
-              sp.data.score = Math.max(sp.data.score, Math.round((4.8 - sp.z) * 25));
+              const boostMult = getBoostMult(sp.data.id);
+              const stepDist = 1.85 * boostMult * dt;
+              sp.z -= stepDist;
+              sp.scoreCarry += stepDist * 25 * goldenMult;
+              sp.data.score = Math.max(
+                sp.data.score,
+                Math.round((4.8 - sp.z) * 25),
+                Math.round(sp.scoreCarry),
+              );
               if (sp.z <= -3.2) {
                 finishNow(`${sp.data.name} 결승선 1등 도착!`);
                 return;
@@ -641,7 +750,9 @@ export function PartyHostStage3D({
           particles.spawnBurst(bombMesh.position.clone(), ['#EF4444', '#F97316', '#FACC15'], 28);
           playHitSfx(mutedRef.current);
           const survivors = simPlayers.filter((s) => !s.data.eliminated);
-          for (const s of survivors) s.data.score += 35;
+          for (const s of survivors) {
+            s.data.score += Math.round(35 * getBoostMult(s.data.id) * goldenMult);
+          }
           if (survivors.length <= 1) {
             finishNow(survivors[0] ? `최후의 생존자 ${survivors[0].data.name}!` : '폭탄 서바이벌 종료!');
             return;
@@ -654,11 +765,18 @@ export function PartyHostStage3D({
           bar.rotation.y = t * (i % 2 === 0 ? 2.1 : -2.4);
         });
         for (const sp of simPlayers) {
-          sp.z -= 1.35 * dt;
+          const boostMult = getBoostMult(sp.data.id);
+          const stepDist = 1.35 * boostMult * dt;
+          sp.z -= stepDist;
           sp.vy -= 26 * dt;
           sp.y = Math.max(0, sp.y + sp.vy * dt);
           if (sp.y === 0) sp.vy = 0;
-          sp.data.score = Math.max(sp.data.score, Math.round((4.6 - sp.z) * 20));
+          sp.scoreCarry += stepDist * 20 * goldenMult;
+          sp.data.score = Math.max(
+            sp.data.score,
+            Math.round((4.6 - sp.z) * 20),
+            Math.round(sp.scoreCarry),
+          );
           if (sp.z <= -5.2) {
             finishNow(`${sp.data.name} 장애물 경주 1등 우승!`);
             return;
@@ -667,17 +785,24 @@ export function PartyHostStage3D({
         setBannerText('회전 막대를 피해 결승선으로 달려요!');
       } else if (gameId === 'territory') {
         for (const sp of simPlayers) {
+          const boostMult = getBoostMult(sp.data.id);
+          const paintRadius = 0.95 * boostMult;
           for (const tile of territoryTiles) {
-            if (Math.hypot(tile.x - sp.x, tile.z - sp.z) < 0.95 && tile.ownerId !== sp.data.id) {
+            if (Math.hypot(tile.x - sp.x, tile.z - sp.z) < paintRadius && tile.ownerId !== sp.data.id) {
               tile.ownerId = sp.data.id;
               (tile.mesh.material as THREE.MeshStandardMaterial).color.set(sp.data.shirtColor);
+              if (goldenMult > 1) {
+                sp.territoryBonus += 10;
+              } else if (boostMult > 1) {
+                sp.territoryBonus += 5;
+              }
             }
           }
         }
-        // 실시간 점유 타일 수로 점수 갱신
+        // 실시간 점유 타일 수 + 골든타임/부스터 보너스로 점수 갱신
         for (const sp of simPlayers) {
           const owned = territoryTiles.filter((ti) => ti.ownerId === sp.data.id).length;
-          sp.data.score = owned * 10;
+          sp.data.score = owned * 10 + sp.territoryBonus;
         }
         setBannerText('내 색깔로 보물섬 바닥을 가득 칠해요!');
       } else if (gameId === 'boss') {
@@ -710,7 +835,7 @@ export function PartyHostStage3D({
             playHitSfx(mutedRef.current);
             for (const sp of simPlayers) {
               if (sp.zone === safeZone && !sp.data.eliminated) {
-                sp.data.score += 40;
+                sp.data.score += Math.round(40 * getBoostMult(sp.data.id) * goldenMult);
               } else {
                 sp.data.eliminated = true;
               }
@@ -724,21 +849,28 @@ export function PartyHostStage3D({
         }
         for (const sp of simPlayers) {
           const zDef = BRIDGE_ZONES[sp.zone];
-          sp.x += (zDef.x - sp.x) * Math.min(1, dt * 6);
-          sp.z += (zDef.z - sp.z) * Math.min(1, dt * 6);
+          const moveRate = Math.min(1, dt * 6 * getBoostMult(sp.data.id));
+          sp.x += (zDef.x - sp.x) * moveRate;
+          sp.z += (zDef.z - sp.z) * moveRate;
           if (sp.data.eliminated) sp.y -= 9 * dt;
         }
       }
 
-      // 아바타 위치·모션 업데이트
+      // 아바타 위치·모션 + 하위권 황금 별 부스터 3D 링 회전 업데이트
       for (const sp of simPlayers) {
         const bob = sp.data.eliminated ? 0 : Math.abs(Math.sin(t * 7 + sp.x)) * 0.14;
-        sp.rig.root.position.set(
-          sp.x + (gameId === 'tug' ? (tugOffset / 100) * 2.2 : 0),
-          sp.y + bob,
-          sp.z,
-        );
+        const avatarX = sp.x + (gameId === 'tug' ? (tugOffset / 100) * 2.2 : 0);
+        sp.rig.root.position.set(avatarX, sp.y + bob, sp.z);
         sp.rig.setExpression(t % 3.2 < 0.14 ? 'blink' : 'happy');
+
+        const showAura = !sp.data.eliminated && boostedPlayerIds.has(sp.data.id);
+        sp.auraGroup.visible = showAura;
+        if (showAura) {
+          sp.auraGroup.position.set(avatarX, Math.max(0.08, sp.y + 0.08), sp.z);
+          sp.auraGroup.rotation.y = t * 3.6;
+          const auraPulse = 1 + Math.sin(t * 9) * 0.1;
+          sp.auraGroup.scale.setScalar(auraPulse);
+        }
       }
 
       // 발사체 업데이트 (수명 종료 시 GPU Geometry/Material 완전 해제)
@@ -755,7 +887,6 @@ export function PartyHostStage3D({
         }
       }
 
-      const remain = Math.max(0, Math.ceil(MATCH_DURATION_SEC - elapsed));
       if (remain <= 0) {
         const sorted = [...simPlayers].sort((a, b) => b.data.score - a.data.score);
         const topName = sorted[0]?.data.name ?? '우리 반';
@@ -799,9 +930,13 @@ export function PartyHostStage3D({
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      setBgmTempoMultiplier(1.0);
       stopBgm();
       for (const sp of simPlayers) sp.rig.cancelFaceLoad();
       particles.dispose();
+      auraTorusGeo.dispose();
+      auraStarGeo.dispose();
+      auraGoldMat.dispose();
       detachResize();
       disposeObject3D(scene);
       renderer.dispose();
@@ -816,31 +951,57 @@ export function PartyHostStage3D({
   return (
     <div className="relative flex min-h-0 flex-1 overflow-hidden rounded-[22px] border-[4px] border-[#1e293b] bg-[#0F172A] shadow-[0_6px_0_#1e293b]">
       {/* 상단 전자칠판 실시간 중계 전광판 */}
-      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 flex flex-wrap items-center justify-between gap-2">
-        <div className="rounded-full border-[3px] border-[#1e293b] bg-[#FEF08A] px-4 py-1.5 shadow-[0_4px_0_#1e293b]">
-          <span className="font-jua text-base text-[#1e293b] sm:text-xl">
-            {bannerText || '경기 진행 중!'}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {sortedTop3.map((p, idx) => (
-            <span
-              key={p.id}
-              className="hidden items-center gap-1 rounded-full border-2 border-[#1e293b] bg-white/92 px-3 py-1 text-xs font-extrabold text-[#1e293b] sm:inline-flex"
-            >
-              <Trophy className="h-3.5 w-3.5 text-[#F59E0B]" aria-hidden="true" />
-              <span>
-                {idx + 1}. {p.name} ({p.score})
-              </span>
+      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="rounded-full border-[3px] border-[#1e293b] bg-[#FEF08A] px-4 py-1.5 shadow-[0_4px_0_#1e293b]">
+            <span className="font-jua text-base text-[#1e293b] sm:text-xl">
+              {bannerText || '경기 진행 중!'}
             </span>
-          ))}
+          </div>
 
-          <span className="font-hud inline-flex items-center gap-1 rounded-full border-[3px] border-[#1e293b] bg-[#38BDF8] px-4 py-1 text-xl text-white shadow-[0_3px_0_#1e293b]">
-            <Clock className="h-5 w-5" aria-hidden="true" />
-            <span>{hudMeta.timeLeft}초</span>
-          </span>
+          <div className="flex items-center gap-2">
+            {sortedTop3.map((p, idx) => (
+              <span
+                key={p.id}
+                className="hidden items-center gap-1 rounded-full border-2 border-[#1e293b] bg-white/92 px-3 py-1 text-xs font-extrabold tabular-nums text-[#1e293b] sm:inline-flex"
+              >
+                <Trophy className="h-3.5 w-3.5 text-[#F59E0B]" aria-hidden="true" />
+                <span>
+                  {idx + 1}. {p.name} ({p.score})
+                </span>
+              </span>
+            ))}
+
+            <span
+              className={`font-hud inline-flex items-center gap-1 rounded-full border-[3px] border-[#1e293b] px-4 py-1 text-xl tabular-nums shadow-[0_3px_0_#1e293b] ${
+                isGoldenTime
+                  ? 'animate-pulse bg-[#FACC15] text-[#1e293b]'
+                  : 'bg-[#38BDF8] text-white'
+              }`}
+            >
+              <Clock className="h-5 w-5" aria-hidden="true" />
+              <span>{hudMeta.timeLeft}초</span>
+            </span>
+          </div>
         </div>
+
+        {/* 라스트 10초 골든 타임 배너 / 중반 하위권 황금 별 부스터 배너 */}
+        {isGoldenTime ? (
+          <div className="animate-pop-in mx-auto inline-flex items-center gap-2 rounded-2xl border-[3.5px] border-[#1e293b] bg-gradient-to-b from-[#FDE047] via-[#FACC15] to-[#F97316] px-5 py-1.5 shadow-[0_5px_0_#1e293b]">
+            <Flame className="h-5 w-5 fill-[#DC2626] text-[#1e293b] sm:h-6 sm:w-6" aria-hidden="true" />
+            <span className="toy-block-title text-lg text-white sm:text-2xl">
+              골든 타임! 점수 2배!
+            </span>
+            <Sparkles className="h-5 w-5 text-white sm:h-6 sm:w-6" aria-hidden="true" />
+          </div>
+        ) : isRubberBandWindow ? (
+          <div className="animate-pop-in mx-auto inline-flex items-center gap-2 rounded-2xl border-[3px] border-[#1e293b] bg-[#FEF08A] px-4 py-1 shadow-[0_4px_0_#1e293b]">
+            <Sparkles className="h-4 w-4 text-[#D97706] sm:h-5 sm:w-5" aria-hidden="true" />
+            <span className="font-jua text-sm text-[#1e293b] sm:text-lg">
+              황금 별 부스터 발동! 추격 친구 파워 1.5배!
+            </span>
+          </div>
+        ) : null}
       </div>
 
       {/* 협동전(눈사람/운석 보스) 대형 게이지 바 */}

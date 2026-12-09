@@ -3,16 +3,28 @@ import * as THREE from 'three';
 import { getStudentEquipment } from '../../domain/shopCatalog';
 import {
   playCollectSfx,
+  playFeverStingerSfx,
   playHitSfx,
   playSoundEffect,
+  setBgmTempoMultiplier,
+  startBgm,
+  stopBgm,
 } from '../../domain/sound';
 import {
   build3DAvatarRig,
   disposeObject3D,
   makeStandardMat,
 } from '../avatar3d/avatarBuilder';
-import { attachResponsiveResize } from '../gameEngine/toyEngine3d';
-import type { SoloGameProps } from './SoloRunner3D';
+import {
+  attachResponsiveResize,
+  CinemachineRig,
+  createManagedTimerBag,
+  HitFlashManager,
+  ToyParticleSystem,
+  triggerHaptic,
+} from '../gameEngine/toyEngine3d';
+import { SoloFeverBar } from './SoloFeverBar';
+import { getDifficultyTuning, type SoloGameProps } from './soloDifficulty';
 import { TouchGuideOverlay, useTouchFeedback } from './TouchGuideOverlay';
 
 type MoleKind = 'slime' | 'king' | 'bomb';
@@ -31,6 +43,8 @@ interface HoleSlot {
 }
 
 const WHACK_DURATION_SEC = 45;
+const OPENING_HOOK_SEC = 4.5;
+const FEVER_COMBO_THRESHOLD = 5;
 
 function createMiniMapleSlime(color: string, hasCrown: boolean): THREE.Group {
   const g = new THREE.Group();
@@ -102,17 +116,20 @@ function createBombMesh(): THREE.Group {
 }
 
 /**
- * S2 · 3D 메이플 슬라임 팡팡 (Three.js 3x3 Raycaster 두더지 잡기)
- * - 3x3 입체 초원 구멍에서 연두 슬라임(+10), 킹 슬라임(+30), 빨간 장난 폭탄(-10) 등장
- * - Raycaster 클릭/터치 시 말랑 납작 스쿼시 + 별 폭발 + 콤보 보너스
- * - 옆 코너에서 내 3D 캐릭터가 함께 응원!
+ * S2 · 3D 메이플 슬라임 팡팡 (Three.js 3x3 Raycaster 두더지 잡기 + toyEngine3d 통합)
+ * - 초반 4.5초 오프닝 훅: 폭탄 없이 보너스 킹 슬라임 & 연두 슬라임이 경쾌하게 등장해 즉시 3콤보 달성!
+ * - 슬라임 타격 시 35ms Hit-Stop + 백색 Hit-Flash + 3D 별/큐브 폭발 + 촉각 햅틱
+ * - 5콤보 달성 시 무지개 피버 진입 (점수 x2 + 피버 스팅어 사운드)
  */
-export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
+export function SoloWhack3D({ student, muted, difficulty = 'normal', onFinish }: SoloGameProps) {
+  const tuning = getDifficultyTuning(difficulty);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [score, setScore] = useState<number>(0);
   const [combo, setCombo] = useState<number>(0);
+  const [fever, setFever] = useState<boolean>(false);
+  const [openingHook, setOpeningHook] = useState<boolean>(true);
   const [timeLeft, setTimeLeft] = useState<number>(WHACK_DURATION_SEC);
-  const [hitNotice, setHitNotice] = useState<string>('통통 튀어나오는 3D 슬라임을 팡팡 눌러요!');
+  const [hitNotice, setHitNotice] = useState<string>('보너스 슬라임을 팡팡 눌러 출발해요!');
   const { showGuide, ripples, spawnRipple } = useTouchFeedback(true);
   const spawnRippleRef = useRef(spawnRipple);
   spawnRippleRef.current = spawnRipple;
@@ -124,8 +141,19 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
   const finishedRef = useRef<boolean>(false);
 
   useEffect(() => {
+    startBgm('jump', muted);
+    return () => {
+      setBgmTempoMultiplier(1.0);
+      stopBgm();
+    };
+  }, [muted]);
+
+  useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
+
+    finishedRef.current = false;
+    const timers = createManagedTimerBag();
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -136,8 +164,6 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
 
     const width = Math.max(300, container.clientWidth || 640);
     const height = Math.max(320, container.clientHeight || 480);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height, false);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -147,8 +173,15 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 60);
     const baseCamPos = new THREE.Vector3(0, 5.8, 6.4);
-    camera.position.copy(baseCamPos);
-    camera.lookAt(0, 0.3, 0);
+    const cinemachine = new CinemachineRig(
+      camera,
+      baseCamPos,
+      new THREE.Vector3(0, 0.3, 0),
+      42,
+    );
+
+    const particles = new ToyParticleSystem(scene);
+    const hitFlash = new HitFlashManager();
 
     scene.add(new THREE.HemisphereLight('#FFFDF8', '#86EFAC', 1.15));
     const sun = new THREE.DirectionalLight('#FFFFFF', 1.25);
@@ -178,7 +211,6 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
 
     // 9개 구멍 & 슬라임/킹슬라임/폭탄 메쉬
     const holes: HoleSlot[] = [];
-    const hitTargets: THREE.Object3D[] = [];
     const coords = [-1.85, 0, 1.85];
 
     let idx = 0;
@@ -230,7 +262,6 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
             }
           });
           scene.add(g);
-          hitTargets.push(g);
         }
 
         holes.push({
@@ -249,31 +280,24 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
       }
     }
 
-    // 3D 피격 별 파티클 풀
-    const burstGroup = new THREE.Group();
-    const burstStars: { mesh: THREE.Mesh; dir: THREE.Vector3 }[] = [];
-    for (let i = 0; i < 6; i += 1) {
-      const ang = (i / 6) * Math.PI * 2;
-      const star = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.14),
-        makeStandardMat(i % 2 === 0 ? '#FACC15' : '#D94826'),
-      );
-      star.visible = false;
-      burstGroup.add(star);
-      burstStars.push({
-        mesh: star,
-        dir: new THREE.Vector3(Math.cos(ang), 1.1, Math.sin(ang)),
-      });
-    }
-    scene.add(burstGroup);
+    // 초반 4.5초 황금 오프닝 훅: 시작 즉시 환영 슬라임 2마리(중앙 킹 슬라임 + 옆 연두 슬라임) 등장!
+    const activateWelcomeHole = (holeIdx: number, kind: 'slime' | 'king') => {
+      const slot = holes[holeIdx];
+      if (!slot) return;
+      slot.kind = kind;
+      slot.active = true;
+      slot.stayLeft = 2.2;
+    };
+    activateWelcomeHole(4, 'king');
+    activateWelcomeHole(5, 'slime');
 
-    let burstLife = 0;
     let hitStopSec = 0;
-    let shake = 0;
     let currentScore = 0;
     let currentCombo = 0;
+    let isFever = false;
+    let isOpeningHook = true;
     let caughtCount = 0;
-    let spawnTimer = 0.45;
+    let spawnTimer = 0.28;
     let elapsedTotal = 0;
     let lastSecReported = WHACK_DURATION_SEC;
 
@@ -291,7 +315,6 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
       pointerNdc.x = (tapX / Math.max(1, rect.width)) * 2 - 1;
       pointerNdc.y = -(tapY / Math.max(1, rect.height)) * 2 + 1;
 
-      // 1) 현재 올라와 있는(active) 슬라임/폭탄만 Raycast (숨어있는 앞 구멍이 뒤 구멍 클릭을 막는 버그 제거!)
       const activeMeshes: THREE.Object3D[] = [];
       for (const h of holes) {
         if (!h.active || h.squishTimer > 0) continue;
@@ -312,7 +335,7 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
         }
       }
 
-      // 2) 자석 터치 보정: 살짝 빗나가도 76px 이내 가장 가까운 활성 타겟 자동 타격!
+      // 자석 터치 보정: 살짝 빗나가도 76px 이내 가장 가까운 활성 타겟 자동 타격
       if (!hole) {
         let bestDist = 76;
         for (const h of holes) {
@@ -333,11 +356,29 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
       hole.squishTimer = 0.28;
       hole.stayLeft = 0;
 
+      const targetMesh =
+        hole.kind === 'king'
+          ? hole.kingGroup
+          : hole.kind === 'bomb'
+            ? hole.bombGroup
+            : hole.slimeGroup;
+
       if (hole.kind === 'bomb') {
         currentScore = Math.max(0, currentScore - 10);
         currentCombo = 0;
-        hitStopSec = 0.04;
-        shake = 0.34;
+        if (isFever) {
+          isFever = false;
+          setFever(false);
+        }
+        hitStopSec = 0.035;
+        hitFlash.trigger(targetMesh, 0.08);
+        cinemachine.addTrauma(0.55);
+        particles.spawnBurst(
+          new THREE.Vector3(hole.x, 0.55, hole.z),
+          ['#EF4444', '#F97316', '#1E293B'],
+          16,
+        );
+        triggerHaptic('heavy');
         setScore(currentScore);
         setCombo(0);
         setHitNotice('앗! 장난 폭탄! (-10점)');
@@ -345,22 +386,56 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
       } else {
         currentCombo += 1;
         caughtCount += 1;
+
+        let enteredFever = false;
+        if (currentCombo >= FEVER_COMBO_THRESHOLD && !isFever) {
+          isFever = true;
+          enteredFever = true;
+          setFever(true);
+        }
+
         const base = hole.kind === 'king' ? 30 : 10;
-        const bonus = currentCombo >= 5 ? 5 : 0;
-        currentScore += base + bonus;
-        hitStopSec = 0.04;
-        shake = hole.kind === 'king' ? 0.2 : 0.1;
+        const gained = base * (isFever ? 2 : 1);
+        currentScore += gained;
+        hitStopSec = 0.035;
+
+        hitFlash.trigger(targetMesh, 0.08);
+        cinemachine.addTrauma(hole.kind === 'king' ? 0.36 : 0.22);
+        particles.spawnBurst(
+          new THREE.Vector3(hole.x, 0.55, hole.z),
+          isFever
+            ? ['#F43F5E', '#FACC15', '#4ADE80', '#38BDF8', '#C084FC']
+            : hole.kind === 'king'
+              ? ['#FACC15', '#FB923C', '#FFFFFF']
+              : ['#4ADE80', '#FACC15', '#38BDF8'],
+          hole.kind === 'king' || isFever ? 22 : 18,
+        );
+        if (hole.kind === 'king' || isFever) {
+          particles.spawnJumpTrail(
+            new THREE.Vector3(hole.x, 0.12, hole.z),
+            isFever ? '#F43F5E' : '#FACC15',
+          );
+        }
+
         setScore(currentScore);
         setCombo(currentCombo);
-        setHitNotice(
-          hole.kind === 'king'
-            ? `킹 슬라임 팡! +${base + bonus}점!`
-            : `젤리 슬라임 팡! +${base + bonus}점!`,
-        );
         playCollectSfx(currentCombo, mutedRef.current);
 
-        burstGroup.position.set(hole.x, 0.55, hole.z);
-        burstLife = 1.0;
+        if (enteredFever) {
+          playFeverStingerSfx(mutedRef.current);
+          setBgmTempoMultiplier(1.15);
+          triggerHaptic('fever');
+          setHitNotice(`무지개 피버 x2! +${gained}점!`);
+        } else {
+          triggerHaptic('hit');
+          setHitNotice(
+            hole.kind === 'king'
+              ? `킹 슬라임 팡! +${gained}점!`
+              : isFever
+                ? `피버 슬라임 팡! +${gained}점!`
+                : `젤리 슬라임 팡! +${gained}점!`,
+          );
+        }
       }
     };
 
@@ -378,13 +453,7 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
 
       if (hitStopSec > 0) {
         hitStopSec = Math.max(0, hitStopSec - rawDt);
-        shake *= Math.exp(-10 * rawDt);
-        camera.position.set(
-          baseCamPos.x + (Math.random() - 0.5) * shake,
-          baseCamPos.y + (Math.random() - 0.5) * shake,
-          baseCamPos.z,
-        );
-        camera.lookAt(0, 0.3, 0);
+        cinemachine.update(rawDt, { x: 0, y: 0 });
         renderer.render(scene, camera);
         rafId = requestAnimationFrame(animate);
         return;
@@ -393,6 +462,11 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
       const dt = rawDt;
       elapsedTotal += dt;
 
+      if (isOpeningHook && elapsedTotal >= OPENING_HOOK_SEC) {
+        isOpeningHook = false;
+        setOpeningHook(false);
+      }
+
       const remaining = Math.max(0, Math.ceil(WHACK_DURATION_SEC - elapsedTotal));
       if (remaining !== lastSecReported) {
         lastSecReported = remaining;
@@ -400,26 +474,38 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
         if (remaining <= 0) {
           finishedRef.current = true;
           playSoundEffect('finish', mutedRef.current);
-          onFinishRef.current({
-            score: currentScore,
-            summary: `45초 동안 3D 슬라임 ${caughtCount}마리를 팡팡 잡았어요!`,
-          });
+          const finalScore = currentScore;
+          const finalCaught = caughtCount;
+          timers.setTimeout(() => {
+            onFinishRef.current({
+              score: finalScore,
+              summary: `45초 동안 3D 슬라임 ${finalCaught}마리를 팡팡 잡았어요!`,
+            });
+          }, 180);
           return;
         }
       }
 
-      // 새 슬라임 팝업 스폰
+      // 새 슬라임 팝업 스폰 (초반 4.5초 오프닝 훅 동안은 폭탄 0%, 보너스/쉬운 슬라임 연속 등장!)
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
         const inactive = holes.filter((h) => !h.active && h.squishTimer <= 0);
         if (inactive.length > 0) {
           const picked = inactive[Math.floor(Math.random() * inactive.length)];
           const roll = Math.random();
-          picked.kind = roll < 0.16 ? 'bomb' : roll < 0.34 ? 'king' : 'slime';
+          if (elapsedTotal < OPENING_HOOK_SEC) {
+            picked.kind = roll < 0.42 ? 'king' : 'slime';
+            picked.stayLeft = 1.85;
+          } else {
+            picked.kind = roll < 0.16 ? 'bomb' : roll < 0.34 ? 'king' : 'slime';
+            picked.stayLeft = Math.max(0.75, (1.55 - elapsedTotal * 0.012) / tuning.speedMult);
+          }
           picked.active = true;
-          picked.stayLeft = Math.max(0.85, 1.55 - elapsedTotal * 0.012);
         }
-        spawnTimer = Math.max(0.36, 0.72 - elapsedTotal * 0.006);
+        spawnTimer =
+          elapsedTotal < OPENING_HOOK_SEC
+            ? 0.34
+            : Math.max(0.3, (0.72 - elapsedTotal * 0.006) * tuning.spawnMult);
       }
 
       // 구멍별 슬라임 위치/스쿼시 업데이트
@@ -437,7 +523,7 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
 
         if (h.squishTimer > 0) {
           h.squishTimer = Math.max(0, h.squishTimer - dt);
-          activeMesh.scale.set(1.35, 0.35, 1.35);
+          activeMesh.scale.set(1.38, 0.34, 1.38);
           activeMesh.position.y = 0.05;
           if (h.squishTimer === 0) {
             h.active = false;
@@ -460,28 +546,10 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
       cheerRig.rightArmPivot.rotation.z = Math.sin(elapsedTotal * 6) * 0.4 + 0.8;
       cheerRig.leftArmPivot.rotation.z = -Math.sin(elapsedTotal * 6) * 0.4 - 0.8;
 
-      // 별 파티클 업데이트
-      if (burstLife > 0) {
-        burstLife = Math.max(0, burstLife - dt * 2.8);
-        const p = 1 - burstLife;
-        burstStars.forEach(({ mesh, dir }) => {
-          mesh.visible = true;
-          mesh.position.copy(dir).multiplyScalar(p * 1.35);
-          mesh.scale.setScalar(Math.max(0.01, burstLife));
-        });
-      } else {
-        burstStars.forEach(({ mesh }) => {
-          mesh.visible = false;
-        });
-      }
-
-      shake *= Math.exp(-12 * dt);
-      camera.position.set(
-        baseCamPos.x + (Math.random() - 0.5) * shake,
-        baseCamPos.y + (Math.random() - 0.5) * shake,
-        baseCamPos.z,
-      );
-      camera.lookAt(0, 0.3, 0);
+      hitFlash.update(dt);
+      particles.update(dt);
+      cinemachine.setTargetFov(isFever ? 46 : 42);
+      cinemachine.update(dt, { x: 0, y: 0 });
 
       renderer.render(scene, camera);
       rafId = requestAnimationFrame(animate);
@@ -491,8 +559,11 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
 
     return () => {
       cancelAnimationFrame(rafId);
+      timers.clearAll();
+      setBgmTempoMultiplier(1.0);
       cheerRig.cancelFaceLoad();
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
+      particles.dispose();
       detachResize();
       disposeObject3D(scene);
       renderer.dispose();
@@ -500,30 +571,44 @@ export function SoloWhack3D({ student, muted, onFinish }: SoloGameProps) {
         container.removeChild(renderer.domElement);
       }
     };
-  }, [student]);
+  }, [student, tuning.speedMult, tuning.spawnMult]);
 
   return (
-    <div className="relative flex min-h-0 flex-1 overflow-hidden rounded-[22px] border-[3px] border-[#1e293b] bg-[#ECFDF5] select-none">
-      {/* 상단 반투명 오버레이 HUD */}
-      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 flex flex-wrap items-center justify-between gap-2">
-        <span
-          key={hitNotice}
-          className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-white/85 px-3.5 py-1 text-base text-[#4ADE80] backdrop-blur-xs sm:text-lg"
-        >
-          {hitNotice}
-        </span>
-        <div className="flex items-center gap-2 tabular-nums">
-          {combo >= 3 && (
-            <span className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-3 py-0.5 text-sm text-white">
-              {combo} COMBO!
+    <div
+      className={`relative flex min-h-0 flex-1 overflow-hidden rounded-[22px] border-[3px] border-[#1e293b] bg-[#ECFDF5] select-none ${
+        fever ? 'fever-rainbow-frame' : ''
+      }`}
+    >
+      {/* 상단 반투명 오버레이 HUD + 피버 게이지 */}
+      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span
+            key={hitNotice}
+            className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-white/85 px-3.5 py-1 text-base text-[#4ADE80] backdrop-blur-xs sm:text-lg"
+          >
+            {hitNotice}
+          </span>
+          <div className="flex items-center gap-2 tabular-nums">
+            {combo >= 3 && (
+              <span className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-3 py-0.5 text-sm text-white">
+                {combo} COMBO!
+              </span>
+            )}
+            <span className="font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-white/85 px-3.5 py-0.5 text-2xl text-[#FACC15] backdrop-blur-xs">
+              {score}
             </span>
-          )}
-          <span className="font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-white/85 px-3.5 py-0.5 text-2xl text-[#FACC15] backdrop-blur-xs">
-            {score}
-          </span>
-          <span className="font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#38BDF8] px-3 py-0.5 text-xl text-white">
-            {timeLeft}초
-          </span>
+            <span className="font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#38BDF8] px-3 py-0.5 text-xl text-white">
+              {timeLeft}초
+            </span>
+          </div>
+        </div>
+        <div className="flex justify-center">
+          <SoloFeverBar
+            combo={combo}
+            threshold={FEVER_COMBO_THRESHOLD}
+            feverActive={fever}
+            openingHookActive={openingHook}
+          />
         </div>
       </div>
 

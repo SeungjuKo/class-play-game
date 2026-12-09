@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Clock, Flame, Star } from 'lucide-react';
+import { Clock, Star } from 'lucide-react';
 import { getStudentEquipment } from '../../domain/shopCatalog';
 import {
   playCollectSfx,
+  playFeverStingerSfx,
   playHitSfx,
   playJumpSfx,
   playSoundEffect,
@@ -19,12 +20,15 @@ import {
 import {
   attachResponsiveResize,
   CinemachineRig,
+  createManagedTimerBag,
   HitFlashManager,
   RigidBodyWorld,
   setupToyEnvironment,
   SpringScalar,
   ToyParticleSystem,
+  triggerHaptic,
 } from '../gameEngine/toyEngine3d';
+import { SoloFeverBar } from './SoloFeverBar';
 import { getDifficultyTuning, type SoloGameProps } from './SoloRunner3D';
 import {
   TouchGuideOverlay,
@@ -41,6 +45,13 @@ interface JellyBot {
   color: string;
   isKing: boolean;
   knockedOut: boolean;
+}
+
+interface PowerOrb {
+  mesh: THREE.Group;
+  x: number;
+  z: number;
+  collected: boolean;
 }
 
 interface BumperPopup {
@@ -72,6 +83,7 @@ export function SoloBumper3D({
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
   const [fever, setFever] = useState(false);
+  const [openingHook, setOpeningHook] = useState(true);
   const [timeLeft, setTimeLeft] = useState(TOTAL_SEC);
   const [popups, setPopups] = useState<BumperPopup[]>([]);
   const [joystickUi, setJoystickUi] = useState<FloatingJoystickState>({
@@ -85,6 +97,7 @@ export function SoloBumper3D({
   const spawnRippleRef = useRef(spawnRipple);
   spawnRippleRef.current = spawnRipple;
 
+  const timersRef = useRef(createManagedTimerBag());
   const startedRef = useRef(false);
   const keysRef = useRef({ left: false, right: false, up: false, down: false });
   const joystickDirRef = useRef<{ x: number; z: number } | null>(null);
@@ -106,7 +119,7 @@ export function SoloBumper3D({
     const id = popupIdRef.current++;
     const xPct = Math.max(15, Math.min(85, ((worldX + ARENA_RADIUS) / (ARENA_RADIUS * 2)) * 100));
     setPopups((prev) => [...prev.slice(-5), { id, text, xPct, comboLevel }]);
-    window.setTimeout(() => {
+    timersRef.current.setTimeout(() => {
       setPopups((prev) => prev.filter((p) => p.id !== id));
     }, 820);
   };
@@ -172,7 +185,10 @@ export function SoloBumper3D({
     const container = containerRef.current;
     if (!container) return;
 
+    const timers = createManagedTimerBag();
+    timersRef.current = timers;
     finishedRef.current = false;
+    setOpeningHook(true);
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
@@ -314,6 +330,46 @@ export function SoloBumper3D({
       spawnBot(i === 3);
     }
 
+    // 오프닝 황금 훅(0~4.8초): 시작 직후 경기장 중앙 부근에 보너스 스타/파워 오브 3개 즉시 배치!
+    const powerOrbs: PowerOrb[] = [];
+    let orbRespawnTimer = 8.5;
+
+    const spawnPowerOrbAt = (ox: number, oz: number) => {
+      const orbGroup = new THREE.Group();
+      const starCore = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.42),
+        makeStandardMat('#FACC15', {
+          roughness: 0.18,
+          metalness: 0.4,
+          emissive: '#F59E0B',
+          emissiveIntensity: 0.55,
+        }),
+      );
+      starCore.castShadow = true;
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.56, 0.055, 8, 22),
+        makeStandardMat('#38BDF8', {
+          emissive: '#38BDF8',
+          emissiveIntensity: 0.5,
+          roughness: 0.2,
+        }),
+      );
+      halo.rotation.x = Math.PI / 2;
+      orbGroup.add(starCore, halo);
+      orbGroup.position.set(ox, 0.72, oz);
+      scene.add(orbGroup);
+      powerOrbs.push({ mesh: orbGroup, x: ox, z: oz, collected: false });
+    };
+
+    const openingOrbCoords: Array<[number, number]> = [
+      [0, -1.45],
+      [-1.3, 0.9],
+      [1.3, 0.9],
+    ];
+    for (const [ox, oz] of openingOrbCoords) {
+      spawnPowerOrbAt(ox, oz);
+    }
+
     // 플로팅 가상 조이스틱 (누른 자리에 생성되어 360° 이동, 손을 떼면 폭풍 대시 발동!)
     const onPointerDown = (e: PointerEvent) => {
       e.preventDefault();
@@ -372,6 +428,7 @@ export function SoloBumper3D({
     let currentCombo = 0;
     let ringOuts = 0;
     let isFeverActive = false;
+    let isOpeningHook = true;
     let hitStopSec = 0;
     let exprTimer = 0;
     let elapsedTotal = 0;
@@ -391,8 +448,9 @@ export function SoloBumper3D({
           ['#FACC15', '#38BDF8', '#F472B6', '#4ADE80'],
           24,
         );
-        pushPopup('GIANT FEVER x2!', px, currentCombo);
-        playSoundEffect('boost', mutedRef.current);
+        pushPopup('자이언트 피버 x2!', px, currentCombo);
+        playFeverStingerSfx(mutedRef.current);
+        triggerHaptic('fever');
       }
     };
 
@@ -423,6 +481,10 @@ export function SoloBumper3D({
         for (let i = 0; i < bots.length; i += 1) {
           bots[i].mesh.position.y = Math.abs(Math.sin(t * 4 + i)) * 0.22;
         }
+        for (let oi = 0; oi < powerOrbs.length; oi += 1) {
+          powerOrbs[oi].mesh.rotation.y = t * 2.8 + oi;
+          powerOrbs[oi].mesh.position.y = 0.72 + Math.sin(t * 4.5 + oi) * 0.12;
+        }
         cinemachine.update(dt, { x: 0, y: 0.5, z: 0 });
         renderer.render(scene, camera);
         return;
@@ -436,6 +498,10 @@ export function SoloBumper3D({
       }
 
       elapsedTotal += dt;
+      if (isOpeningHook && elapsedTotal >= 4.8) {
+        isOpeningHook = false;
+        setOpeningHook(false);
+      }
       const remain = Math.max(0, Math.ceil(TOTAL_SEC - elapsedTotal));
       if (remain !== lastSecReported) {
         lastSecReported = remain;
@@ -524,6 +590,52 @@ export function SoloBumper3D({
         }
       }
 
+      // 보너스 스타 / 파워 오브 회전·획득 & 주기적 보충
+      orbRespawnTimer -= dt;
+      if (orbRespawnTimer <= 0) {
+        orbRespawnTimer = 8.5;
+        if (powerOrbs.length < 2) {
+          const ang = Math.random() * Math.PI * 2;
+          const rad = 1.2 + Math.random() * 1.4;
+          spawnPowerOrbAt(Math.cos(ang) * rad, Math.sin(ang) * rad);
+        }
+      }
+
+      for (let oi = powerOrbs.length - 1; oi >= 0; oi -= 1) {
+        const orb = powerOrbs[oi];
+        orb.mesh.rotation.y += dt * 3.4;
+        orb.mesh.position.y = 0.72 + Math.sin(t * 5 + oi) * 0.12;
+        if (!orb.collected && Math.hypot(orb.x - px, orb.z - pz) < 1.15) {
+          orb.collected = true;
+          currentCombo += 1;
+          const gained = 25 * (isFeverActive ? 2 : 1);
+          currentScore += gained;
+          setScore(currentScore);
+          setCombo(currentCombo);
+
+          hitFlash.trigger(rig.root, 0.08);
+          scaleSpring.impulse(2.1);
+          cinemachine.addTrauma(0.26);
+          particles.spawnBurst(
+            new THREE.Vector3(orb.x, 0.75, orb.z),
+            ['#FACC15', '#38BDF8', '#FFFFFF'],
+            20,
+          );
+          pushPopup(
+            currentCombo >= 3 ? `파워 x${currentCombo}! +${gained}` : `파워 스타! +${gained}`,
+            orb.x,
+            currentCombo,
+          );
+          playCollectSfx(currentCombo, mutedRef.current);
+          triggerHaptic('collect');
+          if (currentCombo >= 5) setFeverState(true);
+
+          scene.remove(orb.mesh);
+          disposeObject3D(orb.mesh);
+          powerOrbs.splice(oi, 1);
+        }
+      }
+
       // 젤리 봇 AI + 플레이어 충돌 넉백 + 장외 RING OUT 판정!
       for (let i = bots.length - 1; i >= 0; i -= 1) {
         const b = bots[i];
@@ -565,6 +677,7 @@ export function SoloBumper3D({
             14,
           );
           playHitSfx(mutedRef.current);
+          triggerHaptic('hit');
           exprTimer = 0.4;
         }
 
@@ -592,11 +705,12 @@ export function SoloBumper3D({
             24,
           );
           pushPopup(
-            b.isKing ? `KING OUT! +${gained}` : `RING OUT! +${gained}`,
+            b.isKing ? `킹 장외! +${gained}` : `장외 아웃! +${gained}`,
             b.x,
             currentCombo,
           );
           playCollectSfx(currentCombo, mutedRef.current);
+          triggerHaptic('collect');
           if (currentCombo >= 5) setFeverState(true);
 
           bots.splice(i, 1);
@@ -633,6 +747,7 @@ export function SoloBumper3D({
     const detachResize = attachResponsiveResize(container, camera, renderer);
 
     return () => {
+      timers.clearAll();
       cancelAnimationFrame(rafId);
       rig.cancelFaceLoad();
       particles.dispose();
@@ -657,14 +772,12 @@ export function SoloBumper3D({
     >
       {/* 상단 반투명 오버레이 HUD */}
       <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          {fever && (
-            <span className="animate-pop-in font-hud game-text-3d-sm inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-3 py-0.5 text-sm text-white">
-              <Flame className="h-4 w-4 fill-[#EF4444] text-[#1e293b]" aria-hidden="true" />
-              <span>GIANT FEVER x2!</span>
-            </span>
-          )}
-        </div>
+        <SoloFeverBar
+          combo={combo}
+          feverActive={fever}
+          openingHookActive={started && openingHook}
+          rescueHint={false}
+        />
 
         <div className="flex items-center gap-2 tabular-nums">
           {combo >= 2 && (

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Clock, Flame, Heart, Star } from 'lucide-react';
+import { Clock, Heart, Star } from 'lucide-react';
 import {
   playCollectSfx,
+  playFeverStingerSfx,
   playGameOverSfx,
   playHitSfx,
   playSoundEffect,
@@ -14,14 +15,25 @@ import { disposeObject3D, makeStandardMat } from '../avatar3d/avatarBuilder';
 import {
   attachResponsiveResize,
   CinemachineRig,
+  createManagedTimerBag,
+  createRescueHeartMesh,
+  HitFlashManager,
   RigidBodyWorld,
   setupToyEnvironment,
   ToyParticleSystem,
+  triggerHaptic,
 } from '../gameEngine/toyEngine3d';
+import { SoloFeverBar } from './SoloFeverBar';
 import { getDifficultyTuning, type SoloGameProps } from './SoloRunner3D';
 import { TouchGuideOverlay, useTouchFeedback } from './TouchGuideOverlay';
 
-type FruitKind = 'watermelon' | 'pineapple' | 'strawberry' | 'rainbow-star' | 'bomb';
+type FruitKind =
+  | 'watermelon'
+  | 'pineapple'
+  | 'strawberry'
+  | 'rainbow-star'
+  | 'bomb'
+  | 'rescue-heart';
 
 interface FlyingFruit {
   kind: FruitKind;
@@ -186,10 +198,13 @@ export function SoloFruit3D({
   const [hearts, setHearts] = useState(3);
   const [combo, setCombo] = useState(0);
   const [fever, setFever] = useState(false);
+  const [openingHook, setOpeningHook] = useState(true);
+  const [rescueHint, setRescueHint] = useState(false);
   const [timeLeft, setTimeLeft] = useState(TOTAL_SEC);
   const [popups, setPopups] = useState<FruitPopup[]>([]);
   const { showGuide, dismissGuide } = useTouchFeedback(true);
 
+  const timersRef = useRef(createManagedTimerBag());
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
   const onFinishRef = useRef(onFinish);
@@ -203,7 +218,7 @@ export function SoloFruit3D({
     const id = popupIdRef.current++;
     const xPct = Math.max(16, Math.min(84, ((worldX + 4.5) / 9) * 100));
     setPopups((prev) => [...prev.slice(-5), { id, text, xPct, isHit }]);
-    window.setTimeout(() => {
+    timersRef.current.setTimeout(() => {
       setPopups((prev) => prev.filter((p) => p.id !== id));
     }, 760);
   };
@@ -213,6 +228,11 @@ export function SoloFruit3D({
     const trailCanvas = trailCanvasRef.current;
     if (!container || !trailCanvas) return;
 
+    const timers = createManagedTimerBag();
+    timersRef.current = timers;
+    finishedRef.current = false;
+    setOpeningHook(true);
+    setRescueHint(false);
     startBgm('cake', mutedRef.current);
 
     let renderer: THREE.WebGLRenderer;
@@ -253,6 +273,7 @@ export function SoloFruit3D({
 
     const physicsWorld = new RigidBodyWorld(scene);
     const particles = new ToyParticleSystem(scene, physicsWorld);
+    const hitFlash = new HitFlashManager();
 
     const fruits: FlyingFruit[] = [];
     const trail: TrailPoint[] = [];
@@ -262,20 +283,81 @@ export function SoloFruit3D({
     let currentCombo = 0;
     let slicedCount = 0;
     let isFever = false;
-    let spawnTimer = 0.35;
+    let isOpeningHook = true;
+    let openingTrioSpawned = false;
+    let rescueCount = 0;
+    let rescueCooldown = 0;
+    let hasActiveRescue = false;
+    let spawnTimer = 0.4;
     let elapsedTotal = 0;
     let lastSecReported = TOTAL_SEC;
 
+    const spawnOpeningTrio = () => {
+      const trioSpecs: Array<{
+        kind: Exclude<FruitKind, 'bomb' | 'rescue-heart'>;
+        startX: number;
+        vx: number;
+        vy: number;
+        juiceColor: string;
+        points: number;
+      }> = [
+        { kind: 'watermelon', startX: -1.85, vx: 0.62, vy: 11.5, juiceColor: '#EF4444', points: 15 },
+        { kind: 'rainbow-star', startX: 0, vx: 0, vy: 12.0, juiceColor: '#38BDF8', points: 40 },
+        { kind: 'pineapple', startX: 1.85, vx: -0.62, vy: 11.5, juiceColor: '#FACC15', points: 15 },
+      ];
+      for (const spec of trioSpecs) {
+        const mesh = createFruitMesh(spec.kind);
+        mesh.scale.setScalar(1.18);
+        mesh.position.set(spec.startX, -1.8, 0);
+        scene.add(mesh);
+        fruits.push({
+          kind: spec.kind,
+          mesh,
+          vx: spec.vx,
+          vy: spec.vy,
+          rx: (Math.random() - 0.5) * 3.2,
+          ry: (Math.random() - 0.5) * 3.2,
+          sliced: false,
+          juiceColor: spec.juiceColor,
+          points: spec.points,
+        });
+      }
+    };
+
+    const spawnRescueHeart = () => {
+      const mesh = createRescueHeartMesh();
+      mesh.scale.setScalar(1.25);
+      const startX = (Math.random() - 0.5) * 2.2;
+      mesh.position.set(startX, -1.8, 0.25);
+      scene.add(mesh);
+      fruits.push({
+        kind: 'rescue-heart',
+        mesh,
+        vx: -startX * 0.25,
+        vy: 11.4,
+        rx: 0,
+        ry: 3.4,
+        sliced: false,
+        juiceColor: '#FB7185',
+        points: 0,
+      });
+      hasActiveRescue = true;
+      rescueCount += 1;
+      rescueCooldown = 9.5;
+      setRescueHint(true);
+    };
+
     const spawnFruit = () => {
+      const inOpening = elapsedTotal < 4.8;
       const roll = Math.random();
       const kind: FruitKind =
-        roll < 0.13
+        !inOpening && roll < 0.13
           ? 'bomb'
-          : roll < 0.25
+          : roll < (inOpening ? 0.28 : 0.25)
             ? 'rainbow-star'
-            : roll < 0.5
+            : roll < 0.52
               ? 'watermelon'
-              : roll < 0.75
+              : roll < 0.76
                 ? 'pineapple'
                 : 'strawberry';
       const juiceColor =
@@ -288,7 +370,11 @@ export function SoloFruit3D({
               : '#38BDF8';
       const points = kind === 'rainbow-star' ? 40 : 15;
       const mesh = createFruitMesh(kind);
-      const startX = -3.4 + Math.random() * 6.8;
+      if (inOpening) {
+        mesh.scale.setScalar(1.12);
+      }
+      const spread = inOpening ? 2.6 : 3.4;
+      const startX = -spread + Math.random() * (spread * 2);
       mesh.position.set(startX, -1.8, (Math.random() - 0.5) * 0.8);
       scene.add(mesh);
 
@@ -296,7 +382,7 @@ export function SoloFruit3D({
         kind,
         mesh,
         vx: -startX * (0.28 + Math.random() * 0.22),
-        vy: 10.6 + Math.random() * 2.8,
+        vy: 10.6 + Math.random() * 2.6,
         rx: (Math.random() - 0.5) * 4,
         ry: (Math.random() - 0.5) * 4,
         sliced: false,
@@ -347,9 +433,30 @@ export function SoloFruit3D({
         projVec.copy(f.mesh.position).project(camera);
         const fx = (projVec.x * 0.5 + 0.5) * rect.width;
         const fy = (-projVec.y * 0.5 + 0.5) * rect.height;
-        const hitRadius = f.kind === 'bomb' ? 52 : 82;
+        const hitRadius = f.kind === 'bomb' ? 52 : f.kind === 'rescue-heart' ? 94 : 82;
         if (distToSegment(fx, fy, ax, ay, sx, sy) < hitRadius) {
           f.sliced = true;
+
+          if (f.kind === 'rescue-heart') {
+            hasActiveRescue = false;
+            setRescueHint(false);
+            currentHearts = Math.min(3, currentHearts + 1);
+            setHearts(currentHearts);
+            hitStopSec = Math.max(hitStopSec, 0.032);
+            cinemachine.addTrauma(0.32);
+            particles.spawnBurst(
+              f.mesh.position.clone(),
+              ['#FB7185', '#FACC15', '#FFFFFF'],
+              22,
+            );
+            pushPopup('하트 회복!', f.mesh.position.x);
+            playSoundEffect('correct', mutedRef.current);
+            triggerHaptic('fever');
+            scene.remove(f.mesh);
+            disposeObject3D(f.mesh);
+            fruits.splice(i, 1);
+            continue;
+          }
 
           if (f.kind === 'bomb') {
             currentHearts -= 1;
@@ -359,12 +466,16 @@ export function SoloFruit3D({
             setFever(false);
             setCombo(0);
             setHearts(currentHearts);
+            if (currentHearts === 1 && rescueCount < 2 && rescueCooldown <= 0) {
+              rescueCooldown = 0.9;
+            }
             setBgmTempoMultiplier(1.0);
             cinemachine.addTrauma(0.88);
             hitStopSec = 0.05;
             particles.spawnBurst(f.mesh.position.clone(), ['#EF4444', '#1E293B', '#FACC15'], 24);
-            pushPopup('앗! 폭탄! -1♥', f.mesh.position.x, true);
+            pushPopup('앗! 폭탄! 하트 -1', f.mesh.position.x, true);
             playHitSfx(mutedRef.current);
+            triggerHaptic('hit');
             scene.remove(f.mesh);
             disposeObject3D(f.mesh);
             fruits.splice(i, 1);
@@ -374,7 +485,7 @@ export function SoloFruit3D({
               setBgmTempoMultiplier(1.0);
               stopBgm();
               playGameOverSfx(mutedRef.current);
-              window.setTimeout(() => {
+              timers.setTimeout(() => {
                 onFinishRef.current({
                   score: currentScore,
                   summary: `과일 ${slicedCount}개 싹둑 베기 성공! · ${currentScore}점`,
@@ -390,10 +501,15 @@ export function SoloFruit3D({
           slicedInThisMove += 1;
           swipeMultiCount += 1;
           setCombo(currentCombo);
-          if (currentCombo >= 5 && !isFever) {
+          const enteredFever = currentCombo >= 5 && !isFever;
+          if (enteredFever) {
             isFever = true;
             setFever(true);
             setBgmTempoMultiplier(1.16);
+            playFeverStingerSfx(mutedRef.current);
+            triggerHaptic('fever');
+          } else {
+            triggerHaptic('collect');
           }
           const multiBonus = swipeMultiCount >= 2 ? swipeMultiCount * 10 : 0;
           const gained = (f.points + multiBonus) * (isFever ? 2 : 1);
@@ -403,13 +519,14 @@ export function SoloFruit3D({
           cinemachine.addTrauma(f.kind === 'rainbow-star' ? 0.5 : 0.26);
 
           for (const side of [-1, 1]) {
-            const half = new THREE.Mesh(
+            const halfMesh = new THREE.Mesh(
               new THREE.SphereGeometry(0.48, 12, 10, 0, Math.PI),
               makeStandardMat(f.juiceColor, { roughness: 0.3 }),
             );
-            half.position.copy(f.mesh.position);
-            scene.add(half);
-            physicsWorld.launchKnockback(half, {
+            halfMesh.position.copy(f.mesh.position);
+            scene.add(halfMesh);
+            hitFlash.trigger(halfMesh, 0.07);
+            physicsWorld.launchKnockback(halfMesh, {
               vx: side * (3.5 + Math.random() * 2.4),
               vy: 4.8 + Math.random() * 2,
               vz: (Math.random() - 0.5) * 2,
@@ -422,11 +539,13 @@ export function SoloFruit3D({
             22,
           );
           pushPopup(
-            f.kind === 'rainbow-star'
-              ? `STAR SLASH! +${gained}`
-              : swipeMultiCount >= 2
-                ? `${swipeMultiCount}연속 싹둑! +${gained}`
-                : `싹둑! +${gained}`,
+            enteredFever
+              ? `피버 x2! +${gained}`
+              : f.kind === 'rainbow-star'
+                ? `스타 베기! +${gained}`
+                : swipeMultiCount >= 2
+                  ? `${swipeMultiCount}연속 싹둑! +${gained}`
+                  : `싹둑! +${gained}`,
             f.mesh.position.x,
           );
           playCollectSfx(currentCombo, mutedRef.current);
@@ -464,6 +583,7 @@ export function SoloFruit3D({
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
     window.addEventListener('resize', syncTrailSize);
 
     const detachResize = attachResponsiveResize(container, camera, renderer);
@@ -476,6 +596,7 @@ export function SoloFruit3D({
       rafId = window.requestAnimationFrame(animate);
       const rawDt = Math.min(0.05, (now - prevNow) / 1000);
       prevNow = now;
+      hitFlash.update(rawDt);
       if (hitStopSec > 0) {
         hitStopSec = Math.max(0, hitStopSec - rawDt);
         cinemachine.update(rawDt, { x: 0, y: 0 });
@@ -485,6 +606,16 @@ export function SoloFruit3D({
       const dt = rawDt;
 
       elapsedTotal += dt;
+      if (isOpeningHook && elapsedTotal >= 4.8) {
+        isOpeningHook = false;
+        setOpeningHook(false);
+      }
+      if (rescueCooldown > 0) {
+        rescueCooldown = Math.max(0, rescueCooldown - dt);
+      }
+      if (currentHearts === 1 && !hasActiveRescue && rescueCount < 2 && rescueCooldown <= 0) {
+        spawnRescueHeart();
+      }
       const remain = Math.max(0, Math.ceil(TOTAL_SEC - elapsedTotal));
       if (remain !== lastSecReported) {
         lastSecReported = remain;
@@ -504,13 +635,27 @@ export function SoloFruit3D({
 
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
-        // 피버 타임에는 과일 분수 웨이브(3~4개 동시 솟구침)!
-        const count = isFever ? (Math.random() < 0.5 ? 4 : 3) : Math.random() < 0.55 ? 2 : 1;
-        for (let k = 0; k < count; k += 1) spawnFruit();
-        spawnTimer = Math.max(
-          isFever ? 0.42 : 0.34,
-          (isFever ? 0.62 : 0.82 - elapsedTotal * 0.006) * tuning.spawnMult,
-        );
+        if (!openingTrioSpawned) {
+          openingTrioSpawned = true;
+          spawnOpeningTrio();
+          spawnTimer = 1.05;
+        } else {
+          // 피버 타임에는 과일 분수 웨이브(3~4개 동시 솟구침)!
+          const count = isFever
+            ? Math.random() < 0.5
+              ? 4
+              : 3
+            : elapsedTotal < 4.8
+              ? 2
+              : Math.random() < 0.55
+                ? 2
+                : 1;
+          for (let k = 0; k < count; k += 1) spawnFruit();
+          spawnTimer = Math.max(
+            isFever ? 0.42 : 0.34,
+            (isFever ? 0.62 : 0.82 - elapsedTotal * 0.006) * tuning.spawnMult,
+          );
+        }
       }
 
       for (let i = fruits.length - 1; i >= 0; i -= 1) {
@@ -522,6 +667,10 @@ export function SoloFruit3D({
         f.mesh.rotation.y += f.ry * dt;
 
         if (f.mesh.position.y < -3.2) {
+          if (f.kind === 'rescue-heart') {
+            hasActiveRescue = false;
+            setRescueHint(false);
+          }
           scene.remove(f.mesh);
           disposeObject3D(f.mesh);
           fruits.splice(i, 1);
@@ -562,12 +711,14 @@ export function SoloFruit3D({
     rafId = window.requestAnimationFrame(animate);
 
     return () => {
+      timers.clearAll();
       window.cancelAnimationFrame(rafId);
       setBgmTempoMultiplier(1.0);
       stopBgm();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
       window.removeEventListener('resize', syncTrailSize);
       particles.dispose();
       detachResize();
@@ -594,13 +745,14 @@ export function SoloFruit3D({
               aria-hidden="true"
             />
           ))}
-          {fever && (
-            <span className="animate-pop-in font-hud game-text-3d-sm ml-1 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-2.5 py-0.5 text-xs text-white">
-              <Flame className="h-4 w-4 fill-[#EF4444] text-[#1e293b]" aria-hidden="true" />
-              <span>FEVER x2!</span>
-            </span>
-          )}
         </div>
+
+        <SoloFeverBar
+          combo={combo}
+          feverActive={fever}
+          openingHookActive={openingHook}
+          rescueHint={rescueHint}
+        />
         <div className="flex items-center gap-2 tabular-nums">
           {combo >= 2 && (
             <span className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#F472B6] px-3 py-0.5 text-sm text-white">

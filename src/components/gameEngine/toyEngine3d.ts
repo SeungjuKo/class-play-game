@@ -696,6 +696,115 @@ export class ToyParticleSystem {
 /**
  * 저사양 교실 태블릿 발열/프레임드랍 방지용 권장 DPR & 타이머 가방 유틸리티
  */
+// =============================================================================
+// 6-B. 저사양 교실 태블릿 동적 품질 제어 + 촉각 햅틱 + DDA 회복 하트 메시
+// =============================================================================
+export type HapticPatternKind = 'tap' | 'collect' | 'hit' | 'heavy' | 'fever';
+
+const HAPTIC_PATTERNS: Record<HapticPatternKind, number | number[]> = {
+  tap: 10,
+  collect: 14,
+  hit: 24,
+  heavy: [20, 28, 26],
+  fever: [16, 24, 36],
+};
+
+let lastHapticMs = 0;
+
+/** 갤럭시탭·안드로이드용 안전 촉각 피드백 (iPadOS/데스크톱에서는 조용히 무시) */
+export function triggerHaptic(kind: HapticPatternKind = 'tap'): void {
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') {
+    return;
+  }
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (now - lastHapticMs < 28) return;
+  lastHapticMs = now;
+  try {
+    navigator.vibrate(HAPTIC_PATTERNS[kind]);
+  } catch {
+    // 권한/브라우저 정책 제한 무시
+  }
+}
+
+/**
+ * 실시간 프레임 타임(dt)을 측정해 저사양 태블릿에서 자동으로 DPR(1.5 -> 1.0) 및
+ * 그림자 연산을 단계적 하향하는 동적 품질 컨트롤러 (히스테리시스 적용으로 깜빡임 0)
+ */
+export class AdaptiveQualityController {
+  private readonly renderer: THREE.WebGLRenderer;
+  private sampleSum = 0;
+  private sampleCount = 0;
+  private tier: 0 | 1 | 2 = 0; // 0: 기본, 1: DPR 1.0, 2: DPR 1.0 + 섀도우 OFF
+  private warmupSec = 0.6;
+
+  constructor(renderer: THREE.WebGLRenderer) {
+    this.renderer = renderer;
+  }
+
+  getRecommendedDpr(): number {
+    return this.tier >= 1 ? 1 : getRecommendedPixelRatio();
+  }
+
+  step(dt: number): void {
+    if (this.tier >= 2 || !Number.isFinite(dt) || dt <= 0 || dt > 0.25) return;
+    if (this.warmupSec > 0) {
+      this.warmupSec -= dt;
+      return;
+    }
+
+    this.sampleSum += dt;
+    this.sampleCount += 1;
+    if (this.sampleCount < 55) return;
+
+    const avgDt = this.sampleSum / this.sampleCount;
+    this.sampleSum = 0;
+    this.sampleCount = 0;
+
+    if (this.tier === 0 && avgDt > 0.0225) {
+      this.tier = 1;
+      this.renderer.setPixelRatio(1);
+    } else if (this.tier === 1 && avgDt > 0.0285) {
+      this.tier = 2;
+      if (this.renderer.shadowMap.enabled) {
+        this.renderer.shadowMap.enabled = false;
+      }
+    }
+  }
+}
+
+/** 하트 1개 위기 시 스폰되는 통통하고 반짝이는 3D 회복 하트(DDA 구제 아이템) */
+export function createRescueHeartMesh(): THREE.Group {
+  const group = new THREE.Group();
+  const heartMat = makeStandardMat('#FB7185', {
+    emissive: '#F43F5E',
+    emissiveIntensity: 0.45,
+    roughness: 0.24,
+    metalness: 0.12,
+  });
+
+  const leftLobe = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), heartMat);
+  leftLobe.position.set(-0.14, 0.16, 0);
+  const rightLobe = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), heartMat);
+  rightLobe.position.set(0.14, 0.16, 0);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.42, 14), heartMat);
+  tip.rotation.x = Math.PI;
+  tip.position.set(0, -0.06, 0);
+
+  const halo = new THREE.Mesh(
+    new THREE.TorusGeometry(0.46, 0.045, 8, 22),
+    makeStandardMat('#FACC15', {
+      emissive: '#FACC15',
+      emissiveIntensity: 0.55,
+      roughness: 0.2,
+    }),
+  );
+  halo.rotation.x = Math.PI / 2;
+  halo.position.y = -0.18;
+
+  group.add(leftLobe, rightLobe, tip, halo);
+  return group;
+}
+
 export function getRecommendedPixelRatio(): number {
   if (typeof window === 'undefined') return 1;
   const dpr = window.devicePixelRatio || 1;
@@ -766,12 +875,14 @@ export function attachResponsiveResize(
   camera: THREE.PerspectiveCamera,
   renderer: THREE.WebGLRenderer,
 ): () => void {
+  const quality = new AdaptiveQualityController(renderer);
+
   const syncSize = () => {
     const w = Math.max(300, container.clientWidth);
     const h = Math.max(300, container.clientHeight);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(getRecommendedPixelRatio());
+    renderer.setPixelRatio(quality.getRecommendedDpr());
     renderer.setSize(w, h, false);
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -786,7 +897,27 @@ export function attachResponsiveResize(
     ro.observe(container);
   }
 
+  // 초기 ~3.5초(210프레임) 패시브 FPS 측정으로 저사양 태블릿 자동 DPR/섀도우 최적화
+  let probeRaf = 0;
+  let probeFrames = 0;
+  let lastProbeMs = typeof performance !== 'undefined' ? performance.now() : 0;
+  const runProbe = (nowMs: number) => {
+    const dt = (nowMs - lastProbeMs) / 1000;
+    lastProbeMs = nowMs;
+    quality.step(dt);
+    probeFrames += 1;
+    if (probeFrames < 210) {
+      probeRaf = window.requestAnimationFrame(runProbe);
+    }
+  };
+  if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+    probeRaf = window.requestAnimationFrame(runProbe);
+  }
+
   return () => {
+    if (probeRaf) {
+      window.cancelAnimationFrame(probeRaf);
+    }
     window.removeEventListener('resize', syncSize);
     ro?.disconnect();
   };

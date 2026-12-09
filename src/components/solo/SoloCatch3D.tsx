@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Flame, Heart } from 'lucide-react';
+import { Heart } from 'lucide-react';
 import { getStudentEquipment } from '../../domain/shopCatalog';
 import {
   playCollectSfx,
+  playFeverStingerSfx,
   playGameOverSfx,
   playHitSfx,
   playSoundEffect,
@@ -20,16 +21,20 @@ import {
   attachResponsiveResize,
   CinemachineRig,
   createDizzyStarsRig,
+  createManagedTimerBag,
+  createRescueHeartMesh,
   HitFlashManager,
   RigidBodyWorld,
   setupToyEnvironment,
   SpringScalar,
   ToyParticleSystem,
+  triggerHaptic,
 } from '../gameEngine/toyEngine3d';
+import { SoloFeverBar } from './SoloFeverBar';
 import { getDifficultyTuning, type SoloGameProps } from './SoloRunner3D';
 import { TouchGuideOverlay, useTouchFeedback } from './TouchGuideOverlay';
 
-type DropKind = 'star' | 'gem' | 'heart' | 'spike';
+type DropKind = 'star' | 'gem' | 'rescue-heart' | 'spike';
 
 interface SkyDrop {
   kind: DropKind;
@@ -69,12 +74,15 @@ export function SoloCatch3D({
   const [hearts, setHearts] = useState<number>(3);
   const [combo, setCombo] = useState<number>(0);
   const [fever, setFever] = useState<boolean>(false);
+  const [openingHook, setOpeningHook] = useState<boolean>(true);
+  const [rescueHint, setRescueHint] = useState<boolean>(false);
   const [timeLeft, setTimeLeft] = useState<number>(CATCH_DURATION_SEC);
   const [popups, setPopups] = useState<CatchPopup[]>([]);
   const { showGuide, ripples, spawnRipple } = useTouchFeedback(true);
   const spawnRippleRef = useRef(spawnRipple);
   spawnRippleRef.current = spawnRipple;
 
+  const timersRef = useRef(createManagedTimerBag());
   const moveDirRef = useRef<number>(0);
   const targetXRef = useRef<number | null>(null);
   const isPointerDraggingRef = useRef<boolean>(false);
@@ -89,7 +97,7 @@ export function SoloCatch3D({
     const id = popupIdRef.current++;
     const xPct = Math.max(14, Math.min(86, ((worldX + ARENA_HALF_X) / (ARENA_HALF_X * 2)) * 100));
     setPopups((prev) => [...prev.slice(-5), { id, text, xPct, comboLevel, isHit }]);
-    window.setTimeout(() => {
+    timersRef.current.setTimeout(() => {
       setPopups((prev) => prev.filter((p) => p.id !== id));
     }, 780);
   };
@@ -137,7 +145,11 @@ export function SoloCatch3D({
     const container = containerRef.current;
     if (!container) return;
 
+    const timers = createManagedTimerBag();
+    timersRef.current = timers;
     finishedRef.current = false;
+    setOpeningHook(true);
+    setRescueHint(false);
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -206,12 +218,16 @@ export function SoloCatch3D({
     const tiltSpring = new SpringScalar(0, 180, 15);
 
     const drops: SkyDrop[] = [];
-    let spawnCooldown = 0.52;
+    let spawnCooldown = 0.72;
     let dustTimer = 0;
     let currentScore = 0;
     let currentHearts = 3;
     let streak = 0;
     let isFeverActive = false;
+    let isOpeningHook = true;
+    let rescueCount = 0;
+    let rescueCooldown = 0;
+    let hasActiveRescue = false;
     let caughtTotal = 0;
     let hitStopSec = 0;
     let comicSpinSec = 0;
@@ -219,6 +235,58 @@ export function SoloCatch3D({
     let activeExpr: 'happy' | 'hit' = 'happy';
     let elapsedTotal = 0;
     let lastSecReported = CATCH_DURATION_SEC;
+
+    const createStarMesh = () => {
+      const m = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.4),
+        makeStandardMat('#FACC15', {
+          metalness: 0.45,
+          roughness: 0.2,
+          emissive: '#F59E0B',
+          emissiveIntensity: 0.3,
+        }),
+      );
+      m.castShadow = true;
+      return m;
+    };
+
+    // 오프닝 황금 훅(0~4.8초): 중앙 근처로 떨어지는 황금 별 3연속 즉시 스폰!
+    const welcomeOffsets = [0, -0.55, 0.55];
+    for (let wi = 0; wi < welcomeOffsets.length; wi += 1) {
+      const starMesh = createStarMesh();
+      starMesh.position.set(welcomeOffsets[wi], 3.8 + wi * 1.35, 0);
+      scene.add(starMesh);
+      drops.push({
+        kind: 'star',
+        mesh: starMesh,
+        speedY: 2.7 * tuning.speedMult,
+        collected: false,
+      });
+    }
+
+    const spawnRescueHeart = () => {
+      const heartMesh = createRescueHeartMesh();
+      heartMesh.traverse((c) => {
+        if (c instanceof THREE.Mesh) c.castShadow = true;
+      });
+      const spawnX = THREE.MathUtils.clamp(
+        rig.root.position.x + (Math.random() - 0.5) * 2.0,
+        -ARENA_HALF_X + 0.6,
+        ARENA_HALF_X - 0.6,
+      );
+      heartMesh.position.set(spawnX, 6.2, 0);
+      scene.add(heartMesh);
+      drops.push({
+        kind: 'rescue-heart',
+        mesh: heartMesh,
+        speedY: 2.45,
+        collected: false,
+      });
+      hasActiveRescue = true;
+      rescueCount += 1;
+      rescueCooldown = 9.5;
+      setRescueHint(true);
+    };
 
     const setFeverState = (nextFever: boolean) => {
       if (isFeverActive === nextFever) return;
@@ -234,33 +302,28 @@ export function SoloCatch3D({
           ['#FACC15', '#38BDF8', '#F472B6', '#4ADE80'],
           24,
         );
-        pushPopup('FEVER! 무적 x2!', rig.root.position.x, streak);
-        playSoundEffect('boost', mutedRef.current);
+        pushPopup('피버 무적 x2!', rig.root.position.x, streak);
+        playFeverStingerSfx(mutedRef.current);
+        triggerHaptic('fever');
       }
     };
 
     const spawnDrop = () => {
+      const inOpening = elapsedTotal < 4.8;
       const roll = Math.random();
-      const kind: DropKind =
-        roll < 0.2
+      const kind: DropKind = inOpening
+        ? roll < 0.35
+          ? 'gem'
+          : 'star'
+        : roll < 0.22
           ? 'spike'
-          : roll < 0.28 && currentHearts < 3
-            ? 'heart'
-            : roll < 0.48
-              ? 'gem'
-              : 'star';
+          : roll < 0.48
+            ? 'gem'
+            : 'star';
 
       let mesh: THREE.Object3D;
       if (kind === 'star') {
-        mesh = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.38),
-          makeStandardMat('#FACC15', {
-            metalness: 0.45,
-            roughness: 0.22,
-            emissive: '#F59E0B',
-            emissiveIntensity: 0.25,
-          }),
-        );
+        mesh = createStarMesh();
       } else if (kind === 'gem') {
         mesh = new THREE.Mesh(
           new THREE.IcosahedronGeometry(0.36),
@@ -271,15 +334,6 @@ export function SoloCatch3D({
             emissiveIntensity: 0.3,
           }),
         );
-      } else if (kind === 'heart') {
-        mesh = new THREE.Mesh(
-          new THREE.SphereGeometry(0.33, 14, 14),
-          makeStandardMat('#F43F5E', {
-            roughness: 0.25,
-            emissive: '#FB7185',
-            emissiveIntensity: 0.3,
-          }),
-        );
       } else {
         mesh = new THREE.Mesh(
           new THREE.DodecahedronGeometry(0.38),
@@ -287,7 +341,8 @@ export function SoloCatch3D({
         );
       }
 
-      const x = (Math.random() * 2 - 1) * (ARENA_HALF_X - 0.3);
+      const spread = inOpening ? 2.3 : ARENA_HALF_X - 0.3;
+      const x = (Math.random() * 2 - 1) * spread;
       mesh.castShadow = true;
       mesh.position.set(x, 6.4, 0);
       scene.add(mesh);
@@ -382,6 +437,16 @@ export function SoloCatch3D({
 
       const dt = rawDt;
       elapsedTotal += dt;
+      if (isOpeningHook && elapsedTotal >= 4.8) {
+        isOpeningHook = false;
+        setOpeningHook(false);
+      }
+      if (rescueCooldown > 0) {
+        rescueCooldown = Math.max(0, rescueCooldown - dt);
+      }
+      if (currentHearts === 1 && !hasActiveRescue && rescueCount < 2 && rescueCooldown <= 0) {
+        spawnRescueHeart();
+      }
 
       const remaining = Math.max(0, Math.ceil(CATCH_DURATION_SEC - elapsedTotal));
       if (remaining !== lastSecReported) {
@@ -461,11 +526,13 @@ export function SoloCatch3D({
         const d = drops[i];
         d.mesh.position.y -= d.speedY * dt;
         d.mesh.rotation.y += dt * 3.0;
-        d.mesh.rotation.x += dt * 1.5;
+        if (d.kind !== 'rescue-heart') {
+          d.mesh.rotation.x += dt * 1.5;
+        }
 
         const dx = Math.abs(d.mesh.position.x - rig.root.position.x);
         const dy = Math.abs(d.mesh.position.y - 1.35);
-        const hitRadius = d.kind === 'spike' ? 0.78 : 1.02;
+        const hitRadius = d.kind === 'spike' ? 0.78 : d.kind === 'rescue-heart' ? 1.15 : 1.02;
 
         if (!d.collected && dx < hitRadius && dy < hitRadius) {
           d.collected = true;
@@ -483,8 +550,9 @@ export function SoloCatch3D({
                 vz: -6,
               });
               particles.spawnBurst(d.mesh.position.clone(), ['#FACC15', '#FFFFFF'], 18);
-              pushPopup('SMASH! +20', d.mesh.position.x, streak);
+              pushPopup('돌파! +20', d.mesh.position.x, streak);
               playCollectSfx(streak + 2, mutedRef.current);
+              triggerHaptic('collect');
               drops.splice(i, 1);
               continue;
             }
@@ -493,6 +561,9 @@ export function SoloCatch3D({
             streak = 0;
             setCombo(0);
             setFeverState(false);
+            if (currentHearts === 1 && rescueCount < 2 && rescueCooldown <= 0) {
+              rescueCooldown = 0.9;
+            }
             hitStopSec = 0.045;
             comicSpinSec = 0.8;
             hitFlash.trigger(rig.root, 0.08);
@@ -509,6 +580,7 @@ export function SoloCatch3D({
             activeExpr = 'hit';
             setHearts(currentHearts);
             playHitSfx(mutedRef.current);
+            triggerHaptic('hit');
             drops.splice(i, 1);
 
             if (currentHearts <= 0) {
@@ -516,18 +588,21 @@ export function SoloCatch3D({
               return;
             }
             continue;
-          } else if (d.kind === 'heart') {
+          } else if (d.kind === 'rescue-heart') {
+            hasActiveRescue = false;
+            setRescueHint(false);
             currentHearts = Math.min(3, currentHearts + 1);
             hitStopSec = 0.035;
             hitFlash.trigger(rig.root, 0.08);
             cinemachine.addTrauma(0.32);
-            scaleSpring.impulse(2.0);
-            particles.spawnBurst(d.mesh.position.clone(), ['#F43F5E', '#FBCFE8', '#FFFFFF'], 20);
-            pushPopup('하트 +1!', d.mesh.position.x, streak + 2);
-            exprTimer = 0.55;
+            scaleSpring.impulse(2.2);
+            particles.spawnBurst(d.mesh.position.clone(), ['#FB7185', '#FACC15', '#FFFFFF'], 22);
+            pushPopup('하트 회복!', d.mesh.position.x, streak + 2);
+            exprTimer = 0.6;
             activeExpr = 'happy';
             setHearts(currentHearts);
-            playCollectSfx(streak + 2, mutedRef.current);
+            playSoundEffect('correct', mutedRef.current);
+            triggerHaptic('fever');
           } else {
             streak += 1;
             caughtTotal += 1;
@@ -541,9 +616,6 @@ export function SoloCatch3D({
                 ? ['#38BDF8', '#BAE6FD', '#FFFFFF']
                 : ['#FACC15', '#FEF08A', '#FB923C'];
             particles.spawnBurst(d.mesh.position.clone(), colors, d.kind === 'gem' ? 22 : 16);
-            if (streak >= 5) {
-              setFeverState(true);
-            }
             const base = d.kind === 'gem' ? 25 : 10;
             const gained = isFeverActive ? base * 2 : base;
             currentScore += gained;
@@ -558,10 +630,18 @@ export function SoloCatch3D({
             exprTimer = 0.5;
             activeExpr = 'happy';
             playCollectSfx(streak, mutedRef.current);
+            triggerHaptic('collect');
+            if (streak >= 5) {
+              setFeverState(true);
+            }
           }
         }
 
         if (d.collected || d.mesh.position.y < -0.3) {
+          if (!d.collected && d.kind === 'rescue-heart') {
+            hasActiveRescue = false;
+            setRescueHint(false);
+          }
           scene.remove(d.mesh);
           disposeObject3D(d.mesh);
           drops.splice(i, 1);
@@ -596,6 +676,7 @@ export function SoloCatch3D({
     rafId = requestAnimationFrame(animate);
 
     return () => {
+      timers.clearAll();
       cancelAnimationFrame(rafId);
       rig.cancelFaceLoad();
       particles.dispose();
@@ -632,13 +713,14 @@ export function SoloCatch3D({
               aria-hidden="true"
             />
           ))}
-          {fever && (
-            <span className="animate-pop-in font-hud game-text-3d-sm ml-1 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-2.5 py-0.5 text-xs text-white sm:text-sm">
-              <Flame className="h-4 w-4 fill-[#EF4444] text-[#1e293b]" aria-hidden="true" />
-              <span>FEVER x2!</span>
-            </span>
-          )}
         </div>
+
+        <SoloFeverBar
+          combo={combo}
+          feverActive={fever}
+          openingHookActive={openingHook}
+          rescueHint={rescueHint}
+        />
 
         <div className="flex items-center gap-2 tabular-nums">
           {combo >= 2 && (

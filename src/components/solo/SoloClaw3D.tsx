@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Clock, Flame, Star } from 'lucide-react';
 import {
   playCollectSfx,
+  playFeverStingerSfx,
   playJumpSfx,
   playSoundEffect,
   setBgmTempoMultiplier,
@@ -13,11 +14,15 @@ import { disposeObject3D, makeStandardMat } from '../avatar3d/avatarBuilder';
 import {
   attachResponsiveResize,
   CinemachineRig,
+  createManagedTimerBag,
   HitFlashManager,
   RigidBodyWorld,
   setupToyEnvironment,
+  SpringScalar,
   ToyParticleSystem,
+  triggerHaptic,
 } from '../gameEngine/toyEngine3d';
+import { SoloFeverBar } from './SoloFeverBar';
 import { getDifficultyTuning, type SoloGameProps } from './SoloRunner3D';
 import { TouchGuideOverlay, useTouchFeedback } from './TouchGuideOverlay';
 
@@ -46,6 +51,7 @@ const CABINET_HALF_X = 2.7;
 const CABINET_HALF_Z = 2.0;
 const CHUTE_X = -2.2;
 const CHUTE_Z = 1.5;
+const FEVER_COMBO_THRESHOLD = 3;
 
 function createPrizeMesh(kind: PrizeKind): THREE.Group {
   const g = new THREE.Group();
@@ -82,7 +88,10 @@ function createPrizeMesh(kind: PrizeKind): THREE.Group {
       const ear = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 10), mat);
       ear.position.set(s * 0.24, 1.18, 0);
       g.add(ear);
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), makeStandardMat('#1e293b'));
+      const eye = new THREE.Mesh(
+        new THREE.SphereGeometry(0.045, 8, 8),
+        makeStandardMat('#1e293b'),
+      );
       eye.position.set(s * 0.11, 0.96, 0.28);
       g.add(eye);
     }
@@ -123,7 +132,8 @@ function createPrizeMesh(kind: PrizeKind): THREE.Group {
 /**
  * S9 · 3D 장난감 인형뽑기 (Toy Claw Master)
  * - 투명 유리 박스 안의 3D 크레인 집게를 드래그로 X/Z 이동 + 탭으로 내리기
- * - 집게 관성 흔들림 물리 + 꽝 위로 보너스(+5점) + 3콤보 무지개 피버 x2
+ * - 집기 성공 및 출구 획득 시 38ms Hit-Stop + SpringScalar(340, 14) 탄성 스쿼시 + 백색 Hit-Flash + 햅틱
+ * - 3콤보 무지개 피버 x2 + 피버 스팅어 사운드
  */
 export function SoloClaw3D({
   student,
@@ -148,12 +158,13 @@ export function SoloClaw3D({
   spawnRippleRef.current = spawnRipple;
   const finishedRef = useRef(false);
   const popupIdRef = useRef(1);
+  const timersRef = useRef<ReturnType<typeof createManagedTimerBag> | null>(null);
 
   const pushPopup = (text: string, worldX: number, isFever = false) => {
     const id = popupIdRef.current++;
     const xPct = Math.max(18, Math.min(82, ((worldX + 3.2) / 6.4) * 100));
     setPopups((prev) => [...prev.slice(-4), { id, text, xPct, isFever }]);
-    window.setTimeout(() => {
+    timersRef.current?.setTimeout(() => {
       setPopups((prev) => prev.filter((p) => p.id !== id));
     }, 900);
   };
@@ -162,19 +173,22 @@ export function SoloClaw3D({
     const container = containerRef.current;
     if (!container) return;
 
+    finishedRef.current = false;
+    const timers = createManagedTimerBag();
+    timersRef.current = timers;
+
     startBgm('board', mutedRef.current);
 
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     } catch {
+      timers.clearAll();
       return;
     }
 
     const width = Math.max(300, container.clientWidth || 640);
     const height = Math.max(320, container.clientHeight || 480);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.innerHTML = '';
@@ -199,6 +213,9 @@ export function SoloClaw3D({
     const physicsWorld = new RigidBodyWorld(scene);
     const particles = new ToyParticleSystem(scene, physicsWorld);
     const hitFlash = new HitFlashManager();
+    const clawSpring = new SpringScalar(1, 340, 14);
+    const prizeSpring = new SpringScalar(1, 340, 14);
+    const chuteSpring = new SpringScalar(1, 340, 14);
 
     // 인형뽑기 캐비닛 바닥 + 유리벽 프레임 + 출구 슈트
     const floor = new THREE.Mesh(
@@ -290,7 +307,7 @@ export function SoloClaw3D({
       prongPivots.push(pGroup);
     }
 
-    // 바닥 조준 링 (어디에 내려갈지 직관적으로 표시)
+    // 바닥 조준 링
     const aimRing = new THREE.Mesh(
       new THREE.RingGeometry(0.45, 0.62, 28),
       new THREE.MeshBasicMaterial({
@@ -349,6 +366,7 @@ export function SoloClaw3D({
     let swayZ = 0;
     let cableLen = 0.7;
     let stateTimer = 0;
+    let hitStopSec = 0;
     let heldPrize: ClawPrize | null = null;
 
     let currentScore = 0;
@@ -361,6 +379,7 @@ export function SoloClaw3D({
     const triggerDrop = () => {
       if (state !== 'aim' || finishedRef.current) return;
       state = 'drop';
+      triggerHaptic('tap');
       playJumpSfx(mutedRef.current);
     };
 
@@ -415,8 +434,6 @@ export function SoloClaw3D({
       dragRef.active = false;
       if (state !== 'aim') return;
       if (!dragRef.moved) {
-        // 원터치 스마트 뽑기: 인형 근처를 탭하면 그 인형으로 스르륵 이동 후 즉시 자동 하강!
-        // 빈 곳을 탭하면 현재 조준된 자리에서 그대로 즉시 하강!
         const pt = projectPointerToCabinet(e.clientX, e.clientY);
         let tappedPrize: ClawPrize | null = null;
         let bestTapDist = 1.05;
@@ -459,6 +476,7 @@ export function SoloClaw3D({
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
 
@@ -468,9 +486,17 @@ export function SoloClaw3D({
 
     const animate = (now: number) => {
       rafId = window.requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - prevNow) / 1000);
+      const rawDt = Math.min(0.05, (now - prevNow) / 1000);
       prevNow = now;
 
+      if (hitStopSec > 0) {
+        hitStopSec = Math.max(0, hitStopSec - rawDt);
+        cinemachine.update(rawDt, { x: clawX * 0.2, y: 0 }, { x: clawX * 0.15, y: 0 });
+        renderer.render(scene, camera);
+        return;
+      }
+
+      const dt = rawDt;
       elapsedTotal += dt;
       const remain = Math.max(0, Math.ceil(TOTAL_SEC - elapsedTotal));
       if (remain !== lastSecReported) {
@@ -482,10 +508,14 @@ export function SoloClaw3D({
         setBgmTempoMultiplier(1.0);
         stopBgm();
         playSoundEffect('finish', mutedRef.current);
-        onFinishRef.current({
-          score: currentScore,
-          summary: `장난감 인형 ${caughtCount}개 뽑기 성공! · ${currentScore}점`,
-        });
+        const finalScore = currentScore;
+        const finalCaught = caughtCount;
+        timers.setTimeout(() => {
+          onFinishRef.current({
+            score: finalScore,
+            summary: `장난감 인형 ${finalCaught}개 뽑기 성공! · ${finalScore}점`,
+          });
+        }, 120);
         return;
       }
 
@@ -524,8 +554,16 @@ export function SoloClaw3D({
           if (best) {
             best.grabbed = true;
             heldPrize = best;
+            hitStopSec = 0.038;
+            clawSpring.value = 1.26;
+            clawSpring.impulse(1.26);
+            prizeSpring.value = 1.26;
+            prizeSpring.impulse(1.26);
             hitFlash.trigger(best.mesh, 0.08);
+            hitFlash.trigger(clawPivot, 0.08);
+            particles.spawnJumpTrail(new THREE.Vector3(best.x, 0.15, best.z), '#FACC15');
             cinemachine.addTrauma(0.28);
+            triggerHaptic('collect');
             playSoundEffect('pop', mutedRef.current);
           }
         }
@@ -568,26 +606,51 @@ export function SoloClaw3D({
             caughtCount += 1;
             currentCombo += 1;
             setCombo(currentCombo);
-            if (currentCombo >= 3 && !isFever) {
+
+            let enteredFever = false;
+            if (currentCombo >= FEVER_COMBO_THRESHOLD && !isFever) {
               isFever = true;
+              enteredFever = true;
               setFever(true);
               setBgmTempoMultiplier(1.15);
             }
+
             const gained = heldPrize.points * (isFever ? 2 : 1);
             currentScore += gained;
             setScore(currentScore);
+
+            hitStopSec = 0.038;
+            clawSpring.value = 1.26;
+            clawSpring.impulse(1.26);
+            chuteSpring.value = 1.26;
+            chuteSpring.impulse(1.26);
+            hitFlash.trigger(clawPivot, 0.08);
+            hitFlash.trigger(chute, 0.08);
+
             cinemachine.addTrauma(heldPrize.kind === 'crown' ? 0.55 : 0.35);
             particles.spawnBurst(
               new THREE.Vector3(CHUTE_X, 1.2, CHUTE_Z),
               ['#FACC15', '#F472B6', '#38BDF8', '#FFFFFF'],
               22,
             );
+            particles.spawnJumpTrail(
+              new THREE.Vector3(CHUTE_X, 0.78, CHUTE_Z),
+              isFever ? '#F43F5E' : '#38BDF8',
+            );
             pushPopup(
-              isFever ? `FEVER x2! +${gained}` : `뽑기 성공! +${gained}`,
+              isFever ? `피버 x2! +${gained}` : `뽑기 성공! +${gained}`,
               CHUTE_X,
               isFever,
             );
+
             playCollectSfx(currentCombo, mutedRef.current);
+            if (enteredFever) {
+              playFeverStingerSfx(mutedRef.current);
+              triggerHaptic('fever');
+            } else {
+              triggerHaptic('collect');
+            }
+
             scene.remove(heldPrize.mesh);
             disposeObject3D(heldPrize.mesh);
             heldPrize = null;
@@ -605,29 +668,42 @@ export function SoloClaw3D({
         }
       }
 
-      // 집게 관성 흔들림 물리
+      // 집게 관성 흔들림 물리 + SpringScalar 스쿼시&스트레치
       const vx = (clawX - prevClawX) / Math.max(0.008, dt);
       const vz = (clawZ - prevClawZ) / Math.max(0.008, dt);
       prevClawX = clawX;
       prevClawZ = clawZ;
-      swayX += (THREE.MathUtils.clamp(-vx * 0.045, -0.35, 0.35) - swayX) * Math.min(1, dt * 8);
-      swayZ += (THREE.MathUtils.clamp(vz * 0.045, -0.35, 0.35) - swayZ) * Math.min(1, dt * 8);
+      swayX +=
+        (THREE.MathUtils.clamp(-vx * 0.045, -0.35, 0.35) - swayX) * Math.min(1, dt * 8);
+      swayZ +=
+        (THREE.MathUtils.clamp(vz * 0.045, -0.35, 0.35) - swayZ) * Math.min(1, dt * 8);
+
+      const clawSquash = Math.max(0.7, clawSpring.step(dt));
+      const invClawSquash = 1 / Math.sqrt(clawSquash);
+      const chuteSquash = Math.max(0.75, chuteSpring.step(dt));
+      const invChuteSquash = 1 / Math.sqrt(chuteSquash);
 
       gantryGroup.position.set(clawX, 4.7, clawZ);
       cable.scale.set(1, cableLen, 1);
       cable.position.y = -cableLen / 2;
       clawPivot.position.y = -cableLen;
       clawPivot.rotation.set(swayZ, 0, swayX);
+      clawPivot.scale.set(invClawSquash, clawSquash, invClawSquash);
+      chute.scale.set(invChuteSquash, chuteSquash, invChuteSquash);
 
       // 집게 발가락 열림/닫힘
       const closed = state === 'grab' || state === 'lift' || state === 'deliver';
       for (const p of prongPivots) {
-        p.children[0].rotation.z += ((closed ? 0.18 : -0.32) - p.children[0].rotation.z) * Math.min(1, dt * 12);
+        p.children[0].rotation.z +=
+          ((closed ? 0.18 : -0.32) - p.children[0].rotation.z) * Math.min(1, dt * 12);
       }
 
       if (heldPrize) {
+        const pSquash = Math.max(0.72, prizeSpring.step(dt));
+        const invPSquash = 1 / Math.sqrt(pSquash);
         heldPrize.mesh.position.set(clawX, 4.7 - cableLen - 0.65, clawZ);
         heldPrize.mesh.rotation.y += dt * 3;
+        heldPrize.mesh.scale.set(invPSquash, pSquash, invPSquash);
       }
 
       aimRing.position.set(clawX, 0.04, clawZ);
@@ -645,11 +721,14 @@ export function SoloClaw3D({
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      timers.clearAll();
+      timersRef.current = null;
       setBgmTempoMultiplier(1.0);
       stopBgm();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       particles.dispose();
@@ -668,29 +747,38 @@ export function SoloClaw3D({
         fever ? 'fever-rainbow-frame' : ''
       }`}
     >
-      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          {fever && (
-            <span className="animate-pop-in font-hud game-text-3d-sm inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-3 py-0.5 text-sm text-white">
-              <Flame className="h-4 w-4 fill-[#EF4444] text-[#1e293b]" aria-hidden="true" />
-              <span>FEVER x2!</span>
+      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {fever && (
+              <span className="animate-pop-in font-hud game-text-3d-sm inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-3 py-0.5 text-sm text-white">
+                <Flame className="h-4 w-4 fill-[#EF4444] text-[#1e293b]" aria-hidden="true" />
+                <span>FEVER x2!</span>
+              </span>
+            )}
+            {combo >= 2 && (
+              <span className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#F472B6] px-3 py-0.5 text-sm text-white">
+                {combo}연속 성공!
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2 tabular-nums">
+            <span className="font-hud game-text-3d-sm inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-white/85 px-3 py-0.5 text-2xl text-[#FACC15]">
+              <Star className="h-5 w-5 fill-[#FACC15] text-[#1e293b]" aria-hidden="true" />
+              <span>{score}</span>
             </span>
-          )}
-          {combo >= 2 && (
-            <span className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#F472B6] px-3 py-0.5 text-sm text-white">
-              {combo}연속 성공!
+            <span className="font-hud game-text-3d-sm inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#38BDF8] px-3 py-0.5 text-xl text-white">
+              <Clock className="h-4 w-4 text-white" aria-hidden="true" />
+              <span>{timeLeft}</span>
             </span>
-          )}
+          </div>
         </div>
-        <div className="flex items-center gap-2 tabular-nums">
-          <span className="font-hud game-text-3d-sm inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-white/85 px-3 py-0.5 text-2xl text-[#FACC15]">
-            <Star className="h-5 w-5 fill-[#FACC15] text-[#1e293b]" aria-hidden="true" />
-            <span>{score}</span>
-          </span>
-          <span className="font-hud game-text-3d-sm inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#38BDF8] px-3 py-0.5 text-xl text-white">
-            <Clock className="h-4 w-4 text-white" aria-hidden="true" />
-            <span>{timeLeft}</span>
-          </span>
+        <div className="flex justify-center">
+          <SoloFeverBar
+            combo={combo}
+            threshold={FEVER_COMBO_THRESHOLD}
+            feverActive={fever}
+          />
         </div>
       </div>
 
@@ -704,7 +792,7 @@ export function SoloClaw3D({
       {popups.map((popup) => (
         <div
           key={popup.id}
-          className={`animate-pop-in font-hud game-text-3d-sm pointer-events-none absolute top-1/4 z-20 -translate-x-1/2 whitespace-nowrap ${
+          className={`animate-pop-in font-hud game-text-3d-sm pointer-events-none absolute top-28 z-20 -translate-x-1/2 whitespace-nowrap ${
             popup.isFever ? 'text-2xl text-[#FACC15]' : 'text-xl text-white'
           }`}
           style={{ left: `${popup.xPct}%` }}

@@ -4,6 +4,7 @@ import { Clock, Flame, Heart, Star } from 'lucide-react';
 import { getStudentEquipment } from '../../domain/shopCatalog';
 import {
   playCollectSfx,
+  playFeverStingerSfx,
   playGameOverSfx,
   playHitSfx,
   playJumpSfx,
@@ -20,11 +21,16 @@ import {
 import {
   attachResponsiveResize,
   CinemachineRig,
+  createManagedTimerBag,
+  createRescueHeartMesh,
+  HitFlashManager,
   RigidBodyWorld,
   setupToyEnvironment,
   SpringScalar,
   ToyParticleSystem,
+  triggerHaptic,
 } from '../gameEngine/toyEngine3d';
+import { SoloFeverBar } from './SoloFeverBar';
 import { getDifficultyTuning, type SoloGameProps } from './SoloRunner3D';
 import { TouchGuideOverlay, useTouchFeedback } from './TouchGuideOverlay';
 
@@ -35,6 +41,23 @@ interface RiverPlatform {
   mesh: THREE.Group;
   x: number;
   halfWidth: number;
+  isGolden?: boolean;
+  goldenClaimed?: boolean;
+}
+
+interface BonusCoin {
+  mesh: THREE.Mesh;
+  rowIndex: number;
+  x: number;
+  z: number;
+  collected: boolean;
+}
+
+interface ActiveRescueHeart {
+  mesh: THREE.Group;
+  rowIndex: number;
+  x: number;
+  z: number;
 }
 
 interface RiverRow {
@@ -55,8 +78,16 @@ interface FroggyPopup {
 const TOTAL_SEC = 55;
 const ROW_STEP = 2.0;
 const HALF_LANE_X = 5.4;
+const BASE_AVATAR_SCALE = 0.72;
+const OPENING_HOOK_SEC = 4.8;
+const FEVER_COMBO_THRESHOLD = 5;
+const RESCUE_HEART_COOLDOWN_SEC = 10;
+const MAX_RESCUE_HEARTS_PER_RUN = 2;
 
-function createPlatformMesh(kind: PlatformKind): { mesh: THREE.Group; halfWidth: number } {
+function createPlatformMesh(
+  kind: PlatformKind,
+  isGolden = false,
+): { mesh: THREE.Group; halfWidth: number } {
   const g = new THREE.Group();
   if (kind === 'log') {
     const log = new THREE.Mesh(
@@ -71,16 +102,26 @@ function createPlatformMesh(kind: PlatformKind): { mesh: THREE.Group; halfWidth:
   if (kind === 'lily') {
     const pad = new THREE.Mesh(
       new THREE.CylinderGeometry(0.92, 0.92, 0.16, 16),
-      makeStandardMat('#22C55E', { roughness: 0.45 }),
+      makeStandardMat(
+        isGolden ? '#FACC15' : '#22C55E',
+        isGolden
+          ? {
+              roughness: 0.22,
+              metalness: 0.35,
+              emissive: '#F59E0B',
+              emissiveIntensity: 0.42,
+            }
+          : { roughness: 0.45 },
+      ),
     );
     pad.position.y = 0.08;
     const flower = new THREE.Mesh(
       new THREE.SphereGeometry(0.22, 10, 8),
-      makeStandardMat('#F472B6'),
+      makeStandardMat(isGolden ? '#FEF08A' : '#F472B6'),
     );
     flower.position.set(0.45, 0.24, -0.3);
     g.add(pad, flower);
-    return { mesh: g, halfWidth: 1.05 };
+    return { mesh: g, halfWidth: 1.08 };
   }
   // 귀여운 둥근 장난감 오리 배
   const body = new THREE.Mesh(
@@ -112,10 +153,25 @@ function createPlatformMesh(kind: PlatformKind): { mesh: THREE.Group; halfWidth:
   return { mesh: g, halfWidth: 1.32 };
 }
 
+function createBonusCoinMesh(): THREE.Mesh {
+  const coin = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.42, 0.42, 0.14, 18),
+    makeStandardMat('#FACC15', {
+      emissive: '#F59E0B',
+      emissiveIntensity: 0.5,
+      roughness: 0.22,
+      metalness: 0.35,
+    }),
+  );
+  coin.rotation.x = Math.PI / 2;
+  return coin;
+}
+
 /**
  * S13 · 3D 개구리 징검다리 (Froggy River Hop)
- * - 통나무·연잎·장난감 오리 배를 밟고 강물을 건너는 복셀/장난감 스타일 아케이드
- * - 짧은 4방향 스와이프(또는 탭 전진)로 한 칸씩 통통 점프 + 물에 빠지면 코믹 튜브 연출!
+ * - 초반 3칸 안전 징검다리 + 환영 황금 코인으로 시작 즉시 통통 콤보 쾌감!
+ * - 황금 연잎/코인 착지 시 35ms Hit-Stop + 아바타 SpringScalar(340, 14) 스쿼시 + 백색 Hit-Flash + 햅틱
+ * - 하트 1개 위기 시 10초 쿨다운(판당 최대 2회) DDA 회복 하트 스폰
  */
 export function SoloFroggy3D({
   student,
@@ -129,6 +185,8 @@ export function SoloFroggy3D({
   const [hearts, setHearts] = useState(3);
   const [combo, setCombo] = useState(0);
   const [fever, setFever] = useState(false);
+  const [openingHook, setOpeningHook] = useState(true);
+  const [rescueHint, setRescueHint] = useState(false);
   const [timeLeft, setTimeLeft] = useState(TOTAL_SEC);
   const [popups, setPopups] = useState<FroggyPopup[]>([]);
   const { showGuide, ripples, spawnRipple } = useTouchFeedback(true);
@@ -140,6 +198,7 @@ export function SoloFroggy3D({
   const finishedRef = useRef(false);
   const popupIdRef = useRef(1);
   const hopActionRef = useRef<((dx: number, dRow: number) => void) | null>(null);
+  const timersRef = useRef<ReturnType<typeof createManagedTimerBag> | null>(null);
   const swipeRef = useRef<{ active: boolean; sx: number; sy: number; swiped: boolean }>({
     active: false,
     sx: 0,
@@ -150,7 +209,7 @@ export function SoloFroggy3D({
   const pushPopup = (text: string, isHit = false) => {
     const id = popupIdRef.current++;
     setPopups((prev) => [...prev.slice(-4), { id, text, isHit }]);
-    window.setTimeout(() => {
+    timersRef.current?.setTimeout(() => {
       setPopups((prev) => prev.filter((p) => p.id !== id));
     }, 820);
   };
@@ -159,19 +218,22 @@ export function SoloFroggy3D({
     const container = containerRef.current;
     if (!container) return;
 
+    finishedRef.current = false;
+    const timers = createManagedTimerBag();
+    timersRef.current = timers;
+
     startBgm('jump', mutedRef.current);
 
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     } catch {
+      timers.clearAll();
       return;
     }
 
     const width = Math.max(300, container.clientWidth || 640);
     const height = Math.max(320, container.clientHeight || 480);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height);
     renderer.shadowMap.enabled = true;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
@@ -194,13 +256,14 @@ export function SoloFroggy3D({
 
     const physicsWorld = new RigidBodyWorld(scene);
     const particles = new ToyParticleSystem(scene, physicsWorld);
+    const hitFlash = new HitFlashManager();
 
     // 내 커스텀 3D 아바타 + 코믹 튜브(물에 빠졌을 때 표시)
     const rig = build3DAvatarRig({
       student,
       equipment: getStudentEquipment(student),
     });
-    rig.root.scale.setScalar(0.72);
+    rig.root.scale.setScalar(BASE_AVATAR_SCALE);
     rig.root.rotation.y = Math.PI;
     scene.add(rig.root);
 
@@ -214,9 +277,20 @@ export function SoloFroggy3D({
     rig.root.add(swimRing);
 
     const rows = new Map<number, RiverRow>();
+    const coins: BonusCoin[] = [];
+
+    const spawnCoinAt = (rowIndex: number, x: number) => {
+      const z = -rowIndex * ROW_STEP;
+      const coinMesh = createBonusCoinMesh();
+      coinMesh.position.set(x, 0.72, z);
+      scene.add(coinMesh);
+      coins.push({ mesh: coinMesh, rowIndex, x, z, collected: false });
+    };
+
     const ensureRow = (rowIndex: number) => {
       if (rows.has(rowIndex)) return;
-      const isSafeBank = rowIndex <= 0 || rowIndex % 4 === 0;
+      // 초반 0, 1, 2번 칸(3칸 연속)은 100% 안전한 환영 징검다리! 이후에는 4칸마다 안전 잔디둑
+      const isSafeBank = rowIndex <= 2 || rowIndex % 4 === 0;
       const z = -rowIndex * ROW_STEP;
       const strip = new THREE.Mesh(
         new THREE.BoxGeometry(16, 0.3, ROW_STEP),
@@ -229,6 +303,14 @@ export function SoloFroggy3D({
       strip.receiveShadow = true;
       scene.add(strip);
 
+      // 초반 1, 2번 안전 징검다리 정중앙에 환영 보너스 코인 배치 + 이후 안전 잔디둑에도 보너스 코인 배치
+      if (rowIndex === 1 || rowIndex === 2) {
+        spawnCoinAt(rowIndex, 0);
+      } else if (isSafeBank && rowIndex >= 4 && rowIndex % 4 === 0) {
+        const coinX = ((rowIndex / 4) % 3 - 1) * 1.55;
+        spawnCoinAt(rowIndex, coinX);
+      }
+
       const platforms: RiverPlatform[] = [];
       const dir: 1 | -1 = rowIndex % 2 === 0 ? 1 : -1;
       const speed = isSafeBank ? 0 : (1.7 + (rowIndex % 3) * 0.55) * tuning.speedMult;
@@ -239,12 +321,20 @@ export function SoloFroggy3D({
         const count = kind === 'lily' ? 4 : 3;
         const spacing = (HALF_LANE_X * 2) / count;
         for (let i = 0; i < count; i += 1) {
-          const { mesh, halfWidth } = createPlatformMesh(kind);
+          const isGolden = kind === 'lily' && i === 1;
+          const { mesh, halfWidth } = createPlatformMesh(kind, isGolden);
           const x = -HALF_LANE_X + i * spacing + (rowIndex % 2) * 0.8;
           mesh.position.set(x, 0, z);
           if (dir === -1) mesh.rotation.y = Math.PI;
           scene.add(mesh);
-          platforms.push({ kind, mesh, x, halfWidth });
+          platforms.push({
+            kind,
+            mesh,
+            x,
+            halfWidth,
+            isGolden,
+            goldenClaimed: false,
+          });
         }
       }
 
@@ -264,20 +354,46 @@ export function SoloFroggy3D({
     let hopTargetX = 0;
     let hopTargetZ = 0;
     let splashRecoverySec = 0;
+    let hitStopSec = 0;
     let queuedHop: { dx: number; dRow: number } | null = null;
 
     let currentScore = 0;
     let currentHearts = 3;
     let currentCombo = 0;
     let isFever = false;
+    let isOpeningHook = true;
     let elapsedTotal = 0;
     let lastSecReported = TOTAL_SEC;
-    const scaleSpring = new SpringScalar(0.72, 300, 15);
+    const scaleSpring = new SpringScalar(BASE_AVATAR_SCALE, 340, 14);
+
+    // DDA 회복 하트 상태 (하트 1개 위기 시 10초 쿨다운, 판당 최대 2회)
+    let activeRescueHeart: ActiveRescueHeart | null = null;
+    let rescueCooldownSec = 0;
+    let rescueSpawnCount = 0;
+
+    const clearRescueHeart = () => {
+      if (!activeRescueHeart) return;
+      scene.remove(activeRescueHeart.mesh);
+      disposeObject3D(activeRescueHeart.mesh);
+      activeRescueHeart = null;
+      setRescueHint(false);
+    };
+
+    const triggerFeverIfReady = (): boolean => {
+      if (currentCombo >= FEVER_COMBO_THRESHOLD && !isFever) {
+        isFever = true;
+        setFever(true);
+        setBgmTempoMultiplier(1.15);
+        playFeverStingerSfx(mutedRef.current);
+        triggerHaptic('fever');
+        return true;
+      }
+      return false;
+    };
 
     const doHop = (dx: number, dRow: number) => {
       if (finishedRef.current || splashRecoverySec > 0) return;
       if (hopProgress < 0.78) {
-        // 점프 도중 입력은 1회 선입력 큐에 저장 → 착지 즉시 끊김 없이 통통통!
         if (hopProgress >= 0.25) {
           queuedHop = { dx, dRow };
         }
@@ -299,10 +415,10 @@ export function SoloFroggy3D({
       else if (dRow < 0) rig.root.rotation.y = 0;
       else rig.root.rotation.y = Math.PI;
 
-      scaleSpring.impulse(2.0);
+      scaleSpring.impulse(1.9);
+      triggerHaptic('tap');
       playJumpSfx(mutedRef.current);
 
-      // 앞쪽 새 강줄 미리 생성
       for (let r = playerRow; r <= playerRow + 10; r += 1) {
         ensureRow(r);
       }
@@ -311,16 +427,14 @@ export function SoloFroggy3D({
         maxRowReached = playerRow;
         currentCombo += 1;
         setCombo(currentCombo);
-        if (currentCombo >= 5 && !isFever) {
-          isFever = true;
-          setFever(true);
-          setBgmTempoMultiplier(1.15);
-        }
+        const enteredFever = triggerFeverIfReady();
         const gained = 15 * (isFever ? 2 : 1);
         currentScore += gained;
         setScore(currentScore);
-        if (currentCombo % 4 === 0) {
-          pushPopup(isFever ? `FEVER HOP! +${gained}` : `통통 점프! +${gained}`);
+        if (enteredFever) {
+          pushPopup(`무지개 피버 x2! +${gained}`);
+        } else if (currentCombo % 4 === 0) {
+          pushPopup(isFever ? `피버 점프! +${gained}` : `통통 점프! +${gained}`);
           playCollectSfx(currentCombo, mutedRef.current);
         }
       }
@@ -350,11 +464,30 @@ export function SoloFroggy3D({
 
     const animate = (now: number) => {
       rafId = window.requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - prevNow) / 1000);
+      const rawDt = Math.min(0.05, (now - prevNow) / 1000);
       prevNow = now;
       const t = now / 1000;
 
+      if (hitStopSec > 0) {
+        hitStopSec = Math.max(0, hitStopSec - rawDt);
+        const camZHold = -playerRow * ROW_STEP;
+        cinemachine.update(
+          rawDt,
+          { x: playerX * 0.35, y: 0, z: camZHold },
+          { x: playerX * 0.25, y: 0, z: camZHold },
+        );
+        renderer.render(scene, camera);
+        return;
+      }
+
+      const dt = rawDt;
       elapsedTotal += dt;
+
+      if (isOpeningHook && (elapsedTotal >= OPENING_HOOK_SEC || maxRowReached >= 3)) {
+        isOpeningHook = false;
+        setOpeningHook(false);
+      }
+
       const remain = Math.max(0, Math.ceil(TOTAL_SEC - elapsedTotal));
       if (remain !== lastSecReported) {
         lastSecReported = remain;
@@ -365,11 +498,38 @@ export function SoloFroggy3D({
         setBgmTempoMultiplier(1.0);
         stopBgm();
         playSoundEffect('finish', mutedRef.current);
-        onFinishRef.current({
-          score: currentScore,
-          summary: `징검다리 ${maxRowReached}칸 건너기 성공! · ${currentScore}점`,
-        });
+        const finalScore = currentScore;
+        const finalMaxRow = maxRowReached;
+        timers.setTimeout(() => {
+          onFinishRef.current({
+            score: finalScore,
+            summary: `징검다리 ${finalMaxRow}칸 건너기 성공! · ${finalScore}점`,
+          });
+        }, 120);
         return;
+      }
+
+      if (rescueCooldownSec > 0) rescueCooldownSec = Math.max(0, rescueCooldownSec - dt);
+
+      // 하트 1개 위기 DDA 회복 하트 스폰 (앞쪽 가까운 안전 잔디둑에 스폰)
+      if (
+        currentHearts === 1 &&
+        !activeRescueHeart &&
+        rescueCooldownSec <= 0 &&
+        rescueSpawnCount < MAX_RESCUE_HEARTS_PER_RUN &&
+        !finishedRef.current
+      ) {
+        const targetSafeRow = (Math.floor(playerRow / 4) + 1) * 4;
+        ensureRow(targetSafeRow);
+        const heartMesh = createRescueHeartMesh();
+        heartMesh.scale.setScalar(1.25);
+        const hz = -targetSafeRow * ROW_STEP;
+        heartMesh.position.set(0, 0.78, hz);
+        scene.add(heartMesh);
+        activeRescueHeart = { mesh: heartMesh, rowIndex: targetSafeRow, x: 0, z: hz };
+        rescueSpawnCount += 1;
+        rescueCooldownSec = RESCUE_HEART_COOLDOWN_SEC;
+        setRescueHint(true);
       }
 
       // 통나무·연잎·오리 배 이동
@@ -384,6 +544,13 @@ export function SoloFroggy3D({
         }
       }
 
+      // 보너스 코인 회전 애니메이션
+      for (const coin of coins) {
+        if (coin.collected) continue;
+        coin.mesh.rotation.z += dt * 3.8;
+        coin.mesh.position.y = 0.72 + Math.sin(t * 5 + coin.rowIndex) * 0.1;
+      }
+
       // 물에 빠진 코믹 튜브 복귀 타이머
       if (splashRecoverySec > 0) {
         splashRecoverySec = Math.max(0, splashRecoverySec - dt);
@@ -392,7 +559,6 @@ export function SoloFroggy3D({
         rig.root.rotation.y += dt * 8;
         if (splashRecoverySec === 0) {
           swimRing.visible = false;
-          // 가장 가까운 안전 잔디둑으로 복귀
           playerRow = Math.floor(playerRow / 4) * 4;
           playerX = 0;
           hopTargetX = 0;
@@ -417,6 +583,38 @@ export function SoloFroggy3D({
             playerX += currentRowObj.dir * currentRowObj.speed * dt;
             playerX = Math.max(-5.0, Math.min(5.0, playerX));
             rig.root.position.set(playerX, 0.25, -playerRow * ROW_STEP);
+
+            // 황금 연잎 첫 착지 보너스! (35ms Hit-Stop + SpringScalar 스쿼시 + Hit-Flash + 햅틱)
+            if (riding.isGolden && !riding.goldenClaimed) {
+              riding.goldenClaimed = true;
+              currentCombo += 1;
+              setCombo(currentCombo);
+              const enteredFever = triggerFeverIfReady();
+              const gained = 25 * (isFever ? 2 : 1);
+              currentScore += gained;
+              setScore(currentScore);
+              hitStopSec = 0.035;
+              scaleSpring.value = BASE_AVATAR_SCALE * 1.26;
+              scaleSpring.impulse(1.8);
+              hitFlash.trigger(rig.root, 0.08);
+              hitFlash.trigger(riding.mesh, 0.08);
+              cinemachine.addTrauma(0.26);
+              particles.spawnBurst(
+                new THREE.Vector3(playerX, 0.45, -playerRow * ROW_STEP),
+                ['#FACC15', '#FEF08A', '#4ADE80', '#FFFFFF'],
+                20,
+              );
+              particles.spawnJumpTrail(
+                new THREE.Vector3(playerX, 0.18, -playerRow * ROW_STEP),
+                '#FACC15',
+              );
+              playCollectSfx(currentCombo, mutedRef.current);
+              if (!enteredFever) {
+                triggerHaptic('tap');
+              }
+              pushPopup(isFever ? `피버 황금 연잎! +${gained}` : `황금 연잎! +${gained}`);
+            }
+
             if (queuedHop) {
               const next = queuedHop;
               queuedHop = null;
@@ -432,7 +630,9 @@ export function SoloFroggy3D({
             setCombo(0);
             setHearts(currentHearts);
             setBgmTempoMultiplier(1.0);
+            hitStopSec = 0.035;
             cinemachine.addTrauma(0.65);
+            triggerHaptic('heavy');
             particles.spawnBurst(
               new THREE.Vector3(playerX, 0.2, -playerRow * ROW_STEP),
               ['#38BDF8', '#BAE6FD', '#FFFFFF'],
@@ -446,10 +646,12 @@ export function SoloFroggy3D({
               setBgmTempoMultiplier(1.0);
               stopBgm();
               playGameOverSfx(mutedRef.current);
-              window.setTimeout(() => {
+              const finalScore = currentScore;
+              const finalMaxRow = maxRowReached;
+              timers.setTimeout(() => {
                 onFinishRef.current({
-                  score: currentScore,
-                  summary: `징검다리 ${maxRowReached}칸 건너기 성공! · ${currentScore}점`,
+                  score: finalScore,
+                  summary: `징검다리 ${finalMaxRow}칸 건너기 성공! · ${finalScore}점`,
                 });
               }, 450);
               return;
@@ -465,8 +667,81 @@ export function SoloFroggy3D({
         }
       }
 
-      rig.root.scale.setScalar(Math.max(0.45, scaleSpring.step(dt)));
+      // 황금 보너스 코인 획득 판정 (35ms Hit-Stop + SpringScalar 스쿼시 + Hit-Flash + 햅틱)
+      const avatarPos = rig.root.position;
+      for (let i = coins.length - 1; i >= 0; i -= 1) {
+        const coin = coins[i];
+        if (coin.collected) continue;
+        if (Math.hypot(coin.x - avatarPos.x, coin.z - avatarPos.z) < 1.08) {
+          coin.collected = true;
+          currentCombo += 1;
+          setCombo(currentCombo);
+          const enteredFever = triggerFeverIfReady();
+          const gained = 20 * (isFever ? 2 : 1);
+          currentScore += gained;
+          setScore(currentScore);
+          hitStopSec = 0.035;
+          scaleSpring.value = BASE_AVATAR_SCALE * 1.26;
+          scaleSpring.impulse(1.8);
+          hitFlash.trigger(rig.root, 0.08);
+          cinemachine.addTrauma(0.24);
+          particles.spawnBurst(
+            new THREE.Vector3(coin.x, 0.6, coin.z),
+            ['#FACC15', '#38BDF8', '#FFFFFF'],
+            18,
+          );
+          playCollectSfx(currentCombo, mutedRef.current);
+          if (!enteredFever) {
+            triggerHaptic('tap');
+          }
+          pushPopup(isFever ? `피버 코인! +${gained}` : `보너스 코인! +${gained}`);
+          scene.remove(coin.mesh);
+          disposeObject3D(coin.mesh);
+          coins.splice(i, 1);
+        }
+      }
+
+      // DDA 회복 하트 애니메이션 & 획득 판정
+      if (activeRescueHeart) {
+        activeRescueHeart.mesh.rotation.y += dt * 3.2;
+        activeRescueHeart.mesh.position.y = 0.78 + Math.sin(t * 5) * 0.14;
+        if (
+          Math.hypot(
+            activeRescueHeart.x - avatarPos.x,
+            activeRescueHeart.z - avatarPos.z,
+          ) < 1.25
+        ) {
+          const hx = activeRescueHeart.x;
+          const hz = activeRescueHeart.z;
+          clearRescueHeart();
+          currentHearts = Math.min(3, currentHearts + 1);
+          setHearts(currentHearts);
+          hitStopSec = 0.035;
+          scaleSpring.value = BASE_AVATAR_SCALE * 1.28;
+          scaleSpring.impulse(2.0);
+          hitFlash.trigger(rig.root, 0.08);
+          cinemachine.addTrauma(0.3);
+          particles.spawnBurst(
+            new THREE.Vector3(hx, 0.7, hz),
+            ['#FB7185', '#FACC15', '#FFFFFF'],
+            24,
+          );
+          particles.spawnJumpTrail(new THREE.Vector3(hx, 0.2, hz), '#FB7185');
+          triggerHaptic('collect');
+          pushPopup('하트 회복!');
+          playCollectSfx(currentCombo + 3, mutedRef.current);
+        } else if (playerRow > activeRescueHeart.rowIndex + 4) {
+          clearRescueHeart();
+        }
+      }
+
+      const steppedScale = Math.max(0.45, scaleSpring.step(dt));
+      const ratio = steppedScale / BASE_AVATAR_SCALE;
+      const xzScale = BASE_AVATAR_SCALE / Math.sqrt(Math.max(0.5, ratio));
+      rig.root.scale.set(xzScale, steppedScale, xzScale);
       rig.setExpression(t % 3.2 < 0.14 ? 'blink' : 'happy');
+
+      hitFlash.update(dt);
       physicsWorld.step(dt);
       particles.update(dt);
 
@@ -485,6 +760,9 @@ export function SoloFroggy3D({
     return () => {
       hopActionRef.current = null;
       window.cancelAnimationFrame(rafId);
+      timers.clearAll();
+      timersRef.current = null;
+      clearRescueHeart();
       setBgmTempoMultiplier(1.0);
       stopBgm();
       window.removeEventListener('keydown', onKeyDown);
@@ -505,36 +783,47 @@ export function SoloFroggy3D({
         fever ? 'fever-rainbow-frame' : ''
       }`}
     >
-      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 rounded-full border-2 border-[#1e293b] bg-white/85 px-3 py-1">
-          {[0, 1, 2].map((i) => (
-            <Heart
-              key={i}
-              className={`h-6 w-6 ${i < hearts ? 'fill-[var(--accent)] text-[var(--accent)]' : 'text-[#CBD5E1]'}`}
-              aria-hidden="true"
-            />
-          ))}
-          {fever && (
-            <span className="animate-pop-in font-hud game-text-3d-sm ml-1 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-2.5 py-0.5 text-xs text-white">
-              <Flame className="h-4 w-4 fill-[#EF4444] text-[#1e293b]" aria-hidden="true" />
-              <span>FEVER x2!</span>
+      <div className="pointer-events-none absolute top-3 right-3 left-3 z-20 flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 rounded-full border-2 border-[#1e293b] bg-white/85 px-3 py-1">
+            {[0, 1, 2].map((i) => (
+              <Heart
+                key={i}
+                className={`h-6 w-6 ${i < hearts ? 'fill-[var(--accent)] text-[var(--accent)]' : 'text-[#CBD5E1]'}`}
+                aria-hidden="true"
+              />
+            ))}
+            {fever && (
+              <span className="animate-pop-in font-hud game-text-3d-sm ml-1 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#FACC15] px-2.5 py-0.5 text-xs text-white">
+                <Flame className="h-4 w-4 fill-[#EF4444] text-[#1e293b]" aria-hidden="true" />
+                <span>FEVER x2!</span>
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2 tabular-nums">
+            {combo >= 2 && (
+              <span className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#F472B6] px-3 py-0.5 text-sm text-white">
+                COMBO x{combo}
+              </span>
+            )}
+            <span className="font-hud game-text-3d-sm inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-white/85 px-3 py-0.5 text-2xl text-[#FACC15]">
+              <Star className="h-5 w-5 fill-[#FACC15] text-[#1e293b]" aria-hidden="true" />
+              <span>{score}</span>
             </span>
-          )}
+            <span className="font-hud game-text-3d-sm inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#38BDF8] px-3 py-0.5 text-xl text-white">
+              <Clock className="h-4 w-4 text-white" aria-hidden="true" />
+              <span>{timeLeft}</span>
+            </span>
+          </div>
         </div>
-        <div className="flex items-center gap-2 tabular-nums">
-          {combo >= 2 && (
-            <span className="animate-pop-in font-hud game-text-3d-sm rounded-full border-2 border-[#1e293b] bg-[#F472B6] px-3 py-0.5 text-sm text-white">
-              COMBO x{combo}
-            </span>
-          )}
-          <span className="font-hud game-text-3d-sm inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-white/85 px-3 py-0.5 text-2xl text-[#FACC15]">
-            <Star className="h-5 w-5 fill-[#FACC15] text-[#1e293b]" aria-hidden="true" />
-            <span>{score}</span>
-          </span>
-          <span className="font-hud game-text-3d-sm inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#38BDF8] px-3 py-0.5 text-xl text-white">
-            <Clock className="h-4 w-4 text-white" aria-hidden="true" />
-            <span>{timeLeft}</span>
-          </span>
+        <div className="flex justify-center">
+          <SoloFeverBar
+            combo={combo}
+            threshold={FEVER_COMBO_THRESHOLD}
+            feverActive={fever}
+            openingHookActive={openingHook}
+            rescueHint={rescueHint}
+          />
         </div>
       </div>
 
@@ -577,7 +866,7 @@ export function SoloFroggy3D({
       {popups.map((popup) => (
         <div
           key={popup.id}
-          className={`animate-pop-in font-hud game-text-3d-sm pointer-events-none absolute top-1/4 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap ${
+          className={`animate-pop-in font-hud game-text-3d-sm pointer-events-none absolute top-28 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap ${
             popup.isHit ? 'text-xl text-[#FB7185]' : 'text-xl text-[#FACC15]'
           }`}
         >
